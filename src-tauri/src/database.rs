@@ -2245,7 +2245,7 @@ async fn introspect_relations(
     let catalog = "SELECT n.nspname::text, c.relname::text, c.relkind::text,
         a.attname::text, pg_catalog.format_type(a.atttypid, a.atttypmod),
         NOT a.attnotnull,
-        EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indrelid = c.oid AND i.indisprimary AND a.attnum = ANY(i.indkey)),
+        EXISTS (SELECT 1 FROM pg_catalog.pg_constraint pk WHERE pk.conrelid = a.attrelid AND pk.contype = 'p' AND a.attnum = ANY(pk.conkey)),
         NULLIF(left(pg_catalog.obj_description(c.oid, 'pg_class'), 1024), '') ||
             CASE WHEN length(pg_catalog.obj_description(c.oid, 'pg_class')) > 1024 THEN '…' ELSE '' END,
         NULLIF(left(pg_catalog.col_description(c.oid, a.attnum), 1024), '') ||

@@ -651,7 +651,7 @@ pub(crate) async fn inspect(
     let catalog = client.query(
         "SELECT n.nspname, c.relname, c.relkind::text, a.attnum, a.attname, NOT a.attnotnull,
          a.atthasdef OR a.attidentity <> '', a.attgenerated <> '' OR a.attidentity = 'a',
-         EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indrelid = c.oid AND i.indisprimary AND a.attnum = ANY(i.indkey)),
+         EXISTS (SELECT 1 FROM pg_catalog.pg_constraint pk WHERE pk.conrelid = a.attrelid AND pk.contype = 'p' AND a.attnum = ANY(pk.conkey)),
          tn.nspname, t.typname, t.oid, c.relhassubclass, pg_catalog.format_type(a.atttypid, a.atttypmod), ARRAY(SELECT e.enumlabel::text FROM pg_catalog.pg_enum e WHERE e.enumtypid = COALESCE(NULLIF(t.typbasetype, 0), t.oid) ORDER BY e.enumsortorder)
          FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
          JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
@@ -1217,7 +1217,7 @@ async fn validate_snapshot(
             "The table now has inheritance children. Open an individual child table before paging.",
         ));
     }
-    let attributes = client.query("SELECT a.attnum, a.attname, tn.nspname, t.typname, EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indrelid = a.attrelid AND i.indisprimary AND a.attnum = ANY(i.indkey)), t.oid FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_type t ON t.oid = a.atttypid JOIN pg_catalog.pg_namespace tn ON tn.oid = t.typnamespace WHERE a.attrelid = $1 AND a.attnum > 0 AND NOT a.attisdropped", &[&snapshot.oid]).await?;
+    let attributes = client.query("SELECT a.attnum, a.attname, tn.nspname, t.typname, EXISTS (SELECT 1 FROM pg_catalog.pg_constraint pk WHERE pk.conrelid = a.attrelid AND pk.contype = 'p' AND a.attnum = ANY(pk.conkey)), t.oid FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_type t ON t.oid = a.atttypid JOIN pg_catalog.pg_namespace tn ON tn.oid = t.typnamespace WHERE a.attrelid = $1 AND a.attnum > 0 AND NOT a.attisdropped", &[&snapshot.oid]).await?;
     let current_keys: BTreeSet<i16> = attributes
         .iter()
         .filter(|row| row.get::<_, bool>(4))
