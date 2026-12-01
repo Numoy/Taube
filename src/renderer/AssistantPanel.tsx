@@ -57,8 +57,9 @@ export interface AssistantPanelProps<Target> {
   context: AssistantPanelContext<Target> | null;
   getContext(prompt?: string): AssistantPanelContext<Target> | null;
   prepareContext?(snapshot: AssistantPanelContext<Target>, isCurrent: () => boolean): Promise<{ context: AssistantPanelContext<Target>; release?: () => Promise<void> }>;
-  provider: AiProvider;
+  provider: AiProvider | null;
   providerLabel: string;
+  recipient?: string;
   ready: boolean;
   unavailableReason?: string;
   visible: boolean;
@@ -192,7 +193,8 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
   }
 
   async function send() {
-    if (pending.current || !latest.current.ready) return;
+    const selectedProvider = latest.current.provider;
+    if (pending.current || !latest.current.ready || !selectedProvider) return;
     const draft = conversationsRef.current[latest.current.context?.scopeKey ?? '']?.draft ?? '';
     let captured: AssistantPanelContext<Target> | null;
     try { captured = latest.current.getContext(draft); }
@@ -209,7 +211,6 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
     const snapshot = structuredClone({ ...captured, errorContext: attachedError ? captured.errorContext : null, planContext });
     const operation = { id: crypto.randomUUID(), scope: snapshot.scopeKey, requestScopeKey: latest.current.requestScopeKey ?? snapshot.scopeKey, providerKey: JSON.stringify(latest.current.provider), canceled: false };
     pending.current = operation;
-    const selectedProvider = { ...latest.current.provider };
     const prepareContext = latest.current.prepareContext;
     const beforeSend = latest.current.onBeforeSend;
     const isCurrent = () => alive.current && pending.current === operation && !operation.canceled && latest.current.context?.scopeKey === operation.scope && (latest.current.requestScopeKey ?? latest.current.context?.scopeKey) === operation.requestScopeKey && JSON.stringify(latest.current.provider) === operation.providerKey;
@@ -288,6 +289,7 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
   }
 
   const hasSql = !!context?.request.currentSql.trim();
+  const destination = provider?.kind === 'installed' ? providerLabel : 'Cloud';
   const starters = [
     ...(context?.errorContext ? [{
       label: 'Fix current error', icon: Wrench, attachment: 'error' as const,
@@ -307,6 +309,41 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
     ] : []),
   ];
 
+  const previousMessages = useMemo(() => {
+    if (!provider || provider.kind === 'local' || !conversation.draft.trim() || !conversation.turns.length) return [];
+    try { return prepareAssistantConversation(conversation.turns, conversation.draft, scope).messages.slice(0, -1); }
+    catch { return []; }
+  }, [provider?.kind, conversation.draft, conversation.turns, scope]);
+
+  if (!provider) return null;
+  const contextPreview = context && <details className={provider.kind === 'local' ? 'assistant-chat-context' : 'assistant-chat-context assistant-chat-sharing'}>
+    <summary title="Review the context for your next message">
+      {provider.kind !== 'local' && <strong>What will be sent</strong>}
+      <Database size={13} aria-hidden="true" />
+      <span className="assistant-chat-source" title={`${context.projectName} / ${context.sourceName}`}>{context.sourceName}</span>
+      {provider.kind === 'local' && context.schemaTargetLabel && <code title={context.schemaTargetLabel}>{context.schemaTargetLabel}</code>}
+      <ChevronDown size={13} aria-hidden="true" />
+    </summary>
+    <div className="assistant-chat-context-details">
+      {provider.kind !== 'local' && <p><strong>To {props.recipient ?? providerLabel}</strong></p>}
+      <p>{context.projectName} / {context.sourceName}{provider.kind !== 'local' && context.schemaTargetLabel && ` · ${context.schemaTargetLabel}`}</p>
+      <p><FileCode2 size={12} />{context.documentName} · {context.request.selectedSql ? 'Selected SQL' : 'Current SQL'}</p>
+      <pre>{context.request.currentSql || 'Empty SQL draft'}</pre>
+      {context.hasDataSource && <p>{provider.kind === 'local'
+        ? 'BirdSQL searches the selected database’s catalog on this Mac. The final answer uses selected table definitions. Result rows are excluded.'
+        : 'Discovery may send table names, column names and relationships from across the database, plus selected definitions, comments and enum values. To review or repair SQL, the provider can receive generated SQL and PostgreSQL validation diagnostics.'}</p>}
+      {includeError && context.errorContext && <details><summary>Database error included</summary><pre>{context.errorContext}</pre></details>}
+      {includePlan && context.planContext && <details><summary>Query plan included</summary><pre>{planPreview ?? 'This plan is too large to summarize.'}</pre></details>}
+      <p>{provider.kind === 'local' && 'Processed on this Mac. '}Up to four recent completed turns with this provider in this console are included.</p>
+      {provider.kind === 'installed' && provider.provider === 'codex' && <p>Codex may also send your global CLI instructions, such as <code>~/.codex/AGENTS.md</code>, to its configured service.</p>}
+      {previousMessages.length > 0 && <details>
+        <summary>Earlier messages included ({previousMessages.length})</summary>
+        {previousMessages.map((message, index) => <div key={index}><strong>{message.role === 'user' ? 'You' : providerLabel}</strong><pre>{message.content}</pre></div>)}
+      </details>}
+      {provider.kind !== 'local' && <p>SQL literals, comments and attached errors or plans may contain sensitive values. BirdSQL adds no connection credentials or result rows.</p>}
+    </div>
+  </details>;
+
   return <section className="assistant-chat" aria-label="AI chat" hidden={!visible}>
     <header className="assistant-chat-heading">
       <Sparkles size={16} aria-hidden="true" />
@@ -320,23 +357,7 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
       <button className="icon-button" aria-label="Configure AI" title="Configure AI" onClick={onConfigure}><Settings2 size={15} /></button>
       <button className="icon-button" aria-label="Hide AI chat" title="Hide AI chat" onClick={onHide}><X size={15} /></button>
     </header>
-    {context && <details className="assistant-chat-context">
-      <summary title="Review the context for your next message">
-        <Database size={13} aria-hidden="true" />
-        <span className="assistant-chat-source" title={`${context.projectName} / ${context.sourceName}`}>{context.sourceName}</span>
-        {context.schemaTargetLabel && <code title={context.schemaTargetLabel}>{context.schemaTargetLabel}</code>}
-        <ChevronDown size={13} aria-hidden="true" />
-      </summary>
-      <div className="assistant-chat-context-details">
-        <p>{context.projectName}</p>
-        <p><FileCode2 size={12} />{context.documentName} · {context.request.selectedSql ? 'Selected SQL' : 'Current SQL'}</p>
-        <pre>{context.request.currentSql || 'Empty SQL draft'}</pre>
-        {context.hasDataSource && <p>{provider.kind === 'cloud' ? 'Discovery may send table names, column names and relationships from across the database to your provider.' : 'BirdSQL searches the selected database’s catalog on this Mac.'} The final answer uses selected table definitions. Result rows are excluded.</p>}
-        {includeError && context.errorContext && <details><summary>Database error included</summary><pre>{context.errorContext}</pre></details>}
-        {includePlan && context.planContext && <details><summary>Query plan included</summary><pre>{planPreview ?? 'This plan is too large to summarize.'}</pre></details>}
-        <p>{provider.kind === 'local' ? 'Processed on this Mac.' : `Sent to ${providerLabel} when you send a message.`} Recent completed messages in this console are included.</p>
-      </div>
-    </details>}
+    {provider.kind === 'local' && contextPreview}
     <span className="assistant-chat-completion-status" aria-live="polite" aria-atomic="true">
       {visible && completedTurnId && conversation.turns.at(-1)?.id === completedTurnId ? 'BirdSQL’s reply is ready in the conversation.' : ''}
     </span>
@@ -375,6 +396,7 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
         </div>
       </article>)}
     </div>
+    {provider.kind !== 'local' && contextPreview}
     <form className="assistant-chat-composer" onSubmit={event => { event.preventDefault(); void send(); }}>
       {!ready && <p className="assistant-chat-availability">{unavailableReason || 'Choose a ready model to start chatting.'}<button type="button" onClick={onConfigure}>Set up AI</button></p>}
       {error && <p className="assistant-chat-error" role="alert">{error}</p>}
@@ -386,11 +408,11 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
         </div>}
         <textarea ref={composer} aria-label="AI chat message" placeholder={context?.request.selectedSql ? 'Ask about the selection…' : 'Ask about this query…'} rows={3} maxLength={6000} value={conversation.draft} disabled={!context} onChange={event => changeConversation(scope, current => ({ ...current, draft: event.target.value }))} onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void send(); } }} />
         <div className="assistant-chat-composer-actions">
-          <span id="ai-chat-send-scope">{provider.kind === 'local' ? 'On this Mac' : context?.hasDataSource ? 'Cloud receives SQL and chat. Discovery may send all table and column names.' : 'Cloud receives SQL and chat.'}</span>
+          <span id="ai-chat-send-scope">{provider.kind === 'local' ? 'On this Mac' : context?.hasDataSource ? `${destination} receives SQL and chat. Discovery may send all table and column names.` : `${destination} receives SQL and chat.`}</span>
           <kbd aria-label="Command Return">⌘↵</kbd>
           {busy
             ? <button type="button" className="subtle-button" disabled={canceling} onClick={() => void cancel()}><CircleStop size={14} />{canceling ? 'Stopping…' : 'Stop'}</button>
-            : <button className="primary-button" type="submit" aria-label="Send AI message" aria-describedby={provider.kind === 'cloud' ? 'ai-chat-send-scope' : undefined} disabled={!ready || !context || !conversation.draft.trim()}><ArrowUp size={14} />Send</button>}
+            : <button className="primary-button" type="submit" aria-label="Send AI message" aria-describedby={provider.kind !== 'local' ? 'ai-chat-send-scope' : undefined} disabled={!ready || !context || !conversation.draft.trim()}><ArrowUp size={14} />Send</button>}
         </div>
       </div>
     </form>

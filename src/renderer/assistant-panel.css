@@ -51,6 +51,9 @@
   list-style: none;
   cursor: pointer;
 }
+.assistant-chat-context > summary > strong { flex: none; font-weight: 600; color: var(--text); }
+.assistant-chat-sharing[open] { max-height: 42%; }
+.assistant-chat-sharing > summary { position: sticky; top: 0; z-index: 1; background: var(--chrome); }
 .assistant-chat-context > summary:hover { background: var(--hover); }
 .assistant-chat-context > summary::-webkit-details-marker { display: none; }
 .assistant-chat-context > summary > svg { flex: none; }

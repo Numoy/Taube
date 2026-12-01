@@ -1,7 +1,10 @@
 pub mod ai;
 pub mod ai_chat;
+mod ai_claude;
 mod ai_cloud;
+mod ai_grants;
 mod ai_inspection;
+mod ai_installed;
 mod ai_literals;
 mod ai_repair;
 pub mod assistant;
@@ -2138,6 +2141,13 @@ pub fn run() {
                 );
             }
         })
+        .on_page_load(|webview, event| {
+            if matches!(event.event(), tauri::webview::PageLoadEvent::Started)
+                && let Some(sessions) = webview.try_state::<ai_claude::ClaudeTerminals>()
+            {
+                sessions.close_window(webview.label());
+            }
+        })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event
                 && let Some(databases) = window
@@ -2161,6 +2171,9 @@ pub fn run() {
                     .app_handle()
                     .state::<assistant::Assistant>()
                     .close_window(window.label());
+                window
+                    .state::<ai_claude::ClaudeTerminals>()
+                    .close_window(window.label());
                 let state = window.app_handle().state::<ProjectWindows>();
                 if let Ok(mut pending) = state.quit.lock() {
                     let progress = pending.destroyed(window.label());
@@ -2174,6 +2187,8 @@ pub fn run() {
         .manage(pg_tools::ToolOperations::default())
         .manage(updates::Updates::default())
         .manage(assistant::Assistant::default())
+        .manage(ai_grants::Grants::default())
+        .manage(ai_claude::ClaudeTerminals::default())
         .manage(ai_cloud::CloudState::default())
         .manage(completion_learning::CompletionLearning::default())
         .invoke_handler(tauri::generate_handler![
@@ -2185,6 +2200,13 @@ pub fn run() {
             browse_onepassword,
             ai_inline,
             ai_chat,
+            ai_grants::installed_assistant_status,
+            ai_grants::configure_installed_assistant,
+            ai_claude::claude_terminal_start,
+            ai_claude::claude_terminal_write,
+            ai_claude::claude_terminal_read,
+            ai_claude::claude_terminal_resize,
+            ai_claude::claude_terminal_close,
             ai_cloud_status,
             configure_ai_cloud,
             assistant_status,

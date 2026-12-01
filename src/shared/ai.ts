@@ -1,6 +1,13 @@
 import type { ForeignKeyInfo, SecretSource, TableInfo } from './types';
 
-export type AiProvider = { kind: 'local'; modelId: string } | { kind: 'cloud' };
+export type InstalledAssistantId = 'codex' | 'gemini' | 'claude';
+export type AiProviderChoice = 'local' | 'cloud' | InstalledAssistantId;
+export type AiInlineProvider = { kind: 'local'; modelId: string } | { kind: 'cloud' };
+export type AiProvider = AiInlineProvider | { kind: 'installed'; provider: Exclude<InstalledAssistantId, 'claude'>; revision: number };
+export interface InstalledAssistantStatus {
+  revision: number;
+  providers: { id: InstalledAssistantId; installed: boolean; approved: boolean }[];
+}
 export interface AiSchemaContext {
   tables: TableInfo[];
   foreignKeys: ForeignKeyInfo[];

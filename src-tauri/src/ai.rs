@@ -2,6 +2,7 @@ use crate::assistant::{Assistant, Cancellation};
 use crate::database::{AppError, ForeignKeyInfo, TableInfo};
 use crate::local_inference::GenerationOptions;
 use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -18,6 +19,10 @@ pub enum Provider {
         model_id: String,
     },
     Cloud,
+    Installed {
+        provider: crate::ai_grants::Agent,
+        revision: u64,
+    },
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -97,6 +102,26 @@ struct ChatDelta {
     request_id: String,
     text: String,
     phase: Option<crate::ai_chat::ChatPhase>,
+}
+
+pub(crate) fn save_settings(path: &Path, config: &impl Serialize) -> Result<(), String> {
+    let directory = path.parent().ok_or("AI settings storage is unavailable.")?;
+    std::fs::create_dir_all(directory).map_err(|_| "AI settings storage could not be created.")?;
+    if !std::fs::symlink_metadata(directory).is_ok_and(|metadata| metadata.file_type().is_dir())
+        || std::fs::symlink_metadata(path).is_ok_and(|metadata| !metadata.file_type().is_file())
+    {
+        return Err("AI settings storage must be a regular directory and file.".into());
+    }
+    let mut file = tempfile::NamedTempFile::new_in(directory)
+        .map_err(|_| "AI settings could not be saved.")?;
+    file.write_all(&serde_json::to_vec(config).map_err(|_| "AI settings could not be encoded.")?)
+        .map_err(|_| "AI settings could not be saved.")?;
+    file.as_file()
+        .sync_all()
+        .map_err(|_| "AI settings could not be saved.")?;
+    file.persist(path)
+        .map_err(|_| "AI settings could not be installed.")?;
+    Ok(())
 }
 
 fn check_text(value: &str, max: usize) -> bool {
@@ -563,6 +588,22 @@ async fn infer(
                 .await
             }
         }
+        Provider::Installed { provider, .. } => {
+            let prompt = if options.history.is_empty() {
+                prompt
+            } else {
+                serde_json::json!({ "recentConversation": options.history, "request": prompt })
+                    .to_string()
+            };
+            crate::ai_installed::generate(
+                provider.id(),
+                options.instructions,
+                &prompt,
+                &cancellation,
+                progress,
+            )
+            .await
+        }
         Provider::Local { model_id } => {
             let model = crate::assistant::catalog()
                 .into_iter()
@@ -607,6 +648,11 @@ pub async fn inline(
     provider: Provider,
     request: InlineRequest,
 ) -> Result<InlineResponse, AppError> {
+    if matches!(provider, Provider::Installed { .. }) {
+        return Err(AppError::message(
+            "Installed assistants are available for explicit chat requests only.",
+        ));
+    }
     let started = Instant::now();
     let prompt = inline_prompt(&request).map_err(AppError::message)?;
     let database = check_connection(&app, &owner, &request.connection_id)?;
@@ -672,6 +718,20 @@ pub async fn chat(
     } else {
         None
     };
+    let installed_approval = match provider {
+        Provider::Installed {
+            provider: crate::ai_grants::Agent::Claude,
+            ..
+        } => {
+            return Err(AppError::message(
+                "Start Claude Code directly from its chat panel.",
+            ));
+        }
+        Provider::Installed { provider, revision } => {
+            Some(crate::ai_grants::subscribe(&app, provider, revision).map_err(AppError::message)?)
+        }
+        _ => None,
+    };
     let database = check_connection(&app, &owner, &request.connection_id)?;
     let job = app
         .state::<Assistant>()
@@ -680,7 +740,7 @@ pub async fn chat(
         .map_err(AppError::message)?
         .ok_or_else(|| AppError::message("The assistant is busy."))?;
     let history = request.messages[..request.messages.len() - 1].to_vec();
-    crate::ai_chat::run(
+    let response = crate::ai_chat::run(
         request,
         database.as_deref(),
         &job.cancellation,
@@ -712,8 +772,16 @@ pub async fn chat(
                 emit_chat(&app, &owner, &id, Some(phase), text);
             }
         },
-    )
-    .await
+    );
+    if let Some(mut approval) = installed_approval {
+        tokio::select! {
+            biased;
+            _ = approval.changed() => Err(AppError::message("Installed assistant permissions changed. Review AI settings before sending again.")),
+            result = response => result,
+        }
+    } else {
+        response.await
+    }
 }
 
 pub fn release_local_model() {
@@ -792,6 +860,26 @@ pub fn infer_chat_pass_fixture(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    #[ignore = "uses the signed-in Codex account and may send global CLI instructions to OpenAI"]
+    async fn signed_in_codex_answers_one_synthetic_message() {
+        assert_eq!(
+            std::env::var("BIRDSQL_TEST_CODEX_LIVE").as_deref(),
+            Ok("1"),
+            "Set BIRDSQL_TEST_CODEX_LIVE=1 only after approving this provider request."
+        );
+        let response = crate::ai_installed::generate(
+            "codex",
+            "",
+            "Return SELECT 1",
+            &Cancellation::default(),
+            |_| {},
+        )
+        .await
+        .expect("Codex should return a reply");
+        assert!(response.to_ascii_lowercase().contains("select 1"));
+    }
 
     #[test]
     fn schema_context_keeps_unique_constraints_as_complete_column_groups() {
