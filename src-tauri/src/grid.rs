@@ -1,5 +1,5 @@
 use crate::database::{AppError, QueryResult, ResultColumn, StatementResult};
-use futures_util::{TryStreamExt, pin_mut};
+use futures_util::{StreamExt, pin_mut};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -570,9 +570,16 @@ pub(crate) async fn read_result(client: &Client, sql: &str) -> Result<QueryResul
     let mut statements = Vec::new();
     let mut statement = StatementResult::default();
     let mut received = 0_u64;
-    while let Some(message) = stream.try_next().await? {
+    while let Some(message) = stream.next().await {
         match message {
-            SimpleQueryMessage::RowDescription(columns) => {
+            Err(error) => {
+                if error.as_db_error().is_some() && !client.is_closed() {
+                    let _ = tokio::time::timeout(std::time::Duration::from_secs(15), stream.next())
+                        .await;
+                }
+                return Err(error.into());
+            }
+            Ok(SimpleQueryMessage::RowDescription(columns)) => {
                 statement.columns = columns
                     .iter()
                     .map(|column| ResultColumn {
@@ -581,7 +588,7 @@ pub(crate) async fn read_result(client: &Client, sql: &str) -> Result<QueryResul
                     })
                     .collect();
             }
-            SimpleQueryMessage::Row(row) => {
+            Ok(SimpleQueryMessage::Row(row)) => {
                 received += 1;
                 if statement.rows.len() < ROW_LIMIT {
                     statement.rows.push(
@@ -595,7 +602,7 @@ pub(crate) async fn read_result(client: &Client, sql: &str) -> Result<QueryResul
                     );
                 }
             }
-            SimpleQueryMessage::CommandComplete(row_count) => {
+            Ok(SimpleQueryMessage::CommandComplete(row_count)) => {
                 statement.command = "Statement".into();
                 statement.row_count = row_count;
                 statement.truncated = received > ROW_LIMIT as u64;
@@ -2060,3 +2067,6 @@ pub(crate) fn words(sql: &str) -> Option<Vec<String>> {
     }
     Some(tokens)
 }
+
+#[cfg(test)]
+mod tests;
