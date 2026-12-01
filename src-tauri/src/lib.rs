@@ -28,6 +28,7 @@ pub mod result_export;
 pub mod schema_design;
 pub mod secret_sources;
 pub mod shutdown;
+mod sql_files;
 pub mod ssh;
 pub mod updates;
 pub mod windows;
@@ -1553,81 +1554,6 @@ async fn read_project_sql_file(
     .map_err(|_| "The project SQL file could not be read.".to_string())?
 }
 
-const SQL_FILE_LIMIT: usize = 2 * 1024 * 1024;
-
-#[derive(serde::Serialize)]
-struct SqlFile {
-    path: String,
-    name: String,
-    sql: String,
-}
-
-#[derive(serde::Serialize)]
-struct SavedSqlFile {
-    path: String,
-    name: String,
-}
-
-fn sql_file_identity(path: &std::path::Path) -> Result<SavedSqlFile, String> {
-    if !path.is_absolute() {
-        return Err("Select an absolute SQL file path.".into());
-    }
-    let name = path
-        .file_name()
-        .ok_or_else(|| "The SQL file requires a file name.".to_string())?
-        .to_string_lossy()
-        .into_owned();
-    Ok(SavedSqlFile {
-        path: path.to_string_lossy().into_owned(),
-        name,
-    })
-}
-
-fn read_sql_file(path: &std::path::Path) -> Result<SqlFile, String> {
-    use std::io::Read;
-    let identity = sql_file_identity(path)?;
-    let metadata = std::fs::metadata(path)
-        .map_err(|_| "The selected SQL file could not be opened.".to_string())?;
-    if !metadata.is_file() {
-        return Err("Select a regular SQL file.".into());
-    }
-    if metadata.len() > SQL_FILE_LIMIT as u64 {
-        return Err("SQL files must be 2 MiB or smaller.".into());
-    }
-    let file = std::fs::File::open(path)
-        .map_err(|_| "The selected SQL file could not be opened.".to_string())?;
-    let mut bytes = Vec::new();
-    file.take(SQL_FILE_LIMIT as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "The selected SQL file could not be read.".to_string())?;
-    if bytes.len() > SQL_FILE_LIMIT {
-        return Err("SQL files must be 2 MiB or smaller.".into());
-    }
-    let sql = String::from_utf8(bytes)
-        .map_err(|_| "The selected SQL file must use UTF-8 text encoding.".to_string())?;
-    Ok(SqlFile {
-        path: identity.path,
-        name: identity.name,
-        sql: sql.strip_prefix('\u{feff}').unwrap_or(&sql).to_string(),
-    })
-}
-
-fn write_sql_file(path: &std::path::Path, sql: &str) -> Result<SavedSqlFile, String> {
-    if sql.len() > SQL_FILE_LIMIT {
-        return Err("SQL files must be 2 MiB or smaller.".into());
-    }
-    let identity = sql_file_identity(path)?;
-    if path.exists()
-        && !std::fs::metadata(path)
-            .map_err(|_| "The SQL file could not be inspected.".to_string())?
-            .is_file()
-    {
-        return Err("Select a regular SQL file.".into());
-    }
-    std::fs::write(path, sql).map_err(|_| "The SQL file could not be saved.".to_string())?;
-    Ok(identity)
-}
-
 #[tauri::command]
 async fn export_project_package(
     app: tauri::AppHandle,
@@ -1679,7 +1605,7 @@ async fn import_project_package(
 }
 
 #[tauri::command]
-async fn open_sql_file(app: tauri::AppHandle) -> Result<Option<SqlFile>, String> {
+async fn open_sql_file(app: tauri::AppHandle) -> Result<Option<sql_files::SqlFile>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let selected = app
             .dialog()
@@ -1693,7 +1619,7 @@ async fn open_sql_file(app: tauri::AppHandle) -> Result<Option<SqlFile>, String>
         let path = selected
             .into_path()
             .map_err(|_| "The selected SQL file is unavailable.".to_string())?;
-        read_sql_file(&path).map(Some)
+        sql_files::read(&path).map(Some)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1704,8 +1630,8 @@ async fn save_sql_file(
     app: tauri::AppHandle,
     path: Option<String>,
     sql: String,
-) -> Result<Option<SavedSqlFile>, String> {
-    if sql.len() > SQL_FILE_LIMIT {
+) -> Result<Option<sql_files::SavedSqlFile>, String> {
+    if sql.len() > sql_files::SQL_FILE_LIMIT {
         return Err("SQL files must be 2 MiB or smaller.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -1727,7 +1653,7 @@ async fn save_sql_file(
                     .map_err(|_| "The selected SQL destination is unavailable.".to_string())?
             }
         };
-        write_sql_file(&path, &sql).map(Some)
+        sql_files::write(&path, &sql).map(Some)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -2344,36 +2270,5 @@ mod credential_selection_tests {
         .unwrap();
         assert_eq!(profiles.len(), 1);
         assert_eq!(profiles[0].id, "datagrip:owned");
-    }
-}
-
-#[cfg(test)]
-mod file_tests {
-    use super::{SQL_FILE_LIMIT, read_sql_file, write_sql_file};
-
-    #[test]
-    fn sql_files_round_trip_utf8_and_utf8_bom() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("query.sql");
-        let saved = write_sql_file(&path, "SELECT 'ü';").unwrap();
-        assert_eq!(saved.name, "query.sql");
-        assert_eq!(read_sql_file(&path).unwrap().sql, "SELECT 'ü';");
-        std::fs::write(&path, "\u{feff}SELECT 1;").unwrap();
-        assert_eq!(read_sql_file(&path).unwrap().sql, "SELECT 1;");
-    }
-
-    #[test]
-    fn invalid_or_large_sql_files_are_rejected_before_existing_content_changes() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("query.sql");
-        std::fs::write(&path, "SELECT 1;").unwrap();
-        assert!(write_sql_file(&path, &"x".repeat(SQL_FILE_LIMIT + 1)).is_err());
-        assert_eq!(read_sql_file(&path).unwrap().sql, "SELECT 1;");
-        std::fs::write(&path, [0xff]).unwrap();
-        assert!(read_sql_file(&path).is_err());
-        std::fs::write(&path, "x".repeat(SQL_FILE_LIMIT + 1)).unwrap();
-        assert!(read_sql_file(&path).is_err());
-        assert!(read_sql_file(directory.path()).is_err());
-        assert!(write_sql_file(std::path::Path::new("relative.sql"), "SELECT 1;").is_err());
     }
 }

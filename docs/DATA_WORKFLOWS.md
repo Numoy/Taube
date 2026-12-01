@@ -16,6 +16,8 @@ Execution checks connection health before sending SQL. An idle connection can re
 
 ## Database filters and loaded-row search
 
+When you run a query or script, BirdSQL retains up to 5,000 rows per statement within a shared 32 MiB display budget. The grid shows how many rows fit and how many PostgreSQL returned. If a server page exceeds the budget, choose a smaller page size or select fewer columns.
+
 The result toolbar's **Database row filters** button opens column conditions for results that support server paging. Conditions support equality, inequality, comparisons, inclusive ranges, literal contains, IS NULL and IS NOT NULL. All conditions are combined with AND. Contains is case-sensitive and treats SQL-pattern characters as ordinary text. Values are parameters cast to the actual database column type; the filter UI does not accept SQL expressions.
 
 PostgreSQL applies these conditions to the original query result before counting, sorting and paging. Paging, changing page size, counting, reloading and changing sorting retain the active conditions. Applying or clearing conditions returns to the first page. Pinned results retain their filters by column name along with their sorting and page size.

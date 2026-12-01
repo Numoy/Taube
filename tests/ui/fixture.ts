@@ -124,14 +124,19 @@ const test = base.extend({ page: async ({ page }, use) => {
     let lateAiChatCancel = false;
     let aiChatPending: { id: string; request: AiChatRequest; resolve(value: AiChatResponse): void; reject(message: string): void } | null = null;
     let aiChatResponse: AiChatResponse = { text: 'This query selects the customer display names.', sql: 'SELECT display_name FROM public.customers;', validated: false, validationError: null, elapsedMs: 32, contextTables: [], schemaInspected: false, catalogTableCount: null };
-    const installedAssistants: InstalledAssistantStatus = {
+    const installedKey = 'test-installed-assistants';
+    const defaultAssistants: InstalledAssistantStatus = {
       revision: 0,
       providers: [
-        { id: 'codex', installed: true, approved: false },
-        { id: 'gemini', installed: true, approved: false },
-        { id: 'claude', installed: true, approved: false },
+        { id: 'codex', revision: 0, installed: true, approved: false },
+        { id: 'gemini', revision: 0, installed: true, approved: false },
+        { id: 'claude', revision: 0, installed: true, approved: false },
       ],
     };
+    function readInstalledAssistants(): InstalledAssistantStatus {
+      const saved = localStorage.getItem(installedKey);
+      return saved ? JSON.parse(saved) : structuredClone(defaultAssistants);
+    }
     let aiCloud: AiCloudStatus = { config: JSON.parse(localStorage.getItem('test-ai-cloud-config') ?? '{"enabled":false,"baseUrl":"https://api.openai.com/v1","model":"","inlineModel":"","approvedForSqlSchema":false,"secretSource":null}'), sessionKeyPresent: false, revision: 0 };
     Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', { value: { unregisterListener: (event: string, id: number) => eventCallbacks.get(event)?.delete(id) } });
     const savedFiles: Record<string, unknown>[] = [];
@@ -188,6 +193,7 @@ const test = base.extend({ page: async ({ page }, use) => {
       if (event.key?.startsWith('test-quit-ack-')) completeShutdown();
       if (event.key === 'test-update-request') emitEvent('workspace-update', JSON.parse(event.newValue ?? '{}'));
       if (event.key === 'test-update-status') emitEvent('update-status', readUpdate());
+      if (event.key === installedKey && event.newValue) emitEvent('installed-assistants-changed', JSON.parse(event.newValue));
       if (event.key === 'test-workspace') emitEvent('projects-changed');
     });
     let rejectRunning: ((error: unknown) => void) | null = null;
@@ -202,16 +208,19 @@ const test = base.extend({ page: async ({ page }, use) => {
           if (aiChatPending?.id === args?.requestId) { aiChatCancels++; if (!lateAiChatCancel) aiChatPending?.reject('Operation canceled.'); return undefined; }
           assistantCancels++; if (assistantPending && assistantPending.id === args?.requestId && !lateAssistantCancel) assistantPending.reject('Operation canceled.'); return undefined;
         }
-        if (command === 'installed_assistant_status') return structuredClone(installedAssistants);
-        if (command === 'configure_installed_assistant') {
+        if (command === 'installed_assistant_status') return readInstalledAssistants();
+        if (command === 'configure_installed_assistant') return navigator.locks.request(installedKey, () => {
+          const installedAssistants = readInstalledAssistants();
           if (args?.expectedRevision !== installedAssistants.revision) throw 'Assistant settings changed in another window.';
           const grant = installedAssistants.providers.find(item => item.id === args?.provider);
           if (!grant || typeof args?.approved !== 'boolean') throw 'Invalid provider or grant.';
+          if (grant.approved === args.approved) return installedAssistants;
           grant.approved = args.approved;
-          installedAssistants.revision++;
+          grant.revision = ++installedAssistants.revision;
+          localStorage.setItem(installedKey, JSON.stringify(installedAssistants));
           emitEvent('installed-assistants-changed', structuredClone(installedAssistants));
-          return structuredClone(installedAssistants);
-        }
+          return installedAssistants;
+        });
         if (command === 'ai_cloud_status') return structuredClone(aiCloud);
         if (command === 'configure_ai_cloud') {
           const config = args?.config as AiCloudConfig;

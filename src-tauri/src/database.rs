@@ -1215,10 +1215,10 @@ impl DatabaseService {
         } else {
             for statement in &mut result.statements {
                 if !statement.columns.is_empty() {
-                    statement.read_only_reason = Some(
+                    statement.read_only_reason.get_or_insert_with(|| {
                         "Run a single-table SELECT separately, or open a table, to edit its rows."
-                            .into(),
-                    );
+                            .into()
+                    });
                 }
             }
         }

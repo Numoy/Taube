@@ -119,6 +119,31 @@ async fn read_only_sessions_reject_writes_and_policy_overrides_but_keep_paging()
 }
 
 #[tokio::test]
+async fn read_only_result_keeps_the_display_limit_explanation_and_export_token() {
+    let (fixture, service) = PostgresFixture::start().await;
+    let mut config = fixture.config.clone();
+    config.read_only = true;
+    service.connect(config).await.unwrap();
+    let result = service
+        .execute("SELECT repeat('x', 1048576) FROM generate_series(1, 33)".into())
+        .await
+        .unwrap();
+    let statement = &result.statements[0];
+    assert_eq!(statement.row_count, 33);
+    assert!(statement.truncated);
+    assert!(statement.rows.len() < 33);
+    assert!(
+        statement
+            .read_only_reason
+            .as_deref()
+            .unwrap()
+            .contains("32 MiB")
+    );
+    assert!(statement.export_token.is_some());
+    assert!(statement.page.is_none() && statement.edit.is_none());
+}
+
+#[tokio::test]
 async fn read_only_restore_is_rejected_before_reading_files_or_credentials() {
     use fieldwork_lib::pg_tools::{
         BackupContent, BackupFile, BackupFormat, RestoreOptions, restore,

@@ -1,11 +1,13 @@
 use crate::database::{AppError, QueryResult, ResultColumn, StatementResult};
-use futures_util::{StreamExt, pin_mut};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::Read;
 use std::time::Instant;
-use tokio_postgres::{Client, SimpleQueryMessage, types::ToSql};
+use tokio_postgres::{Client, types::ToSql};
+
+mod results;
+pub(crate) use results::read_result;
 
 const ROW_LIMIT: usize = 5000;
 const SNAPSHOT_LIMIT: usize = 8;
@@ -563,67 +565,14 @@ pub(crate) async fn transaction_state(
     }
 }
 
-pub(crate) async fn read_result(client: &Client, sql: &str) -> Result<QueryResult, AppError> {
-    let started = Instant::now();
-    let stream = client.simple_query_raw(sql).await?;
-    pin_mut!(stream);
-    let mut statements = Vec::new();
-    let mut statement = StatementResult::default();
-    let mut received = 0_u64;
-    while let Some(message) = stream.next().await {
-        match message {
-            Err(error) => {
-                if error.as_db_error().is_some() && !client.is_closed() {
-                    let _ = tokio::time::timeout(std::time::Duration::from_secs(15), stream.next())
-                        .await;
-                }
-                return Err(error.into());
-            }
-            Ok(SimpleQueryMessage::RowDescription(columns)) => {
-                statement.columns = columns
-                    .iter()
-                    .map(|column| ResultColumn {
-                        name: column.name().to_owned(),
-                        data_type_id: 0,
-                    })
-                    .collect();
-            }
-            Ok(SimpleQueryMessage::Row(row)) => {
-                received += 1;
-                if statement.rows.len() < ROW_LIMIT {
-                    statement.rows.push(
-                        (0..row.len())
-                            .map(|index| {
-                                row.get(index)
-                                    .map(|value| Value::String(value.to_owned()))
-                                    .unwrap_or(Value::Null)
-                            })
-                            .collect(),
-                    );
-                }
-            }
-            Ok(SimpleQueryMessage::CommandComplete(row_count)) => {
-                statement.command = "Statement".into();
-                statement.row_count = row_count;
-                statement.truncated = received > ROW_LIMIT as u64;
-                statements.push(std::mem::take(&mut statement));
-                received = 0;
-            }
-            _ => {}
-        }
-    }
-    Ok(QueryResult {
-        statements,
-        duration_ms: started.elapsed().as_secs_f64() * 1000.0,
-        notices: Vec::new(),
-    })
-}
-
 pub(crate) async fn inspect(
     client: &Client,
     sql: &str,
     result: &mut StatementResult,
 ) -> Result<Option<Snapshot>, AppError> {
+    if result.read_only_reason.is_some() {
+        return Ok(None);
+    }
     if result
         .rows
         .iter()
@@ -1463,35 +1412,13 @@ async fn read_page_inner(
         &limit as &(dyn ToSql + Sync),
         &offset as &(dyn ToSql + Sync),
     ]);
-    let rows = client
-        .query(
-            &format!("{} LIMIT ${first} OFFSET ${}", query.sql, first + 1),
-            &parameters,
-        )
-        .await?;
-    let rows: Vec<Vec<Value>> = rows
-        .iter()
-        .map(|row| {
-            (0..snapshot.attributes.len())
-                .map(|index| {
-                    row.get::<_, Option<String>>(index)
-                        .map(Value::String)
-                        .unwrap_or(Value::Null)
-                })
-                .collect()
-        })
-        .collect();
-    if rows
-        .iter()
-        .flatten()
-        .map(|value| value.as_str().map_or(4, str::len))
-        .sum::<usize>()
-        > SNAPSHOT_BYTES
-    {
-        return Err(AppError::message(
-            "This page exceeds the 32 MiB safe result limit. Choose a smaller page size.",
-        ));
-    }
+    let rows = results::read_page_rows(
+        client,
+        &format!("{} LIMIT ${first} OFFSET ${}", query.sql, first + 1),
+        &parameters,
+        metadata_size(snapshot),
+    )
+    .await?;
     if !unique_rows(&snapshot.attributes, &rows) {
         return Err(AppError::message(
             "This result no longer has unique primary-key identities. Open the table again.",
@@ -1785,6 +1712,9 @@ async fn reload_inner(
         .statements
         .first_mut()
         .ok_or_else(|| AppError::message("PostgreSQL did not return the refreshed table."))?;
+    if let Some(reason) = &statement.read_only_reason {
+        return Err(AppError::message(reason));
+    }
     let mut refreshed = snapshot.clone();
     if !unique_rows(&snapshot.attributes, &statement.rows)
         || statement
