@@ -1,0 +1,59 @@
+.assistant-chat-completion-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.assistant-chat-message-text.assistant-message {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.assistant-message > :where(p, h4, ol, ul, pre) { margin: 0; }
+.assistant-message > * + * { margin-top: .75em; }
+.assistant-message > h4 { color: var(--strong); font: inherit; font-weight: 600; }
+.assistant-message p, .assistant-message li { white-space: pre-line; }
+.assistant-message :is(ol, ul) { padding-inline-start: 1.65em; }
+.assistant-message li + li { margin-top: .25em; }
+.assistant-message li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+.assistant-message code { font: .94em/1.55 "SF Mono", Menlo, monospace; }
+.assistant-message :is(p, li, h4) code {
+  padding: 1px 4px;
+  color: var(--strong);
+  background: var(--editor);
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+  white-space: pre-wrap;
+}
+.assistant-message pre {
+  max-height: 220px;
+  padding: 10px 12px;
+  overflow: auto;
+  background: var(--editor);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  font-size: inherit;
+  white-space: pre;
+  tab-size: 2;
+}
+
+.assistant-message .assistant-reference {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: inherit;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.assistant-message .assistant-reference:hover { color: var(--strong); }
+.assistant-message .assistant-reference:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -1,0 +1,14 @@
+BirdSQL 0.1.11
+
+These notes preserve separate builds that used the same version on parallel branches. Both changes are included in the merged source; historical artifacts contain only their branch’s changes.
+
+Public distribution branch:
+
+The result grid keeps its row-number gutter and column widths stable during window resizing. A legacy minimum-width rule no longer stretches fixed columns while viewport measurements update.
+
+The statement chooser preserves its default SQL selection when it opens beneath a stationary mouse pointer. Moving the mouse still selects the pointed statement.
+
+Local development branch:
+
+Connect a selected data source directly inside Build query without closing the dialog or losing your request.
+Keep password, SSH approval and schema-read failures retryable, then enable Generate SQL after the connection is ready.

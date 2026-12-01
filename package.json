@@ -1,0 +1,78 @@
+{
+  "name": "birdsql",
+  "productName": "BirdSQL",
+  "version": "0.3.7",
+  "description": "A PostgreSQL desktop client with SSH tunnels and schema-aware SQL completion.",
+  "author": "Marvin Marz",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "yarn@4.18.0",
+  "scripts": {
+    "build": "vite build",
+    "start": "node scripts/tauri.mjs dev",
+    "dev": "node scripts/tauri.mjs dev",
+    "tauri": "node scripts/tauri.mjs",
+    "rust": "node scripts/rust.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint src tests scripts",
+    "verify": "yarn version:check && yarn typecheck && yarn lint && yarn test && yarn build && yarn rust fmt --manifest-path src-tauri/Cargo.toml -- --check && yarn rust clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && yarn rust test --manifest-path src-tauri/Cargo.toml",
+    "package": "node scripts/tauri.mjs build --bundles app",
+    "signing:setup": "node scripts/setup-signing.mjs",
+    "distribution:setup": "node scripts/setup-distribution.mjs",
+    "updater:setup": "node scripts/setup-updater.mjs",
+    "distribution": "node scripts/release-macos.mjs",
+    "test:ui": "playwright test",
+    "version:check": "node scripts/version.mjs check",
+    "version:set": "node scripts/version.mjs set",
+    "test:native": "node scripts/native-smoke.mjs",
+    "installer:preview": "node scripts/preview-installer.mjs"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.3",
+    "@codemirror/commands": "^6.11.1",
+    "@codemirror/lang-sql": "^6.10.0",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.2",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.14",
+    "@lezer/highlight": "^1.2.5",
+    "@tauri-apps/api": "^2.0.0",
+    "lucide-react": "^1.55.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "sql-formatter": "^15.9.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.64.0",
+    "@tauri-apps/cli": "^2.0.0",
+    "@types/appdmg": "^0",
+    "@types/node": "^26.6.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "appdmg": "patch:appdmg@npm:0.6.6#./patches/appdmg-image-size.patch",
+    "eslint": "^10.12.0",
+    "globals": "^17.13.0",
+    "typescript": "~6.0.0",
+    "typescript-eslint": "^8.71.1",
+    "vite": "^8.3.4",
+    "vitest": "^5.0.3"
+  },
+  "dependenciesMeta": {
+    "fs-xattr": {
+      "built": true
+    },
+    "macos-alias": {
+      "built": true
+    }
+  },
+  "resolutions": {
+    "appdmg/image-size": "^2.0.3",
+    "minimatch@npm:^10.2.2": "^11.0.1",
+    "minimatch@npm:^10.2.4": "^11.0.1",
+    "minimatch@npm:^10.2.5": "^11.0.1"
+  }
+}

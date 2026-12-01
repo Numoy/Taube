@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-record-completion-selection"
+description = "Enables the record_completion_selection command without any pre-configured scope."
+commands.allow = ["record_completion_selection"]
+
+[[permission]]
+identifier = "deny-record-completion-selection"
+description = "Denies the record_completion_selection command without any pre-configured scope."
+commands.deny = ["record_completion_selection"]

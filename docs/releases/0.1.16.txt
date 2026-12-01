@@ -1,0 +1,5 @@
+BirdSQL 0.1.16
+
+Fix native macOS enum cell selection so popup confirmation does not discard the chosen value.
+Retain explicit acceptance, Escape cancellation and the correct edited row across native popup focus changes.
+Includes the 0.1.15 data workflow improvements and native verification follow-up.

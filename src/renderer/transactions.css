@@ -1,0 +1,34 @@
+.transaction-session-bar, .grid-operation-status { display: flex; align-items: center; gap: 12px; padding: 7px 14px; background: var(--side); border-top: 1px solid var(--border); font-size: 12px; flex-shrink: 0; }
+.transaction-session-bar > span, .grid-operation-status > span { flex: 1; }
+
+.grid-tx-status {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.grid-tx-status > span:first-child {
+  font-weight: 550;
+}
+
+.grid-tx-status > :not(:first-child) {
+  font-size: 10px;
+}
+
+.grid-edit-toolbar[data-has-work=true] .grid-tx-status > :first-child,
+.transaction-session-bar .grid-tx-status > :first-child {
+  color: var(--grid-tx-emphasis, var(--warning));
+}
+
+.grid-tx-status[data-failed=true] {
+  --grid-tx-emphasis: var(--error);
+}
+
+.grid-tx-status[data-failed=true] > span:last-child {
+  color: var(--error);
+}

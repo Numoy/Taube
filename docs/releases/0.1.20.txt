@@ -1,0 +1,7 @@
+BirdSQL 0.1.20
+
+A more unified desktop workspace with neutral light/graphite surfaces, flatter SQL and result tabs, quieter project navigation, and clearer independent tool-window toggles.
+
+The result grid uses softer rules and simpler transaction, filter and paging controls. Data Sources, project and local-AI dialogs use fewer nested frames, clearer headings and consistent focus indicators.
+
+SQL execution, editor selection, result ownership, row density and database/credential behavior are preserved.

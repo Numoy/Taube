@@ -1,0 +1,7 @@
+BirdSQL 0.1.21
+
+A redesigned workspace puts Database, History, Services, Files and Structure in one labeled navigation rail. Action search has a dedicated place in the titlebar, document tabs have clearer active states, and database/schema selection sits beside SQL execution controls.
+
+Database Explorer has a visible search action and labeled Add control. Connection settings, project selection and the query assistant use clearer headings, grouped fields and distinct action areas.
+
+Services and results have clearer session identity, grouped editing and transaction commands, and stronger active/pinned tab states. Dense table rows and existing SQL, project and credential behavior are retained.

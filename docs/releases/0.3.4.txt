@@ -1,0 +1,9 @@
+BirdSQL 0.3.4
+
+AI chat can inspect relevant database metadata in bounded steps, searching table names, column names and descriptions before preparing a query.
+Schema context includes available table/column comments, enum values and complete composite unique keys. A compact list highlights columns matching the request, and clarification replies name real columns without inventing SQL.
+Connected chat drafts receive a bounded logic review against the original request and verified schema before PostgreSQL validation.
+SQL repair uses the original query's precise PostgreSQL error location and preserves unrelated query structure, with bounded retries.
+Qwen3-Coder 30B-A3B is available as an optional 18 GB local model, with verified downloads and an app-scoped Metal loading fix.
+The assistant still prepares SQL for explicit review and execution. Local inference remains the default, and metadata inspection does not read table rows.
+Acceptance results and remaining model-quality limitations are recorded in docs/VERIFICATION.md.

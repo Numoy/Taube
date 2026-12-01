@@ -1,0 +1,5 @@
+BirdSQL 0.3.1
+
+- Suppress automatic SQL suggestions that introduce numeric or string literals unsupported by the captured SQL or comments.
+- Preserve recognized comparison thresholds such as “greater than one”; reject a suggestion that changes the value or comparison operator.
+- Apply the conservative check to local and cloud inline completion. It can withhold useful suggestions and does not guarantee SQL correctness; review accepted SQL before running it.

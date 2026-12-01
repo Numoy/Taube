@@ -1,0 +1,5 @@
+BirdSQL 0.1.7
+
+Generated queries are checked by PostgreSQL for real table and column references before becoming accepted previews. Validation uses the captured connection and schema, without running the generated query or changing active query transactions.
+
+Large schemas require an explicit table selection. Small schemas select their tables when they fit the model context. Cached database context requires its live connection; general SQL drafted without a connection is clearly marked as unverified. Model instructions also reject guessed identifiers.

@@ -1,0 +1,9 @@
+<project version="4">
+  <component name="SshConfigs">
+    <configs>
+      <sshConfig id="redacted-profile" host="bastion.example.test" port="2222" username="tunnel-user" keyPath="/nonexistent/identity" nameFormat="DESCRIPTIVE" useOpenSSHConfig="false"/>
+      <sshConfig id="password-profile" host="password.example.test" port="22" username="password-user" authType="PASSWORD" nameFormat="DESCRIPTIVE" useOpenSSHConfig="false"/>
+      <sshConfig id="agent-profile" host="agent.example.test" port="22" username="agent-user" authType="OPEN_SSH" nameFormat="DESCRIPTIVE" useOpenSSHConfig="false"/>
+    </configs>
+  </component>
+</project>

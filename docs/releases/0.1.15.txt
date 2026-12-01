@@ -1,0 +1,10 @@
+BirdSQL 0.1.15
+
+Independent query sessions now track their own operations and cancellation.
+Filter supported table results in PostgreSQL with consistent sorting, paging and counts.
+Export selected, loaded or all matching rows as CSV or JSON with progress and cancellation.
+Edit JSON, arrays, enums, dates and multiline values with typed controls.
+Preview CSV/TSV imports and bulk paste before staging grid changes.
+Load table names first and fetch catalog details as needed.
+Share SQL analysis across execution, completion and navigation, with inline lexical and server diagnostics.
+Add macOS CI, repeatable native smoke fixtures, synchronized versions and signed build provenance.

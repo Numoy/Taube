@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-connection-help"
+description = "Enables the open_connection_help command without any pre-configured scope."
+commands.allow = ["open_connection_help"]
+
+[[permission]]
+identifier = "deny-open-connection-help"
+description = "Denies the open_connection_help command without any pre-configured scope."
+commands.deny = ["open_connection_help"]

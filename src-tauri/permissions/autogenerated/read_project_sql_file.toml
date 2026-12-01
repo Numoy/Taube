@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-read-project-sql-file"
+description = "Enables the read_project_sql_file command without any pre-configured scope."
+commands.allow = ["read_project_sql_file"]
+
+[[permission]]
+identifier = "deny-read-project-sql-file"
+description = "Denies the read_project_sql_file command without any pre-configured scope."
+commands.deny = ["read_project_sql_file"]

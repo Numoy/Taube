@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ai-cloud-status"
+description = "Enables the ai_cloud_status command without any pre-configured scope."
+commands.allow = ["ai_cloud_status"]
+
+[[permission]]
+identifier = "deny-ai-cloud-status"
+description = "Denies the ai_cloud_status command without any pre-configured scope."
+commands.deny = ["ai_cloud_status"]

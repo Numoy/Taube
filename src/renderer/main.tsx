@@ -1,0 +1,10 @@
+import { createRoot } from 'react-dom/client';
+import { App } from './App';
+import { WorkspaceBoundary } from './WorkspaceBoundary';
+import './styles.css';
+import './design-tokens.css';
+import './workspace-design.css';
+import './grid-design.css';
+import './dialog-design.css';
+document.documentElement.dataset.theme = localStorage.getItem('fieldwork-theme') ?? 'dark';
+createRoot(document.getElementById('root')!).render(<WorkspaceBoundary><App /></WorkspaceBoundary>);

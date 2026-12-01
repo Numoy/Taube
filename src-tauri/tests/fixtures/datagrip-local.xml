@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="dataSourceStorageLocal" created-in="DG-253">
+    <data-source name="Warehouse" uuid="postgres-warehouse">
+      <database-info product="PostgreSQL" dbms="POSTGRES" version="17" driver-name="PostgreSQL JDBC Driver" driver-version="42" exact-driver-version="42" jdbc-version="4" exact-version="17">
+        <identifier-quote-string>&quot;</identifier-quote-string>
+      </database-info>
+      <secret-storage>master_key</secret-storage>
+      <user-name>reader</user-name>
+      <schema-mapping/>
+      <introspection-scope><node kind="schema" negative="false"/></introspection-scope>
+      <ssh-properties><enabled>true</enabled><ssh-config-id>redacted-profile</ssh-config-id></ssh-properties>
+    </data-source>
+  </component>
+</project>

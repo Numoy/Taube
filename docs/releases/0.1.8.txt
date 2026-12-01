@@ -1,0 +1,5 @@
+BirdSQL 0.1.8
+
+The on-device query assistant now finds relevant tables and columns automatically. It reads the connected database catalog and uses the local model to choose the schema needed for your request, including relationships for joins. Table rows are never sampled or sent to the model.
+
+Automatic discovery is on by default. The preview lists the schema used, and manual table selection remains available as an override. PostgreSQL validation still checks connected suggestions before accepting a preview, without running the generated query.

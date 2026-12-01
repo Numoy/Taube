@@ -1,0 +1,84 @@
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: dark;
+  --chrome: #14181d;
+  --editor: #191e24;
+  --side: #1d232a;
+  --surface-raised: #272f38;
+  --text: #d4dbe3;
+  --strong: #f2f5f8;
+  --muted: #b3bfcb;
+  --border: #37414c;
+  --border-soft: #303942;
+  --accent: #80d5c1;
+  --button-accent: #246b5d;
+  --button-hover: #2b7768;
+  --selection: #284840;
+  --selection-inactive: #303d47;
+  --active-line: #222c33;
+  --hover: #2c3842;
+  --input: #161c22;
+  --syntax-keyword: #d9a7dd;
+  --syntax-string: #a8c791;
+  --syntax-number: #8ecdd4;
+  --syntax-type: #dfc28d;
+  --error: #f39494;
+  --success: #91caa6;
+  --warning: #e4ba77;
+  --shadow-popup: 0 12px 32px #080d1840, 0 2px 6px #080d1826;
+  --shadow-dialog: 0 28px 80px #080d1870, 0 4px 16px #080d1833;
+  --radius-control: 6px;
+  --radius-panel: 10px;
+  --radius-dialog: 14px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--chrome);
+}
+
+:root[data-theme=light] {
+  color-scheme: light;
+  --chrome: #f3f5f6;
+  --editor: #ffffff;
+  --side: #f7f9fa;
+  --surface-raised: #ffffff;
+  --text: #394654;
+  --strong: #202c38;
+  --muted: #596777;
+  --border: #ccd5dc;
+  --border-soft: #e1e7eb;
+  --accent: #197568;
+  --button-accent: #226e5e;
+  --button-hover: #195b4e;
+  --selection: #dcefe8;
+  --selection-inactive: #e7edf0;
+  --active-line: #f3f7f6;
+  --hover: #e9eef0;
+  --input: #ffffff;
+  --syntax-keyword: #874286;
+  --syntax-string: #426c2c;
+  --syntax-number: #16727c;
+  --syntax-type: #8a5c20;
+  --error: #b63842;
+  --success: #28734c;
+  --warning: #976217;
+  --shadow-popup: 0 12px 32px #263c541a, 0 2px 6px #263c5412;
+  --shadow-dialog: 0 28px 80px #263c5433, 0 4px 16px #263c541a;
+}
+
+button, input, select, textarea { border-radius: var(--radius-control); }
+button { -webkit-tap-highlight-color: transparent; }
+button:disabled { opacity: .45; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [role=separator]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: .85; }
+.primary-button { background: var(--button-accent); border-color: var(--button-accent); color: #fff; }
+.primary-button:hover:not(:disabled) { background: var(--button-hover); border-color: var(--button-hover); }
+.subtle-button { background: var(--editor); border-color: var(--border); }
+.subtle-button:hover:not(:disabled) { background: var(--hover); }
+.icon-button { border-radius: var(--radius-control); }
+.icon-button > svg { stroke-width: 1.65; }
+.connected-dot, .connected > span, .session-badge.online > span { background: var(--success); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+  button { transition: none; }
+}

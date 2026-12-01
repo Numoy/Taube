@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-schema-structure"
+description = "Enables the schema_structure command without any pre-configured scope."
+commands.allow = ["schema_structure"]
+
+[[permission]]
+identifier = "deny-schema-structure"
+description = "Denies the schema_structure command without any pre-configured scope."
+commands.deny = ["schema_structure"]

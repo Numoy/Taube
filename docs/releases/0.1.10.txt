@@ -1,0 +1,14 @@
+BirdSQL 0.1.10
+
+These notes preserve separate builds that used the same version on parallel branches. Both changes are included in the merged source; historical artifacts contain only their branch’s changes.
+
+Public distribution branch:
+
+Large query results scroll more smoothly in both directions. The grid renders nearby rows and columns, retains the active cell while scrolling and keeps column widths stable. Filtering, sorting, copying and exporting still use every loaded row.
+
+Keyboard navigation and editing reach off-screen cells, and each result retains its own horizontal and vertical scroll position.
+
+Local development branch:
+
+Show model clarification responses directly instead of reporting PostgreSQL syntax errors for comment-only output.
+Keep the original AI request available to refine, and distinguish generated SQL syntax failures from missing schema context.

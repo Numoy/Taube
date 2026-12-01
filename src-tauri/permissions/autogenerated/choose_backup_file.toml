@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-choose-backup-file"
+description = "Enables the choose_backup_file command without any pre-configured scope."
+commands.allow = ["choose_backup_file"]
+
+[[permission]]
+identifier = "deny-choose-backup-file"
+description = "Denies the choose_backup_file command without any pre-configured scope."
+commands.deny = ["choose_backup_file"]

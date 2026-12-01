@@ -1,0 +1,7 @@
+BirdSQL 0.1.1
+
+Adds signed in-app macOS updates with optional startup checks, release notes, verified downloads, and an explicit Restart and Install action.
+
+Installation waits for all project windows to save and stops when queries, grid edits, transactions or dialogs need attention.
+
+Users of 0.1.0 should install this DMG once to receive the updater. The update service becomes available after its feed files are hosted.

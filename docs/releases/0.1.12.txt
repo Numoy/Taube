@@ -1,0 +1,7 @@
+BirdSQL 0.1.12
+
+Export PostgreSQL DDL to a SQL file from File → Export DDL… or a data source, database, schema, table or view context menu.
+
+Choose the whole database or an exact schema/table selection, with optional ownership and grants. Exports reuse saved credentials and SSH/TLS settings through a separate connection, preserve pending query transactions, and replace the destination only after success.
+
+Requires a compatible pg_dump executable. BirdSQL detects common PostgreSQL client installations and accepts an explicit path. Exports contain structure only, with no table rows.

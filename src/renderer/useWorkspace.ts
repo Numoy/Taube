@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ImportedSource, ProjectWorkspace, Reply, WorkspaceState } from '../shared/types';
+import { api } from './api';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { listen } from '@tauri-apps/api/event';
+
+export type ProjectSnapshot = Pick<ProjectWorkspace, 'profiles' | 'tabs' | 'activeTabId' | 'history' | 'sidebarWidth' | 'schemaCache'>;
+
+export function cleanProfiles(profiles: ImportedSource[]): ImportedSource[] {
+  return profiles.map(profile => ({ ...profile, config: { ...profile.config, password: '', ssh: profile.config.ssh ? { ...profile.config.ssh, password: '', passphrase: '' } : null } }));
+}
+
+export function createProject(name: string): ProjectWorkspace {
+  const id = crypto.randomUUID();
+  const tabId = crypto.randomUUID();
+  const sql = 'SELECT current_database(), current_user;\n';
+  return { id, name, profiles: [], tabs: [{ id: tabId, name: 'Query 1', sql, savedSql: sql, path: null }], activeTabId: tabId, history: [], sidebarWidth: 300 };
+}
+
+export function useWorkspace(snapshot: ProjectSnapshot, restore: (project: ProjectWorkspace) => void) {
+  const [workspace, setWorkspace] = useState<WorkspaceState | null>(null);
+  const [ready, setReady] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [error, setError] = useState('');
+  const workspaceRef = useRef<WorkspaceState | null>(null);
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const callbacks = useRef({ restore });
+  callbacks.current = { restore };
+  const transitionRef = useRef(false);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const enqueue = useCallback((next: WorkspaceState): Promise<Reply<WorkspaceState>> => {
+    const pending = queue.current.then(() => api.saveWorkspace(next));
+    queue.current = pending.catch(() => undefined);
+    return pending.then(response => { setError(response.ok ? '' : `Project could not be saved: ${response.error.message}`); return response; });
+  }, []);
+
+  const capture = useCallback((profiles?: ImportedSource[]) => {
+    const current = workspaceRef.current;
+    if (!current) return null;
+    const snapshot = snapshotRef.current;
+    return { ...current, projects: current.projects.map(project => project.id === current.activeProjectId ? { ...project, ...snapshot, profiles: cleanProfiles(profiles ?? snapshot.profiles) } : project) };
+  }, []);
+
+  const publish = useCallback((next: WorkspaceState) => { workspaceRef.current = next; setWorkspace(next); }, []);
+
+  const flush = useCallback(async () => {
+    clearTimeout(timer.current);
+    const next = capture();
+    if (!next) return false;
+    publish(next);
+    return (await enqueue(next)).ok;
+  }, [capture, enqueue, publish]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api.loadWorkspace().then(response => {
+      if (cancelled) return;
+      if (!response.ok) { setError(`Projects could not be opened: ${response.error.message}`); return; }
+      const project = response.value.projects.find(project => project.id === response.value.activeProjectId);
+      if (!project) { setError('The saved workspace has no active project.'); return; }
+      publish(response.value);
+      callbacks.current.restore(project);
+      setReady(true);
+    });
+    return () => { cancelled = true; clearTimeout(timer.current); };
+  }, [publish]);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen('projects-changed', () => {
+      if (transitionRef.current) return;
+      void api.loadWorkspace().then(response => {
+        if (disposed || !response.ok || transitionRef.current || !workspaceRef.current) return;
+        const current = capture();
+        if (!current) return;
+        publish({ ...response.value, projects: response.value.projects.map(project => project.id === current.activeProjectId ? { ...project, ...snapshotRef.current, profiles: cleanProfiles(snapshotRef.current.profiles) } : project) });
+      });
+    }).then(stop => { if (disposed) stop(); else unlisten = stop; });
+    return () => { disposed = true; unlisten?.(); };
+  }, [capture, publish]);
+
+  useEffect(() => {
+    if (!ready || transitionRef.current) return;
+    const next = capture();
+    if (!next) return;
+    publish(next);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => { void enqueue(next); }, 250);
+    return () => clearTimeout(timer.current);
+  }, [snapshot, ready, capture, enqueue, publish]);
+
+  const saveProfiles = useCallback(async (profiles: ImportedSource[]): Promise<Reply<ImportedSource[]>> => {
+    clearTimeout(timer.current);
+    const next = capture(profiles);
+    if (!next) return { ok: false, error: { message: 'Projects are not available yet.' } };
+    const response = await enqueue(next);
+    if (!response.ok) return response;
+    publish(next);
+    return { ok: true, value: response.value.projects.find(project => project.id === next.activeProjectId)!.profiles };
+  }, [capture, enqueue, publish]);
+
+  const transition = useCallback(async (mutate: () => Promise<Reply<WorkspaceState | null>>, closeIfRemoved = false) => {
+    if (!workspaceRef.current || transitionRef.current) return false;
+    transitionRef.current = true; setSwitching(true);
+    try {
+      if (!await flush()) return false;
+      const previousId = workspaceRef.current!.activeProjectId;
+      const response = await mutate();
+      if (!response.ok) { setError(response.error.message); return false; }
+      if (!response.value) { if (closeIfRemoved) await getCurrentWindow().destroy(); return true; }
+      const next = response.value;
+      setError('');
+      publish(next);
+      const project = next.projects.find(project => project.id === next.activeProjectId)!;
+      if (project.id !== previousId) callbacks.current.restore(project);
+      return true;
+    } finally { transitionRef.current = false; setSwitching(false); }
+  }, [flush, publish]);
+
+  const select = useCallback((id: string) => id === workspaceRef.current?.activeProjectId ? Promise.resolve(true) : transition(() => api.switchProject(id)), [transition]);
+  const add = useCallback((name: string, separateWindow = false) => transition(() => api.createProject(createProject(name), separateWindow)), [transition]);
+  const importProject = useCallback((project: ProjectWorkspace, separateWindow = false) => transition(() => api.createProject(project, separateWindow)), [transition]);
+  const openWindow = useCallback((id: string) => transition(() => api.openProjectWindow(id)), [transition]);
+  const rename = useCallback(async (name: string) => {
+    if (transitionRef.current) return false;
+    if (!await flush()) return false;
+    const response = await api.renameProject(name);
+    if (!response.ok) { setError(response.error.message); return false; }
+    publish(response.value);
+    return true;
+  }, [flush, publish]);
+  const remove = useCallback(() => transition(() => api.removeProject(), true), [transition]);
+
+  return { workspace, ready, switching, lockedRef: transitionRef, error, flush, saveProfiles, select, add, importProject, rename, remove, openWindow };
+}

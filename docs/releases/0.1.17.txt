@@ -1,0 +1,6 @@
+BirdSQL 0.1.17
+
+Modernize the workspace with coordinated graphite and soft-white themes, a restrained teal accent, clearer tabs, and more legible toolbars.
+Make Run and wide-layout transaction actions explicit while preserving compact grid density and keyboard workflows.
+Unify connection, project, AI, completion, and data dialogs with consistent controls, clearer hierarchy, and viewport-safe layouts.
+Give the AI request priority over model configuration and retain visible focus, selection, and transaction states.

@@ -1,0 +1,8 @@
+BirdSQL 0.3.0
+
+- Automatic SQL suggestions while typing, with Tab acceptance, Escape dismissal and one-step undo.
+- A resizable AI chat beside the query, captured selection/schema context and streamed responses.
+- Review and selectively apply SQL proposals, or open them in a separate console without executing.
+- Warm local model reuse, bounded cancellation and priority for explicit chat requests.
+- Optional explicitly configured cloud models using a compatible streaming API, with session-only keys or environment/1Password references.
+- Guarded conversation and completion ownership across query tabs, sources and projects.

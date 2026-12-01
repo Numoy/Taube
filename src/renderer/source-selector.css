@@ -1,0 +1,19 @@
+.console-source-controls{display:flex;align-items:center;gap:7px;min-width:0}.source-popup{width:310px;max-width:calc(100vw - 20px)}.source-search{display:flex;align-items:center;gap:7px;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted)}.source-search input{flex:1;min-width:0;border:0;background:transparent;padding:3px 0;font-size:12px}.source-choices{max-height:280px;overflow:auto}.source-choices button{width:100%;display:flex;align-items:center;gap:8px;text-align:left;padding:6px 9px}.source-choices button>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;overflow:hidden;text-overflow:ellipsis}.source-choices small{font-size:10px;color:var(--muted)}.source-choices .keyboard-selected{background:var(--selection);color:var(--strong)}.source-popup>button{padding:7px 10px}.source-choices p{padding:8px 10px;color:var(--muted)}.schema-selector-trigger{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);padding:4px}
+
+.console-source-controls > .source-selector:first-child { min-width: 0; }
+.console-source-controls .session-badge { max-width: 185px; min-width: 0; width: 100%; }
+.console-source-controls .session-badge > .session-source-name { display: block; min-width: 0; width: auto; height: auto; flex-shrink: 1; border-radius: 0; background: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.schema-selector { min-width: 0; flex-shrink: 1; }
+.schema-selector-trigger { min-width: 0; max-width: 110px; }
+.schema-selector-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-popup.source-popup, .menu-popup.schema-popup { position: fixed; z-index: 60; min-width: 0; }
+.source-popup { display: flex; flex-direction: column; overflow: hidden; }
+.source-popup .source-search, .source-popup > button, .source-popup > .menu-separator { flex-shrink: 0; }
+.source-popup .source-choices { flex: 1; min-height: 0; }
+.schema-popup { overflow: auto; }
+.schema-popup > button { display: block; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.source-popup .source-choice-text { gap: 4px; }
+.source-choice-name, .source-choice-endpoint { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-choice-name { font-weight: 500; }
+.source-popup .source-choices button > svg { flex-shrink: 0; }
+.source-popup .source-choice-ssh { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 10px; font-weight: 500; padding: 3px 5px; border: 1px solid var(--border-soft); border-radius: 4px; color: var(--muted); }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-introspect-table"
+description = "Enables the introspect_table command without any pre-configured scope."
+commands.allow = ["introspect_table"]
+
+[[permission]]
+identifier = "deny-introspect-table"
+description = "Denies the introspect_table command without any pre-configured scope."
+commands.deny = ["introspect_table"]

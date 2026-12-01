@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-transaction-status"
+description = "Enables the transaction_status command without any pre-configured scope."
+commands.allow = ["transaction_status"]
+
+[[permission]]
+identifier = "deny-transaction-status"
+description = "Denies the transaction_status command without any pre-configured scope."
+commands.deny = ["transaction_status"]

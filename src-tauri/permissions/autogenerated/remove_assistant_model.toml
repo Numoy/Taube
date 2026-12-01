@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-remove-assistant-model"
+description = "Enables the remove_assistant_model command without any pre-configured scope."
+commands.allow = ["remove_assistant_model"]
+
+[[permission]]
+identifier = "deny-remove-assistant-model"
+description = "Denies the remove_assistant_model command without any pre-configured scope."
+commands.deny = ["remove_assistant_model"]

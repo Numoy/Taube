@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-manage-grid-results"
+description = "Enables the manage_grid_results command without any pre-configured scope."
+commands.allow = ["manage_grid_results"]
+
+[[permission]]
+identifier = "deny-manage-grid-results"
+description = "Denies the manage_grid_results command without any pre-configured scope."
+commands.deny = ["manage_grid_results"]

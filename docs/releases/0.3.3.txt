@@ -1,0 +1,9 @@
+BirdSQL 0.3.3
+
+AI chat now discovers the selected database’s actual schema when you send, including tables you have not expanded. Disconnected sources use a temporary connection with saved credentials while existing query sessions stay unchanged.
+
+The chat shows its schema context and preparation, generation and validation stages. For a selected database, supported SQL proposals are checked against PostgreSQL, with one repair attempt for validation failures. Failed proposals are not reused as evidence of real tables.
+
+SQL selections are preserved when focus returns from a dialog, while pointer clicks still move the caret normally.
+
+Schema and model limits still apply. The local 7B model remains unreliable on the tested complex rank-history comparison, including a syntactically valid query with incorrect results. Ambiguous requests may need a time period, baseline or ranking direction; the assistant does not execute SQL. Local inference remains the default, and cloud access requires explicit configuration and consent.

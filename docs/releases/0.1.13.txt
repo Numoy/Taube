@@ -1,0 +1,7 @@
+BirdSQL 0.1.13
+
+Back up PostgreSQL databases, schemas and tables with schema/data selection and SQL, custom or tar output. Back Up Database is available in File and Database Explorer context menus.
+
+Restore custom/tar archives with pg_restore and SQL backups with psql. Review the target and explicitly confirm before restoring; pending grid edits and transactions block restore. Archive restore supports schema/data selection and optional dropping of matching objects.
+
+Operations reuse saved credentials and SSH/TLS settings. Backups stream to atomic destination files, and running tools can be cancelled. Compatible PostgreSQL client tools are required and automatically detected or explicitly selected.

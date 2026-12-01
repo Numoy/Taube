@@ -1,0 +1,21 @@
+BirdSQL
+
+The application name requested by the user.
+
+An original bird silhouette represents a light, focused PostgreSQL desktop tool. Its three wing feathers are horizontal table-row shapes, connecting the bird to SQL results. A mint beak provides a small recognizable accent. The supplied SVG artwork is original rather than a stock or borrowed product logo.
+
+Palette
+  Petrol #19434D: native app-icon tile
+  Toolbar petrol #20505A: simplified UI mark
+  Ice #E5FFF5: bird silhouette
+  Mint #7EDCC5: beak
+  Native system typography: desktop wordmark
+
+Assets
+  birdsql-icon.svg: native app-icon source with transparent outer canvas
+  ../src/renderer/assets/birdsql-mark.svg: simplified 32px UI mark
+  ../src-tauri/icons: generated PNG, ICNS and platform icon families
+  BirdSQL-brand.png: identity preview
+
+Compatibility
+  App title, menus, About screen, PostgreSQL application name and macOS bundle are BirdSQL. The original Rust crate, workspace directory, local.fieldwork.postgres bundle identity and appearance preference keys stay stable to preserve existing saved connections and settings.

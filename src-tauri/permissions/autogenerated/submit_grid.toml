@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-submit-grid"
+description = "Enables the submit_grid command without any pre-configured scope."
+commands.allow = ["submit_grid"]
+
+[[permission]]
+identifier = "deny-submit-grid"
+description = "Denies the submit_grid command without any pre-configured scope."
+commands.deny = ["submit_grid"]

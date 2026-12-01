@@ -1,0 +1,11 @@
+BirdSQL 0.1.5
+
+The workspace now gives the SQL editor and database explorer more room by default. Toolbars adapt to narrow panes, connection names stay readable, and empty states explain the next step.
+
+Dark and light themes have clearer text, panel boundaries, selected tabs and keyboard focus. Completion help no longer covers the SQL editor.
+
+The local query assistant and update dialogs keep their titles and actions visible in smaller windows. Table context has separate rows, column counts and search feedback.
+
+The 1Password chooser now includes Back navigation, vault/item breadcrumbs and search recovery. Quick connect includes a Clear URL action and clearer validation.
+
+Go to Line, Find Action, About and unsaved SQL dialogs keep keyboard focus inside the dialog. Existing projects, SQL drafts, saved credentials and downloaded models are preserved.

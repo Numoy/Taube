@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-object-usages"
+description = "Enables the get_object_usages command without any pre-configured scope."
+commands.allow = ["get_object_usages"]
+
+[[permission]]
+identifier = "deny-get-object-usages"
+description = "Denies the get_object_usages command without any pre-configured scope."
+commands.deny = ["get_object_usages"]

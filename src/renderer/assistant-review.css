@@ -1,0 +1,21 @@
+.assistant-mode-picker{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:14px;padding:4px;border:1px solid var(--border-soft);border-radius:7px;background:var(--side)}
+.assistant-mode-picker button{flex:1;min-width:75px;padding:7px 9px;border-radius:4px;font-size:11px;white-space:nowrap}
+.assistant-mode-picker button[aria-pressed=true]{background:var(--selection);color:var(--accent);font-weight:600}
+.assistant-mode-picker button:not(:disabled):hover{background:var(--hover)}
+.assistant-mode-picker button[aria-pressed=true]:hover{background:var(--selection)}
+.assistant-captured-error{max-height:120px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;border:1px solid var(--border);border-radius:5px;background:var(--editor);color:var(--muted);font:11px/1.5 Menlo,monospace}
+.assistant-explanation{padding:14px 16px;border:1px solid var(--border-soft);border-radius:7px;background:var(--editor)}
+.assistant-explanation h3{margin:0 0 10px;font-size:13px;font-weight:600}
+.assistant-explanation pre{font:13px/1.65 -apple-system,BlinkMacSystemFont,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;user-select:text}
+.assistant-change-review{border:1px solid var(--border-soft);border-radius:7px;overflow:hidden;margin-bottom:14px;background:var(--editor)}
+.assistant-change-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--border-soft)}
+.assistant-change-heading strong{font-size:12px;flex:1}
+.assistant-change-heading span{color:var(--muted);font-size:11px}
+.assistant-change-heading button{font-size:10px;padding:4px 7px}
+.assistant-change{padding:10px 12px;border-bottom:1px solid var(--border-soft)}
+.assistant-change:last-child{border-bottom:none}
+.assistant-change>label{margin-bottom:8px;font-size:11px}
+.assistant-change pre{padding:7px 9px;margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.5 Menlo,monospace;max-height:180px;overflow:auto;border-left:2px solid}
+.assistant-change-before{background:color-mix(in srgb,var(--error) 7%,var(--editor));border-color:var(--error)}
+.assistant-change-after{background:color-mix(in srgb,var(--success) 7%,var(--editor));border-color:var(--success)}
+.assistant-change-review>.assistant-detail{padding:0 12px}

@@ -1,0 +1,7 @@
+BirdSQL 0.1.2
+
+Adds an on-device query builder with a one-time Qwen coding-model download. Choose a compact 1.1 GB model or a higher-quality 4.7 GB model.
+
+Select table context, optionally include the current SQL draft, and review generated SQL before opening it in a separate query console. The original draft is retained, and generated SQL is never run automatically.
+
+Prompts and selected schema stay on this Mac. No separate model server, account or API key is required.

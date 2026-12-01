@@ -1,0 +1,7 @@
+BirdSQL 0.1.18
+
+SQL tab navigation keeps keyboard focus through repeated arrows, Home and End.
+Compact Services empty states keep their actions reachable in short panes.
+Data source search includes connection endpoints and users, displays SSH context and keeps keyboard choices visible.
+Action search keeps its highlighted choice visible and offers clear keyboard hints and search recovery.
+Toolbar menus support keyboard opening, navigation and dismissal.

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-import-project-package"
+description = "Enables the import_project_package command without any pre-configured scope."
+commands.allow = ["import_project_package"]
+
+[[permission]]
+identifier = "deny-import-project-package"
+description = "Denies the import_project_package command without any pre-configured scope."
+commands.deny = ["import_project_package"]

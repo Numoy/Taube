@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-load-completion-learning"
+description = "Enables the load_completion_learning command without any pre-configured scope."
+commands.allow = ["load_completion_learning"]
+
+[[permission]]
+identifier = "deny-load-completion-learning"
+description = "Denies the load_completion_learning command without any pre-configured scope."
+commands.deny = ["load_completion_learning"]

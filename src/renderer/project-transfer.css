@@ -1,0 +1,23 @@
+.confirm-dialog.project-transfer-dialog { width: min(620px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.project-transfer-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-shrink: 0; padding: 20px 24px; border-bottom: 1px solid var(--border); }
+.project-transfer-dialog > header .icon-button { flex-shrink: 0; }
+.project-transfer-dialog > header h2 { margin: 0 0 6px; }
+.project-transfer-dialog p { line-height: 1.55; margin: 0; color: var(--muted); }
+.project-transfer-content { min-height: 0; padding: 20px 24px; overflow: auto; display: flex; flex-direction: column; gap: 16px; }
+.project-transfer-content > * { flex-shrink: 0; }
+.project-transfer-summary h3 { margin: 0 0 6px; font-size: 14px; color: var(--strong); overflow-wrap: anywhere; }
+.project-transfer-content > .subtle-button { align-self: flex-start; }
+.project-transfer-dialog .assistant-field { gap: 8px; }
+.project-transfer-dialog .assistant-field input { min-height: 34px; }
+.project-transfer-note { border: 1px solid var(--border-soft); border-radius: var(--radius-panel); background: var(--editor); padding: 14px 16px; font-size: 12px; }
+.project-transfer-note strong { color: var(--text); font-weight: 600; }
+.project-transfer-note p { margin-top: 8px; }
+.project-transfer-dialog .dialog-actions { margin: 0; padding: 14px 24px; border-top: 1px solid var(--border); flex-shrink: 0; background: var(--chrome); }
+.project-transfer-dialog summary { padding: 8px 0; cursor: pointer; }
+.project-transfer-dialog ul { margin: 4px 0 0; padding-left: 20px; max-height: 160px; overflow: auto; overflow-wrap: anywhere; }
+.project-transfer-dialog li { padding: 3px 0; line-height: 1.5; }
+@media (max-width: 620px) {
+  .confirm-dialog.project-transfer-dialog { width: calc(100vw - 32px); }
+  .project-transfer-dialog > header, .project-transfer-content { padding: 16px; }
+  .project-transfer-dialog .dialog-actions { padding: 12px 16px; }
+}

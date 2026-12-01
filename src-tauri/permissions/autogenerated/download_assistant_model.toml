@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-download-assistant-model"
+description = "Enables the download_assistant_model command without any pre-configured scope."
+commands.allow = ["download_assistant_model"]
+
+[[permission]]
+identifier = "deny-download-assistant-model"
+description = "Denies the download_assistant_model command without any pre-configured scope."
+commands.deny = ["download_assistant_model"]

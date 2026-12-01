@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-import-datagrip-xml"
+description = "Enables the import_datagrip_xml command without any pre-configured scope."
+commands.allow = ["import_datagrip_xml"]
+
+[[permission]]
+identifier = "deny-import-datagrip-xml"
+description = "Denies the import_datagrip_xml command without any pre-configured scope."
+commands.deny = ["import_datagrip_xml"]

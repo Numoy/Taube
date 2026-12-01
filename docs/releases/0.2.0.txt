@@ -1,0 +1,17 @@
+BirdSQL 0.2.0
+
+Browse referenced and referencing rows through database filters, including composite foreign keys. Inspect rows vertically and use the same typed editing, draft and transaction controls.
+
+Keep application preferences for appearance, editor font, row density, initial page size and SQL execution. Label development, staging and production sources and use a native read-only connection policy.
+
+Inspect visual PostgreSQL query plans, navigate operations by keyboard, compare with a baseline and explicitly confirm measured ANALYZE execution. SQL completion gains broader type-inference and ranking fixtures plus conservative semantic diagnostics.
+
+Track exports, backups, restores and model downloads in Services Activity with captured source context, progress where available and supported cancellation.
+
+Use local AI to explain SQL, fix a captured database error or modify selected SQL. Review individual changes before applying them to the unchanged original selection or opening a new console. Suggestions never execute automatically.
+
+Inspect table columns, defaults, keys and indexes using fresh catalog snapshots. Compare two schema structures, select supported differences and review generated migration SQL in a console before executing anything.
+
+Export and import portable projects with current SQL drafts, connection metadata and optional preferences. Credentials, result rows and live transactions stay separate; imported SQL is never replayed automatically.
+
+Improve asynchronous result cleanup, read-only pinned result retention, modal command ownership and regression coverage. Add a verified static download-page bundle for the public-release workflow.

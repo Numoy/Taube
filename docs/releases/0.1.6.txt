@@ -1,0 +1,5 @@
+BirdSQL 0.1.6
+
+Fix SQL selection highlighting on the current line. Select All now stays visible for single-line queries and on the final line of multi-line selections, in both themes and while the editor is unfocused.
+
+The current-line highlight returns when the selection collapses. SQL text and execution behavior are unchanged.

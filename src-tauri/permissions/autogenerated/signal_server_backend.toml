@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-signal-server-backend"
+description = "Enables the signal_server_backend command without any pre-configured scope."
+commands.allow = ["signal_server_backend"]
+
+[[permission]]
+identifier = "deny-signal-server-backend"
+description = "Denies the signal_server_backend command without any pre-configured scope."
+commands.deny = ["signal_server_backend"]

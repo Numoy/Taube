@@ -1,0 +1,498 @@
+use flate2::read::GzDecoder;
+use serde::Serialize;
+use std::collections::BTreeSet;
+use std::io::Read;
+use std::path::{Component, Path};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{Emitter, Manager};
+use tauri_plugin_updater::{Update, UpdaterExt};
+
+const MAX_DOWNLOAD: u64 = 128 * 1024 * 1024;
+const MAX_EXPANDED: u64 = 512 * 1024 * 1024;
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateStatus {
+    pub revision: u64,
+    pub phase: &'static str,
+    pub current_version: String,
+    pub available_version: Option<String>,
+    pub notes: Option<String>,
+    pub downloaded: u64,
+    pub total: Option<u64>,
+    pub error: Option<String>,
+    pub enabled: bool,
+}
+
+impl Default for UpdateStatus {
+    fn default() -> Self {
+        Self {
+            revision: 0,
+            phase: "idle",
+            current_version: env!("CARGO_PKG_VERSION").into(),
+            available_version: None,
+            notes: None,
+            downloaded: 0,
+            total: None,
+            error: None,
+            enabled: cfg!(all(target_os = "macos", birdsql_credential_broker))
+                && option_env!("BIRDSQL_DISTRIBUTION_SIGNER").is_some(),
+        }
+    }
+}
+
+struct Package {
+    update: Update,
+    bytes: Option<Vec<u8>>,
+}
+
+#[derive(Default)]
+pub struct Updates {
+    status: Mutex<UpdateStatus>,
+    package: tokio::sync::Mutex<Option<Package>>,
+    last_check: Mutex<Option<Instant>>,
+    pub installing: AtomicBool,
+}
+
+pub fn status(app: &tauri::AppHandle) -> UpdateStatus {
+    app.state::<Updates>()
+        .status
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default()
+}
+
+fn publish(app: &tauri::AppHandle, change: impl FnOnce(&mut UpdateStatus)) {
+    let state = app.state::<Updates>();
+    if let Ok(mut value) = state.status.lock() {
+        change(&mut value);
+        value.revision = value.revision.wrapping_add(1);
+        let snapshot = value.clone();
+        drop(value);
+        let _ = app.emit("update-status", snapshot);
+    }
+}
+
+fn failure(app: &tauri::AppHandle, message: &str, ready: bool) -> String {
+    publish(app, |s| {
+        s.phase = if ready { "ready" } else { "error" };
+        s.error = Some(message.into());
+    });
+    message.into()
+}
+
+pub async fn check(app: tauri::AppHandle, automatic: bool) -> Result<UpdateStatus, String> {
+    if !status(&app).enabled {
+        return Ok(status(&app));
+    }
+    let state = app.state::<Updates>();
+    let Ok(mut package) = state.package.try_lock() else {
+        return Ok(status(&app));
+    };
+    if matches!(status(&app).phase, "ready" | "preparing" | "installing") {
+        return Ok(status(&app));
+    }
+    if let Ok(mut previous) = state.last_check.lock() {
+        if automatic
+            && previous.is_some_and(|time| time.elapsed() < Duration::from_secs(6 * 60 * 60))
+        {
+            return Ok(status(&app));
+        }
+        *previous = Some(Instant::now());
+    }
+    publish(&app, |s| {
+        s.phase = "checking";
+        s.error = None;
+    });
+    let result = async {
+        app.updater_builder()
+            .timeout(Duration::from_secs(30))
+            .configure_client(|client| client.https_only(true))
+            .build()?
+            .check()
+            .await
+    }
+    .await;
+    match result {
+        Ok(Some(mut update)) => {
+            if !secure_url(&update.download_url) {
+                return Err(failure(
+                    &app,
+                    "The update service returned an unsafe download address.",
+                    false,
+                ));
+            }
+            update.timeout = Some(Duration::from_secs(5 * 60));
+            publish(&app, |s| {
+                s.phase = "available";
+                s.available_version = Some(update.version.clone());
+                s.notes = update
+                    .body
+                    .as_ref()
+                    .map(|notes| notes.chars().take(16_384).collect());
+                s.downloaded = 0;
+                s.total = None;
+            });
+            *package = Some(Package {
+                update,
+                bytes: None,
+            });
+        }
+        Ok(None) => {
+            *package = None;
+            publish(&app, |s| {
+                s.phase = "current";
+                s.available_version = None;
+                s.notes = None;
+            });
+        }
+        Err(error) => {
+            eprintln!("BirdSQL update check failed: {error}");
+            return Err(failure(
+                &app,
+                "Could not check for updates. Try again later.",
+                false,
+            ));
+        }
+    }
+    Ok(status(&app))
+}
+
+fn secure_url(url: &url::Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.fragment().is_none()
+}
+
+pub async fn download(app: tauri::AppHandle) -> Result<UpdateStatus, String> {
+    let state = app.state::<Updates>();
+    let mut guard = state
+        .package
+        .try_lock()
+        .map_err(|_| "An update operation is already in progress.")?;
+    let package = guard
+        .as_mut()
+        .ok_or("Check for updates before downloading.")?;
+    if matches!(status(&app).phase, "ready" | "preparing" | "installing") {
+        return Ok(status(&app));
+    }
+    publish(&app, |s| {
+        s.phase = "downloading";
+        s.downloaded = 0;
+        s.total = None;
+        s.error = None;
+    });
+    let stop = Arc::new(tokio::sync::Notify::new());
+    let limit = stop.clone();
+    let progress_app = app.clone();
+    let operation = package.update.download(
+        move |chunk, total| {
+            publish(&progress_app, |s| {
+                s.downloaded = s.downloaded.saturating_add(chunk as u64);
+                s.total = total;
+                if s.downloaded > MAX_DOWNLOAD || total.is_some_and(|size| size > MAX_DOWNLOAD) {
+                    limit.notify_one();
+                }
+            });
+        },
+        || {},
+    );
+    let bytes = tokio::select! {
+        result = operation => result.map_err(|error| {
+            eprintln!("BirdSQL update download/signature verification failed: {error}");
+            failure(&app, "The update could not be downloaded or its signature could not be verified. Your current version is unchanged.", false)
+        })?,
+        () = stop.notified() => return Err(failure(&app, "The update exceeds the supported download size.", false)),
+    };
+    if bytes.len() as u64 > MAX_DOWNLOAD {
+        return Err(failure(
+            &app,
+            "The update exceeds the supported download size.",
+            false,
+        ));
+    }
+    let version = package.update.version.clone();
+    let checked = tauri::async_runtime::spawn_blocking(move || {
+        verify_release_archive(&bytes, &version)?;
+        Ok::<_, String>(bytes)
+    })
+    .await
+    .map_err(|_| failure(&app, "The update could not be validated.", false))?;
+    package.bytes = Some(checked.map_err(|error| {
+        eprintln!("BirdSQL update package validation failed: {error}");
+        failure(&app, "The update did not pass BirdSQL's application and credential-helper checks. Your current version is unchanged.", false)
+    })?);
+    publish(&app, |s| {
+        s.phase = "ready";
+    });
+    Ok(status(&app))
+}
+
+pub fn prepare(app: &tauri::AppHandle) -> Result<(), String> {
+    if status(app).phase != "ready" {
+        return Err("Download and verify the update before installing it.".into());
+    }
+    let executable =
+        std::env::current_exe().map_err(|_| "The running application path is unavailable.")?;
+    if executable != Path::new("/Applications/BirdSQL.app/Contents/MacOS/fieldwork") {
+        return Err("Move BirdSQL into Applications, quit it, then reopen it from Applications before installing updates.".into());
+    }
+    publish(app, |s| {
+        s.phase = "preparing";
+        s.error = None;
+    });
+    Ok(())
+}
+
+pub fn cancel(app: &tauri::AppHandle) {
+    failure(
+        app,
+        "Installation canceled. Finish open operations, commit or roll back transactions, then try Restart and Install again.",
+        true,
+    );
+}
+
+pub fn install_and_restart(app: &tauri::AppHandle) {
+    let app = app.clone();
+    let state = app.state::<Updates>();
+    if state.installing.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    publish(&app, |s| {
+        s.phase = "installing";
+    });
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<Updates>();
+        let package = state.package.lock().await.take();
+        let Some(package) = package else {
+            state.installing.store(false, Ordering::SeqCst);
+            failure(
+                &app,
+                "The downloaded update is unavailable. Check for updates again.",
+                false,
+            );
+            let _ = app.emit("workspace-quit-cancelled", ());
+            return;
+        };
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            let result = package
+                .bytes
+                .as_ref()
+                .ok_or_else(|| "The downloaded update is unavailable.".to_string())
+                .and_then(|bytes| {
+                    package
+                        .update
+                        .install(bytes)
+                        .map_err(|error| error.to_string())
+                });
+            (package, result)
+        })
+        .await;
+        match result {
+            Ok((_, Ok(()))) => app.restart(),
+            other => {
+                let mut retained = false;
+                if let Ok((package, Err(error))) = other {
+                    eprintln!("BirdSQL update installation failed: {error}");
+                    *state.package.lock().await = Some(package);
+                    retained = true;
+                }
+                state.installing.store(false, Ordering::SeqCst);
+                failure(
+                    &app,
+                    "The update could not be installed. Your project remains open; try again or install the DMG manually.",
+                    retained,
+                );
+                let _ = app.emit("workspace-quit-cancelled", ());
+            }
+        }
+    });
+}
+
+fn unpack_archive(bytes: &[u8], directory: &Path) -> Result<(), String> {
+    let mut archive = tar::Archive::new(GzDecoder::new(bytes));
+    let mut seen = BTreeSet::new();
+    let mut total = 0u64;
+    for entry in archive.entries().map_err(|_| "Invalid update archive.")? {
+        let mut entry = entry.map_err(|_| "Invalid update archive entry.")?;
+        let path = entry
+            .path()
+            .map_err(|_| "Invalid update archive path.")?
+            .into_owned();
+        if path.components().next() != Some(Component::Normal("BirdSQL.app".as_ref()))
+            || path
+                .components()
+                .any(|part| !matches!(part, Component::Normal(_)))
+            || !seen.insert(path)
+            || seen.len() > 10_000
+            || !(entry.header().entry_type().is_file() || entry.header().entry_type().is_dir())
+            || entry
+                .header()
+                .mode()
+                .map_err(|_| "Invalid update permissions.")?
+                & 0o7022
+                != 0
+        {
+            return Err("The update archive has unsupported paths, links or permissions.".into());
+        }
+        total = total
+            .checked_add(entry.size())
+            .ok_or("Update archive size overflow.")?;
+        if total > MAX_EXPANDED {
+            return Err("The expanded update is too large.".into());
+        }
+        if !entry
+            .unpack_in(directory)
+            .map_err(|_| "The update could not be extracted.")?
+        {
+            return Err("The update archive escapes its application folder.".into());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(birdsql_credential_broker)]
+fn verify_release_archive(bytes: &[u8], version: &str) -> Result<(), String> {
+    let signer = option_env!("BIRDSQL_DISTRIBUTION_SIGNER")
+        .ok_or("This build cannot install public updates.")?;
+    verify_archive(
+        bytes,
+        version,
+        signer,
+        include_bytes!(concat!(env!("OUT_DIR"), "/birdsql-credentials")),
+    )
+}
+
+#[cfg(not(birdsql_credential_broker))]
+fn verify_release_archive(_bytes: &[u8], _version: &str) -> Result<(), String> {
+    Err("This build does not contain the public credential helper.".into())
+}
+
+pub fn verify_archive(
+    bytes: &[u8],
+    version: &str,
+    signer: &str,
+    expected_helper: &[u8],
+) -> Result<(), String> {
+    if signer.len() != 40
+        || !signer.bytes().all(|b| b.is_ascii_hexdigit())
+        || expected_helper.is_empty()
+    {
+        return Err("Invalid update signing policy.".into());
+    }
+    let directory =
+        tempfile::tempdir().map_err(|_| "Cannot create the update verification folder.")?;
+    unpack_archive(bytes, directory.path())?;
+    let app = directory.path().join("BirdSQL.app");
+    let helper = app.join("Contents/Helpers/birdsql-credentials");
+    let mut actual = Vec::new();
+    std::fs::File::open(&helper)
+        .map_err(|_| "The update is missing its credential helper.")?
+        .take(expected_helper.len() as u64 + 1)
+        .read_to_end(&mut actual)
+        .map_err(|_| "The update helper could not be read.")?;
+    if actual != expected_helper {
+        return Err("The update changed the frozen credential helper.".into());
+    }
+    for (key, expected) in [
+        ("CFBundleIdentifier", "local.fieldwork.postgres"),
+        ("CFBundleExecutable", "fieldwork"),
+        ("CFBundleShortVersionString", version),
+    ] {
+        let value = Command::new("/usr/libexec/PlistBuddy")
+            .args(["-c", &format!("Print :{key}")])
+            .arg(app.join("Contents/Info.plist"))
+            .output()
+            .map_err(|_| "The update metadata could not be read.")?;
+        if !value.status.success() || String::from_utf8_lossy(&value.stdout).trim() != expected {
+            return Err(
+                "The update application identity or version differs from its signed release."
+                    .into(),
+            );
+        }
+    }
+    let requirement = format!(
+        "=identifier \"local.fieldwork.postgres\" and anchor apple generic and certificate leaf = H\"{signer}\""
+    );
+    for (command, args) in [
+        (
+            "/usr/bin/codesign",
+            vec!["--verify", "--deep", "--strict", "-R", requirement.as_str()],
+        ),
+        ("/usr/sbin/spctl", vec!["--assess", "--type", "execute"]),
+    ] {
+        let result = Command::new(command)
+            .args(args)
+            .arg(&app)
+            .output()
+            .map_err(|_| "The update application signature could not be checked.")?;
+        if !result.status.success() {
+            return Err(
+                "The update is not accepted as the expected notarized BirdSQL application.".into(),
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use flate2::{Compression, write::GzEncoder};
+
+    fn archive(path: &str, kind: tar::EntryType, mode: u32, duplicate: bool) -> Vec<u8> {
+        let mut builder = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::default()));
+        for _ in 0..if duplicate { 2 } else { 1 } {
+            let mut header = tar::Header::new_gnu();
+            header.set_entry_type(kind);
+            header.set_mode(mode);
+            header.set_size(0);
+            header.set_cksum();
+            builder.append_data(&mut header, path, &[][..]).unwrap();
+        }
+        builder.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[test]
+    fn downloaded_archives_cannot_replace_foreign_paths_links_or_privileged_files() {
+        for bytes in [
+            archive("Other.app/file", tar::EntryType::Regular, 0o644, false),
+            archive("BirdSQL.app/link", tar::EntryType::Symlink, 0o777, false),
+            archive("BirdSQL.app/file", tar::EntryType::Regular, 0o4755, false),
+            archive("BirdSQL.app/file", tar::EntryType::Regular, 0o644, true),
+            b"invalid gzip".to_vec(),
+        ] {
+            let directory = tempfile::tempdir().unwrap();
+            assert!(unpack_archive(&bytes, directory.path()).is_err());
+        }
+        let directory = tempfile::tempdir().unwrap();
+        unpack_archive(
+            &archive("BirdSQL.app/file", tar::EntryType::Regular, 0o644, false),
+            directory.path(),
+        )
+        .unwrap();
+        assert!(directory.path().join("BirdSQL.app/file").is_file());
+    }
+
+    #[test]
+    fn update_downloads_require_https_without_embedded_credentials() {
+        for url in [
+            "http://example.com/update",
+            "https://user:password@example.com/update",
+            "file:///tmp/update",
+            "https://example.com/update#fragment",
+        ] {
+            assert!(!secure_url(&url.parse().unwrap()));
+        }
+        assert!(secure_url(
+            &"https://example.com/releases/BirdSQL.app.tar.gz"
+                .parse()
+                .unwrap()
+        ));
+    }
+}

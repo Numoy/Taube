@@ -1,0 +1,43 @@
+.find-usages-backdrop{position:fixed;inset:0;z-index:600;display:flex;align-items:center;justify-content:center;padding:24px;background:#0003}
+.find-usages-popup{display:flex;flex-direction:column;width:min(780px,100%);max-height:min(680px,calc(100dvh - 48px));overflow:hidden;border:1px solid var(--border);border-radius:7px;background:var(--chrome);color:var(--text);box-shadow:0 16px 42px #0007;font-size:12px}
+.find-usages-heading{display:flex;align-items:center;gap:7px;height:34px;min-height:34px;padding:0 8px 0 12px;border-bottom:1px solid var(--border)}
+.find-usages-heading h2{margin:0;font-size:12px;font-weight:500;flex:1}
+.find-usages-heading .icon-button{width:24px;height:25px}
+.find-usages-summary{display:flex;flex-direction:column;gap:5px;padding:12px 14px;outline:none;border-bottom:1px solid var(--border)}
+.find-usages-summary strong{font-family:"SF Mono",Menlo,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+.find-usages-summary small,.find-usages-summary>span{font-size:11px;color:var(--muted)}
+.find-usages-summary:focus-visible{outline:1px solid var(--accent);outline-offset:-2px}
+.find-usages-results{min-height:0;overflow:auto;padding:4px;background:var(--editor)}
+.find-usages-results>button{display:flex;align-items:flex-start;gap:8px;text-align:left;width:100%;padding:8px;border-radius:3px;outline:none}
+.find-usages-results>button[aria-selected=true]{background:var(--selection-inactive)}
+.find-usages-results>button:focus{background:var(--selection);outline:1px solid var(--accent);outline-offset:-1px}
+.find-usages-results>button>svg{flex-shrink:0;margin-top:2px;color:var(--muted)}
+.find-usages-results>button>span{display:flex;flex-direction:column;min-width:0;flex:1;gap:4px}
+.find-usages-results strong{font-size:11px;font-weight:500;color:var(--strong);display:flex;gap:10px;flex-wrap:wrap}
+.find-usages-results small{font-size:10px;font-weight:400;color:var(--muted)}
+.find-usages-results code{font:11px/1.6 "SF Mono",Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.find-usages-empty{padding:24px 16px;color:var(--muted);font-size:12px}
+.find-usages-footer{display:flex;align-items:center;gap:10px;padding:6px 8px;border-top:1px solid var(--border);min-height:38px;flex-shrink:0}
+.find-usages-footer>span{font-size:10px;color:var(--muted);flex:1}
+.find-usages-footer .subtle-button{font-size:11px;padding:4px 8px}
+.find-usages-catalog{overflow:auto;min-height:0;border-top:1px solid var(--border);padding:10px 12px;font-size:11px}
+.find-usages-catalog h3{font-size:12px;margin:0 0 5px;font-weight:500}
+.find-usages-catalog>small,.find-usages-catalog p{color:var(--muted);line-height:1.6}
+.find-usages-catalog [role=alert]{color:var(--danger)}
+.find-usages-catalog [role=option]{display:flex;align-items:flex-start;gap:8px;padding:8px;width:100%;text-align:left;border-radius:3px;outline:none}
+.find-usages-catalog [role=option]>span{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1;overflow-wrap:anywhere}
+.find-usages-catalog [role=option]>svg{flex-shrink:0;color:var(--muted)}
+.find-usages-catalog [role=option] strong{font-size:11px;font-weight:500}
+.find-usages-catalog [role=option] small{font-size:10px;color:var(--muted)}
+.find-usages-catalog [aria-selected=true]{background:var(--selection-inactive)}
+.find-usages-catalog [role=option]:focus{background:var(--selection);outline:1px solid var(--accent);outline-offset:-1px}
+.find-usages-scope{padding:8px 14px;border-bottom:1px solid var(--border);font-size:11px;line-height:1.5;color:var(--muted);max-height:180px;overflow:auto;flex-shrink:0}
+.find-usages-scope p{margin:5px 0}
+.find-usages-scope .subtle-button{font-size:11px;padding:4px 7px;margin:5px 6px 2px 0}
+.find-usages-scope code{overflow-wrap:anywhere;font-size:10px}
+.find-usages-scope [role=alert]{color:var(--danger)}
+.sql-folder-root{display:flex;align-items:center;gap:6px;padding:7px 8px;font-size:11px;color:var(--muted)}
+.sql-folder-root>span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sql-folder-root .icon-button{width:22px;height:22px;flex-shrink:0}
+.sql-folder-warnings{font-size:11px;padding:8px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.files-toolbar{flex-wrap:wrap}

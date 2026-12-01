@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-introspect-source"
+description = "Enables the introspect_source command without any pre-configured scope."
+commands.allow = ["introspect_source"]
+
+[[permission]]
+identifier = "deny-introspect-source"
+description = "Denies the introspect_source command without any pre-configured scope."
+commands.deny = ["introspect_source"]

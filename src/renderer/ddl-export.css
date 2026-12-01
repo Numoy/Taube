@@ -1,0 +1,170 @@
+.confirm-dialog.ddl-export-dialog {
+  width: min(560px, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.database-tool-header {
+  flex-shrink: 0;
+  padding: 24px 24px 18px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ddl-export-dialog .database-tool-header h2 {
+  margin-bottom: 8px;
+}
+
+.database-tool-header p {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.database-tool-header p strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.database-tool-content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px 24px;
+}
+
+.ddl-export-dialog fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.ddl-export-dialog .form-field {
+  margin-bottom: 16px;
+}
+
+.ddl-export-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ddl-export-option input {
+  flex-shrink: 0;
+  margin: 3px 0 0;
+}
+
+.ddl-export-dialog details {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--muted);
+}
+
+.ddl-export-dialog summary {
+  cursor: pointer;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.ddl-export-dialog details[open] summary {
+  margin-bottom: 16px;
+}
+
+.ddl-export-dialog .database-tool-header p,
+.database-tool-content > :last-child,
+.database-tool-content fieldset > :last-child,
+.database-tool-content details > :last-child {
+  margin-bottom: 0;
+}
+
+.ddl-export-dialog .ddl-export-success {
+  margin-top: 16px;
+  color: var(--success);
+  overflow-wrap: anywhere;
+}
+
+.ddl-export-dialog .ddl-export-success p {
+  color: inherit;
+  margin: 8px 0;
+}
+
+.ddl-export-success pre {
+  white-space: pre-wrap;
+  font-size: 11px;
+  max-height: 100px;
+  overflow: auto;
+}
+
+.ddl-export-dialog > .dialog-actions {
+  flex-shrink: 0;
+  position: static;
+  margin: 0;
+  padding: 14px 24px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--side);
+}
+
+.ddl-export-dialog .primary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pg-tools-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.pg-tools-file {
+  padding: 12px;
+  background: var(--input);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+}
+
+.pg-tools-entries ul {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.pg-tools-entries li {
+  padding: 0 10px;
+  font-family: var(--mono, monospace);
+  font-size: 11px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.pg-tools-entries li:last-child {
+  border-bottom: 0;
+}
+
+.pg-tools-entries .ddl-export-option {
+  margin: 8px 0;
+}
+
+@media (max-width: 600px) {
+  .confirm-dialog.ddl-export-dialog { width: calc(100vw - 32px); }
+  .database-tool-header, .database-tool-content, .ddl-export-dialog > .dialog-actions { padding-inline: 16px; }
+}
+
+@media (max-height: 600px) {
+  .database-tool-header { padding-block: 16px 12px; }
+  .database-tool-content { padding-block: 16px; }
+  .ddl-export-dialog > .dialog-actions { padding-block: 12px; }
+}

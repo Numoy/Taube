@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-object-definition"
+description = "Enables the get_object_definition command without any pre-configured scope."
+commands.allow = ["get_object_definition"]
+
+[[permission]]
+identifier = "deny-get-object-definition"
+description = "Denies the get_object_definition command without any pre-configured scope."
+commands.deny = ["get_object_definition"]

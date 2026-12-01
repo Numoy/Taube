@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-add-project-sql-folder"
+description = "Enables the add_project_sql_folder command without any pre-configured scope."
+commands.allow = ["add_project_sql_folder"]
+
+[[permission]]
+identifier = "deny-add-project-sql-folder"
+description = "Denies the add_project_sql_folder command without any pre-configured scope."
+commands.deny = ["add_project_sql_folder"]

@@ -1,0 +1,9 @@
+BirdSQL 0.1.4
+
+Adds guided PostgreSQL connections for Supabase, Neon and Railway. Choose a service, paste its connection string, review the filled settings and connect. Generic PostgreSQL connections remain available.
+
+Recognizes Supabase password placeholders, copied Neon psql examples and Railway DATABASE_PUBLIC_URL values. Database passwords can be entered separately or linked through the existing 1Password and environment sources.
+
+Preserves required TLS channel binding from Neon connection strings. Explains how to replace incompatible transaction-pooler or private-network endpoints, while retaining SSH routing and SSH credential references.
+
+Provider account login is not required. Website and update-feed hosting remain deferred.

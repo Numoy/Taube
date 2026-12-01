@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-export-project-package"
+description = "Enables the export_project_package command without any pre-configured scope."
+commands.allow = ["export_project_package"]
+
+[[permission]]
+identifier = "deny-export-project-package"
+description = "Denies the export_project_package command without any pre-configured scope."
+commands.deny = ["export_project_package"]
