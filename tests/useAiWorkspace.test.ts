@@ -7,7 +7,7 @@ const status: AssistantStatus = { busy: false, memoryGB: 32, models: [
   { id: 'qwen-coder-compact', label: 'Compact', bytes: 1, memoryGB: 8, present: true, ready: true, phase: 'ready', downloaded: 1, error: null },
   { id: 'qwen-coder-7b', label: 'Quality', bytes: 2, memoryGB: 16, present: false, ready: false, phase: 'missing', downloaded: 0, error: null },
 ] };
-function cloud(patch: Partial<AiCloudStatus['config']> = {}): AiCloudStatus { return { config: { enabled: true, approvedForSqlSchema: true, baseUrl: 'https://api.example.test/v1', model: 'chat-model', inlineModel: 'completion-model', secretSource: null, ...patch }, sessionKeyPresent: true }; }
+function cloud(patch: Partial<AiCloudStatus['config']> = {}): AiCloudStatus { return { config: { enabled: true, approvedForSqlSchema: true, baseUrl: 'https://api.example.test/v1', model: 'chat-model', inlineModel: 'completion-model', secretSource: null, ...patch }, sessionKeyPresent: true, revision: 0 }; }
 
 describe('AI provider readiness', () => {
   it('prefers downloaded models unless the user chose another available model', () => {

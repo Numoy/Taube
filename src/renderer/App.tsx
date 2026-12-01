@@ -265,7 +265,8 @@ export function App() {
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [rightPanel, setRightPanel] = useState<'files' | 'structure' | 'ai' | null>(() => localStorage.getItem('birdsql-ai-panel') === 'hidden' ? null : 'ai');
   useEffect(() => { localStorage.setItem('birdsql-ai-panel', rightPanel === 'ai' ? 'visible' : 'hidden'); }, [rightPanel]);
-  const showSidebar = sidebarVisible && (rightPanel !== 'ai' || viewportWidth >= aiPanelWidth + 650);
+  const sidebarFits = (width: number) => rightPanel !== 'ai' || width >= aiPanelWidth + 650;
+  const showSidebar = sidebarVisible && sidebarFits(viewportWidth);
   const [resultsOverride, setResultsVisible] = useState<boolean | null>(null);
   const editorFontSize = preferences.editorFontSize;
   const setEditorFontSize = (value: number | ((current: number) => number)) => updatePreferences({ editorFontSize: typeof value === 'function' ? value(editorFontSize) : value });
@@ -899,8 +900,9 @@ export function App() {
     focusPaneControl(rightPanel === 'ai' ? '.ai-chat-toggle' : '.right-pane-controls .action-menu > button');
   }
   function revealSidebar(kind: 'database' | 'history', toggle = false) {
-    const visible = !toggle || sidebar !== kind || !showSidebar;
-    if (visible && rightPanel === 'ai' && viewportWidth < aiPanelWidth + 650) setRightPanel(null);
+    const fits = sidebarFits(window.innerWidth);
+    const visible = !toggle || sidebar !== kind || !sidebarVisible || !fits;
+    if (visible && !fits) setRightPanel(null);
     setSidebar(kind); setSidebarVisible(visible);
   }
   function resize(event: React.PointerEvent<HTMLElement>, axis: 'sidebar' | 'editor' | 'services' | 'ai') {
@@ -1746,11 +1748,7 @@ export function App() {
       closingIds.push(id);
     }
     if (closingIds.length) {
-      setEditorSelection(null);
-      pendingExecution.current = null; setExecutionChooser(null); setSourceMenu(false);
       const remaining = tabs.filter(tab => !closingIds.includes(tab.id));
-      const activeIndex = tabs.findIndex(tab => tab.id === active?.id);
-      const neighbor = tabs.slice(0, activeIndex).reverse().find(tab => !closingIds.includes(tab.id)) ?? tabs.slice(activeIndex + 1).find(tab => !closingIds.includes(tab.id));
       const closingTabs = tabs.filter(tab => closingIds.includes(tab.id));
       const owners = [...new Set(closingTabs.map(consoleSessionKey))];
       for (const owner of owners) {
@@ -1775,29 +1773,52 @@ export function App() {
         }
       }
       setClosedTabs(previous => [...previous, ...tabs.filter(tab => closingIds.includes(tab.id)).map(tab => ({ ...(tab.id === savedTab?.id ? savedTab : tab), result: null, error: null, pinnedResultRecipes: orderedPinnedRecipes(tab), resultIds: [], retainedResults: [] }))].slice(-20));
+      const openTabs = tabsRef.current;
       publishTabs(items => items.filter(tab => !closingIds.includes(tab.id)));
-      if (active && closingIds.includes(active.id)) setActiveId(neighbor?.id ?? remaining[0]?.id ?? '');
-      setStatementIndex(0);
+      if (closingIds.includes(currentId.current)) {
+        const index = openTabs.findIndex(tab => tab.id === currentId.current);
+        const neighbor = openTabs.slice(0, index).reverse().find(tab => !closingIds.includes(tab.id)) ?? tabsRef.current[0];
+        selectTab(neighbor?.id ?? '');
+      }
       } finally { closingRef.current = false; setClosing(false); }
     }
     setPendingClose(remainder); setUnsavedTab(prompt);
   }
   function closeTab(id: string) { closeTabs([id]); }
   function reopenTab() {
-    setEditorSelection(null);
     const tab = closedTabs.at(-1);
     if (!tab) return;
     setClosedTabs(previous => previous.slice(0, -1));
     const restored = { ...tab, id: crypto.randomUUID(), databaseSessionId: tab.databaseSessionId ? crypto.randomUUID() : null, ...coldPinnedResults(tab.pinnedResultRecipes), error: null };
-    setTabs(previous => [...previous, restored]); setActiveId(restored.id);
-    setStatementIndex(0);
+    const selection = resultSelections.current.get(tab.id);
+    const recipeId = tab.resultRecipeIds?.[selection?.index ?? 0];
+    resultSelections.current.set(restored.id, {
+      index: Math.max(0, restored.resultRecipeIds.indexOf(recipeId ?? '')),
+      output: selection?.output ?? false,
+    });
+    resultSelections.current.delete(tab.id);
+    publishTabs(items => [...items, restored]);
+    selectTab(restored.id);
   }
   function closeTabGroup(action: string, id = active?.id) {
     const index = tabs.findIndex(tab => tab.id === id);
     closeTabs(tabs.filter((tab, position) => action === 'all' || (action === 'unpinned' && !tab.pinned) || (action === 'other' && tab.id !== id) || (action === 'unmodified' && tab.sql === tab.savedSql) || (action === 'left' && position < index) || (action === 'right' && position > index)).map(tab => tab.id));
   }
   function pinTab(id = active?.id) { if (id) setTabs(previous => previous.map(tab => tab.id === id ? { ...tab, pinned: !tab.pinned } : tab)); }
-  function selectTab(id: string, preserveSelection = false, focusTab = false) { if (foregroundResultExports.current.size) return; keyboardQueryTab.current = focusTab ? id : null; setSessionExecution(null); if (!preserveSelection) setEditorSelection(null); const selection = resultSelections.current.get(id); setServiceOutput(selection?.output ?? false); pendingExecution.current = null; setExecutionChooser(null); setSourceMenu(false); setResultMenu(null); setActiveId(id); setStatementIndex(selection?.index ?? 0); }
+  function selectTab(id: string, preserveSelection = false, focusTab = false) {
+    if (foregroundResultExports.current.size) return;
+    keyboardQueryTab.current = focusTab ? id : null;
+    setSessionExecution(null);
+    if (!preserveSelection) setEditorSelection(null);
+    const selection = resultSelections.current.get(id);
+    setServiceOutput(selection?.output ?? false);
+    pendingExecution.current = null;
+    setExecutionChooser(null);
+    setSourceMenu(false);
+    setResultMenu(null);
+    setActiveId(id);
+    setStatementIndex(selection?.index ?? 0);
+  }
   function resultTabAction(action: ResultTabAction, tabId: string, index: number) {
     const tab = tabsRef.current.find(item => item.id === tabId);
     const result = tab?.result?.statements[index];

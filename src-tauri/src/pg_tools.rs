@@ -277,17 +277,18 @@ pub async fn inspect_backup(path: PathBuf) -> Result<BackupFile, AppError> {
         return Err(AppError::message("Choose an absolute backup file path."));
     }
     if path.is_dir() {
-        let contents = tokio::fs::metadata(path.join("toc.dat"))
+        tokio::fs::metadata(path.join("toc.dat"))
             .await
             .ok()
             .filter(|contents| contents.is_file() && contents.len() > 0)
             .ok_or_else(|| {
                 AppError::message("Choose a folder created by a pg_dump directory backup.")
             })?;
+        let bytes = directory_archive_bytes(&path).await?;
         return Ok(BackupFile {
             path,
             format: BackupFormat::Directory,
-            bytes: contents.len(),
+            bytes,
         });
     }
     let mut file = tokio::fs::File::open(&path)
@@ -433,10 +434,20 @@ async fn stored_bytes(path: &Path) -> Result<u64, AppError> {
             .map_err(|_| AppError::message("Cannot finish saving the backup."))?;
         return Ok(metadata.len());
     }
-    let mut bytes = 0;
+    directory_archive_bytes(path).await
+}
+
+async fn directory_archive_bytes(path: &Path) -> Result<u64, AppError> {
+    let unreadable = |_| AppError::message("Cannot read the directory archive's file sizes.");
+    let mut bytes = 0_u64;
     let mut entries = tokio::fs::read_dir(path).await.map_err(unreadable)?;
     while let Some(entry) = entries.next_entry().await.map_err(unreadable)? {
-        bytes += entry.metadata().await.map_err(unreadable)?.len();
+        let metadata = entry.metadata().await.map_err(unreadable)?;
+        if metadata.is_file() {
+            bytes = bytes.checked_add(metadata.len()).ok_or_else(|| {
+                AppError::message("The combined size of the directory archive is too large.")
+            })?;
+        }
     }
     Ok(bytes)
 }
@@ -505,7 +516,7 @@ pub async fn backup(
     if !status.success() {
         return Err(AppError::message(format!("Backup failed. {warnings}")));
     }
-    let bytes = stored_bytes(&output).await.unwrap_or(0);
+    let bytes = stored_bytes(&output).await?;
     if bytes == 0 {
         return Err(AppError::message(format!(
             "{tool} produced an empty backup."

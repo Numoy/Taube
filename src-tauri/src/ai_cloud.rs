@@ -38,6 +38,7 @@ impl Default for CloudConfig {
 pub struct CloudStatus {
     pub config: CloudConfig,
     pub session_key_present: bool,
+    pub revision: u64,
 }
 
 struct Settings {
@@ -166,6 +167,7 @@ impl CloudState {
         Ok(CloudStatus {
             config: settings.config.clone(),
             session_key_present: settings.session_key.is_some(),
+            revision: self.revision.load(Ordering::SeqCst),
         })
     }
 
@@ -174,6 +176,7 @@ impl CloudState {
         path: &Path,
         config: CloudConfig,
         key: Option<String>,
+        expected_revision: u64,
     ) -> Result<CloudStatus, String> {
         validate(&config)?;
         if key
@@ -190,6 +193,9 @@ impl CloudState {
             *settings = Some(read(path)?);
         }
         let old = settings.as_ref().ok_or("AI settings are unavailable.")?;
+        if self.revision.load(Ordering::SeqCst) != expected_revision {
+            return Err("Cloud settings changed in another window. Reload the saved settings before saving your changes.".into());
+        }
         let same_target = old.config.base_url == config.base_url
             && old.config.secret_source == config.secret_source;
         let session_key = if config.secret_source.is_some() {
@@ -207,6 +213,7 @@ impl CloudState {
         let status = CloudStatus {
             config: config.clone(),
             session_key_present: session_key.is_some(),
+            revision,
         };
         *settings = Some(Settings {
             config,
@@ -254,9 +261,10 @@ pub fn configure(
     app: &tauri::AppHandle,
     config: CloudConfig,
     key: Option<String>,
+    expected_revision: u64,
 ) -> Result<CloudStatus, String> {
     app.state::<CloudState>()
-        .configure_at(&settings_path(app)?, config, key)
+        .configure_at(&settings_path(app)?, config, key, expected_revision)
 }
 
 #[derive(Default)]
@@ -568,9 +576,12 @@ mod tests {
             approved_for_sql_schema: true,
             ..CloudConfig::default()
         };
+        let save = |config: &CloudConfig, key| {
+            let revision = state.status_at(&path).unwrap().revision;
+            state.configure_at(&path, config.clone(), key, revision)
+        };
         assert!(
-            state
-                .configure_at(&path, config.clone(), Some("fixture-secret-token".into()))
+            save(&config, Some("fixture-secret-token".into()))
                 .unwrap()
                 .session_key_present
         );
@@ -586,24 +597,55 @@ mod tests {
                 .session_key_present
         );
         config.model = "another-model".into();
+        assert!(save(&config, None).unwrap().session_key_present);
         assert!(
-            state
-                .configure_at(&path, config.clone(), None)
+            !save(&config, Some(String::new()))
+                .unwrap()
+                .session_key_present
+        );
+        assert!(
+            save(&config, Some("replacement-fixture-key".into()))
                 .unwrap()
                 .session_key_present
         );
         config.base_url = "https://another.example/v1".into();
-        assert!(
-            !state
-                .configure_at(&path, config.clone(), None)
-                .unwrap()
-                .session_key_present
-        );
+        assert!(!save(&config, None).unwrap().session_key_present);
         config.approved_for_sql_schema = false;
-        assert!(state.configure_at(&path, config.clone(), None).is_err());
+        assert!(save(&config, None).is_err());
         config.enabled = false;
-        state.configure_at(&path, config, None).unwrap();
+        save(&config, None).unwrap();
         assert!(state.snapshot(&path).is_err());
+    }
+
+    #[test]
+    fn stale_window_cannot_restore_revoked_consent_or_replace_a_session_key() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.json");
+        let state = CloudState::default();
+        let initial = state.status_at(&path).unwrap();
+        let mut approved = initial.config;
+        approved.enabled = true;
+        approved.model = "fixture".into();
+        approved.approved_for_sql_schema = true;
+        let saved = state
+            .configure_at(&path, approved.clone(), None, initial.revision)
+            .unwrap();
+        let mut revoked = saved.config;
+        revoked.enabled = false;
+        revoked.approved_for_sql_schema = false;
+        let latest = state
+            .configure_at(&path, revoked, Some(String::new()), saved.revision)
+            .unwrap();
+        approved.model = "stale edit".into();
+        let result = state.configure_at(&path, approved, Some("stale-key".into()), saved.revision);
+        assert!(result.err().is_some_and(|error| error.contains("Reload")));
+        let current = state.status_at(&path).unwrap();
+        assert_eq!(current.revision, latest.revision);
+        assert!(!current.session_key_present);
+        assert!(state.snapshot(&path).is_err());
+        let reloaded = CloudState::default().status_at(&path).unwrap();
+        assert!(!reloaded.config.enabled && !reloaded.config.approved_for_sql_schema);
+        assert_eq!(reloaded.config.model, "fixture");
     }
 
     #[test]
@@ -858,7 +900,7 @@ mod tests {
             approved_for_sql_schema: true,
             ..CloudConfig::default()
         };
-        state.configure_at(&path, config.clone(), None).unwrap();
+        let saved = state.configure_at(&path, config.clone(), None, 0).unwrap();
         let snapshot = state.snapshot(&path).unwrap();
         let (sent, received) = tokio::sync::oneshot::channel();
         let server = tokio::spawn(async move {
@@ -886,7 +928,9 @@ mod tests {
             .unwrap();
         config.enabled = false;
         config.approved_for_sql_schema = false;
-        state.configure_at(&path, config, None).unwrap();
+        state
+            .configure_at(&path, config, None, saved.revision)
+            .unwrap();
         let error = tokio::time::timeout(Duration::from_secs(1), worker)
             .await
             .unwrap()

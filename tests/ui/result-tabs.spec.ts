@@ -22,6 +22,76 @@ async function openThreeResults(page: Page) {
 
 const resultTabs = (page: Page) => page.locator('.result-tabs [role=tab]');
 
+test('closing a background SQL file preserves the active console’s selected result', async ({ page }) => {
+  await openThreeResults(page);
+  await page.getByRole('button', { name: 'New query', exact: true }).click();
+  await page.getByRole('tab', { name: 'Query 1.sql', exact: true }).click();
+  await resultTabs(page).nth(1).click();
+  await page.getByRole('button', { name: 'Close Query 2', exact: true }).click();
+
+  await expect(page.getByRole('tab', { name: 'Query 2.sql', exact: true })).toHaveCount(0);
+  await expect(resultTabs(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(gridCell(page, 0, 1)).toHaveText('Second result');
+});
+
+test('closing the active SQL file restores the neighboring console’s selected result', async ({ page }) => {
+  await openThreeResults(page);
+  await resultTabs(page).nth(2).click();
+  await page.getByRole('button', { name: 'New query', exact: true }).click();
+  await menuAction(page, 'run.all');
+  await page.getByRole('tab', { name: 'Query output', exact: true }).click();
+  await page.getByRole('button', { name: 'Close Query 2', exact: true }).click();
+
+  await expect(page.getByRole('tab', { name: 'Query 1.sql', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(resultTabs(page).nth(2)).toHaveAttribute('aria-selected', 'true');
+  await expect(gridCell(page, 0, 1)).toHaveText('Third result');
+});
+
+test('switching consoles from Window during a delayed session close keeps the newer selection', async ({ page }) => {
+  await openThreeResults(page);
+  await resultTabs(page).nth(1).click();
+  await page.getByRole('button', { name: 'New query', exact: true }).click();
+  await menuAction(page, 'file.newSession');
+  await page.evaluate(() => {
+    const host = window as unknown as {
+      __TAURI_INTERNALS__: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> };
+      finishConsoleClose?: () => void;
+    };
+    const invoke = host.__TAURI_INTERNALS__.invoke;
+    host.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command === 'close_database_session') await new Promise<void>(resolve => { host.finishConsoleClose = resolve; });
+      return invoke(command, args);
+    };
+  });
+  await page.getByRole('button', { name: 'Close Query 3', exact: true }).click();
+  await expect(page.locator('.workspace-body')).toHaveAttribute('inert', '');
+  await page.getByRole('menuitem', { name: 'Window', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Query 1.sql', exact: true }).click();
+  await expect(page.locator('.query-tab-list [aria-selected=true]')).toHaveAttribute('aria-label', 'Query 1.sql');
+  await page.evaluate(() => (window as unknown as { finishConsoleClose(): void }).finishConsoleClose());
+  await expect(page.locator('.workspace-body')).not.toHaveAttribute('inert', '');
+  await expect(page.getByRole('tab', { name: 'Query 1.sql', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(gridCell(page, 0, 1)).toHaveText('Second result');
+});
+
+test('reopening a closed SQL file restores its selected pin independently of the adjacent Output view', async ({ page }) => {
+  await openEditableGrid(page);
+  await pinResult(page, 0);
+  await menuAction(page, 'run.all');
+  await pinResult(page, 1);
+  await resultTabs(page).nth(1).click();
+  await page.getByRole('button', { name: 'New query', exact: true }).click();
+  await menuAction(page, 'run.all');
+  await page.getByRole('tab', { name: 'Query output', exact: true }).click();
+  await page.getByRole('button', { name: 'Close Query 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Discard', exact: true }).click();
+  await menuAction(page, 'file.reopenTab');
+  await expect(page.getByRole('tab', { name: 'Query 1.sql', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(resultTabs(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.pinned-result-placeholder')).toBeVisible();
+  expect((await gridSnapshot(page)).restores).toEqual([]);
+});
+
 test('result tabs use keyboard selection through Output without rerunning SQL', async ({ page }) => {
   await openThreeResults(page);
   const tabs = resultTabs(page);

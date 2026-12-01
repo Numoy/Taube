@@ -1,6 +1,7 @@
 import { copyFileSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from './distribution.mjs';
+import { verifyReleaseChecksums } from './updater.mjs';
 
 export function createWebsiteAssets(output, release) {
   const version = release.version;
@@ -11,6 +12,7 @@ export function createWebsiteAssets(output, release) {
   const names = [installer, archive, `${archive}.sig`, 'latest.json', 'SHA256SUMS.txt', 'THIRD-PARTY-NOTICES.txt'];
   for (const name of names) if (!lstatSync(join(output, name)).isFile()) throw new Error(`Public asset is not a regular file: ${name}`);
   if (sha256(join(output, installer)) !== release.sha256 || sha256(join(output, archive)) !== release.updateSHA256) throw new Error('Finalized download assets changed.');
+  verifyReleaseChecksums(output, release);
   const feed = JSON.parse(readFileSync(join(output, 'latest.json'), 'utf8'));
   if (feed.version !== version || feed.platforms?.['darwin-aarch64']?.url !== release.updateURL || typeof feed.notes !== 'string' || Buffer.byteLength(feed.notes) > 16384) throw new Error('The feed does not match the website release.');
   const website = join(output, 'website');

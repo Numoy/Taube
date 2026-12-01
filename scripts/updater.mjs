@@ -24,11 +24,27 @@ export function updateManifest(version, url, signature, notes, date) {
   return { version, notes, pub_date: date, platforms: { 'darwin-aarch64': { url: parsed.href, signature: signature.trim() } } };
 }
 
+function releaseChecksums(output, release) {
+  const signature = release.updateFilename + '.sig';
+  return [
+    `${release.sha256}  ${release.filename}`,
+    `${release.updateSHA256}  ${release.updateFilename}`,
+    `${sha256(join(output, signature))}  ${signature}`,
+  ].join('\n') + '\n';
+}
+
+export function verifyReleaseChecksums(output, release) {
+  if (readFileSync(join(output, 'SHA256SUMS.txt'), 'utf8') !== releaseChecksums(output, release)) {
+    throw new Error('SHA256SUMS.txt differs from the finalized download assets.');
+  }
+}
+
 export function verifyUpdaterAssets(output, release, publicKey) {
   const archive = join(output, release.updateFilename);
   const signature = readFileSync(archive + '.sig', 'utf8').trim();
   if (sha256(archive) !== release.updateSHA256) throw new Error('The finalized updater archive changed.');
   verifyUpdaterSignature(readFileSync(archive), signature, publicKey, release.version);
+  verifyReleaseChecksums(output, release);
   const manifest = JSON.parse(readFileSync(join(output, 'latest.json'), 'utf8'));
   const platform = manifest.platforms?.['darwin-aarch64'];
   if (manifest.version !== release.version || platform?.signature !== signature || platform?.url !== release.updateURL) throw new Error('The update feed does not match its signed release.');
@@ -74,7 +90,7 @@ export function createUpdaterAssets(root, output, release, tauri, args) {
   release.updateURL = url;
   release.updateEndpoint = endpoint;
   writeFileSync(join(output, 'release.json'), JSON.stringify(release, null, 2) + '\n');
-  writeFileSync(join(output, 'SHA256SUMS.txt'), `${release.sha256}  ${release.filename}\n${release.updateSHA256}  ${filename}\n${sha256(archive + '.sig')}  ${filename}.sig\n`);
+  writeFileSync(join(output, 'SHA256SUMS.txt'), releaseChecksums(output, release));
   writeFileSync(join(output, 'UPDATE-HOSTING.txt'), `BirdSQL ${release.version} update hosting\n\nNo files have been uploaded.\n\nServe latest.json at:\n${endpoint}\nUse application/json and Cache-Control: no-cache.\n\nServe ${filename} at:\n${url}\nKeep this versioned file immutable and publicly readable over HTTPS.\n\nThe .sig signature is embedded in latest.json; keep a copy beside the archive.\nUpload the archive before publishing latest.json.\n\nUsers of 0.1.0 must install 0.1.1 or later manually once to obtain the updater.\nNever upload .birdsql-updater.json, the private signing key, Keychain password, helper cache or local verification logs.\n`);
   const directory = join(output, 'public');
   mkdirSync(directory, { recursive: true });

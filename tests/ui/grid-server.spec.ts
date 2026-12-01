@@ -4,9 +4,18 @@ import { editGridCell, gridCell, gridMode, gridSnapshot, menuAction, openEditabl
 test('server sorting includes rows beyond the initial loaded page and preserves the SQL editor', async ({ page }) => {
   await openEditableGrid(page, false, 1203);
   await expect(page.getByRole('grid', { name: 'Query result', exact: true })).toHaveAttribute('aria-rowcount', '501');
-  await page.locator('.result-grid.editable-grid').evaluate(element => { element.scrollTop = element.scrollHeight; });
+  const viewport = page.locator('.result-grid.editable-grid');
+  const bottom = await viewport.evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+    return element.scrollHeight - element.clientHeight;
+  });
   await expect(gridCell(page, 499, 0)).toHaveText('500');
-  await page.locator('.result-grid.editable-grid').evaluate(element => { element.scrollTop = 0; });
+  await expect(gridCell(page, 499, 0)).toBeInViewport();
+  const settledTop = await viewport.evaluate(element => new Promise<number>(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(element.scrollTop)));
+  }));
+  expect(settledTop).toBe(bottom);
+  await viewport.evaluate(element => { element.scrollTop = 0; });
   await expect(gridCell(page, 0, 1)).toHaveText('Ada Lovelace');
   await page.getByRole('button', { name: 'Sort by display_name', exact: true }).click();
   await expect(page.locator('.editable-grid th[aria-sort="ascending"]')).toHaveCount(1);

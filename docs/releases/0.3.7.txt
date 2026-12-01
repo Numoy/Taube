@@ -4,11 +4,17 @@ The left tool rail has been removed to give SQL and results more room. Explorer 
 
 The SQL workspace gives a fresh console more room. Results open when needed and BirdSQL remembers explicit dock choices for each project. Run shows its scope beside the database target. The grid shows staged rows and the PostgreSQL transaction state beside Submit, Commit and Roll back.
 
+Closing a query tab preserves the selected result in other consoles. Large result grids keep their scroll position when you jump to the bottom of a page. Tables with extra columns included in their primary-key index now use the actual key columns for paging and grid editing.
+
+Restore previews show the total size of a directory backup, including table and large-object files. If the total changes before restore, BirdSQL asks you to review the backup again.
+
 Verified references in an AI answer open the matching column or table. Saved connections open on endpoint and authentication settings. Server Activity can stay open in Services while you edit SQL.
 
 Tool and settings windows now have more consistent spacing, readable controls and aligned action bars. Import, export, filters, cell editing, backups and DDL tools keep their actions visible while content scrolls. Preferences stay the same size when switching categories, and server activity has a clearer selected-query inspector.
 
 AI chat can revisit real tables from an earlier answer. Open Definitions for this answer to find a column, inspect its type or mention its table in your next question. Explore schema and Explain query plan prepare an editable question for the current console. Formatted explanations and syntax highlighting make proposed SQL easier to review.
+
+Changing the cloud AI endpoint clears the previous provider’s credential selection. AI settings can also remove a saved session key. If another window changes the provider settings, you can review your draft and reload the latest settings before saving.
 
 The macOS installer has a new BirdSQL design, a crisp Retina background, aligned app and Applications icons, a custom disk icon and clear drag-to-install instructions.
 

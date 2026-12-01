@@ -171,8 +171,9 @@ fn configure_ai_cloud(
     app: tauri::AppHandle,
     config: ai_cloud::CloudConfig,
     session_api_key: Option<String>,
+    expected_revision: u64,
 ) -> Result<ai_cloud::CloudStatus, String> {
-    ai_cloud::configure(&app, config, session_api_key)
+    ai_cloud::configure(&app, config, session_api_key, expected_revision)
 }
 
 #[tauri::command]

@@ -111,19 +111,24 @@ test('chat uses the selected console search path without changing a differently 
   expect((await calls()).at(-1)).toEqual({ command: 'set_search_path', sessionId: changed.sessionId, searchPath: null });
 });
 
-test('a verified identifier in a reply reveals and focuses its exact explorer column from the keyboard', async ({ page }) => {
+test('a verified identifier reveals its explorer column when activated before resize delivery', async ({ page }) => {
   await connect(page);
   await editorText(page, 'SELECT id FROM public.customers;');
   await ready(page);
   await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.setAiChatResponse({ text: 'Use `public.customers.display_name` for the name. `public.customers.missing` is unavailable.', sql: null }));
   await send(page, 'Which column stores the customer name?');
+  await page.evaluate(() => window.addEventListener('resize', event => {
+    if (event.isTrusted) event.stopImmediatePropagation();
+  }, true));
   await page.setViewportSize({ width: 900, height: 650 });
   const link = panel(page).getByRole('button', { name: 'Go to public.customers.display_name' });
   await expect(panel(page).getByRole('button', { name: /Go to.*missing/ })).toHaveCount(0);
   await link.focus();
   await link.press('Enter');
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
   const selected = page.getByRole('treeitem', { selected: true, name: /display_name/ });
   await expect(selected).toBeFocused();
+  await expect(panel(page)).toBeHidden();
   await expect(page.getByRole('textbox', { name: 'SQL editor' }).locator('.cm-line')).toHaveText(['SELECT id FROM public.customers;']);
   expect(await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.executed)).toEqual([]);
 });

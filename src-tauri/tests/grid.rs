@@ -280,6 +280,73 @@ async fn existing_sql_transactions_are_preserved_and_failed_transactions_cannot_
 }
 
 #[tokio::test]
+async fn covering_primary_keys_keep_included_columns_out_of_grid_identity() {
+    let (_fixture, service) = PostgresFixture::start().await;
+    service
+        .execute(
+            "CREATE TABLE covering_keys (
+                id integer, tenant integer, note text, cached text,
+                PRIMARY KEY (tenant, id) INCLUDE (cached)
+             );
+             INSERT INTO covering_keys VALUES (1, 1, 'first', NULL), (1, 2, 'second', NULL)"
+                .into(),
+        )
+        .await
+        .unwrap();
+    let table = service
+        .schema()
+        .await
+        .unwrap()
+        .tables
+        .into_iter()
+        .find(|table| table.name == "covering_keys")
+        .unwrap();
+    let key_names: Vec<_> = table
+        .columns
+        .iter()
+        .filter(|column| column.primary_key)
+        .map(|column| column.name.as_str())
+        .collect();
+    assert_eq!(key_names, ["id", "tenant"]);
+
+    let all = service
+        .open_table("public".into(), "covering_keys".into())
+        .await
+        .unwrap();
+    assert!(!all.statements[0].edit.as_ref().unwrap().columns[3].primary_key);
+    let missing_key = service
+        .execute("SELECT id, cached FROM covering_keys".into())
+        .await
+        .unwrap();
+    assert!(missing_key.statements[0].edit.is_none());
+
+    let projected = service
+        .execute("SELECT tenant, id, note FROM covering_keys ORDER BY tenant".into())
+        .await
+        .unwrap();
+    assert!(projected.statements[0].page.is_some());
+    service
+        .submit_grid(
+            token(&projected),
+            vec![GridChange::Update {
+                row: 1,
+                values: vec![value(2, "edited")],
+            }],
+        )
+        .await
+        .unwrap();
+    service.finish_transaction(true).await.unwrap();
+    let stored = service
+        .execute("SELECT note FROM covering_keys ORDER BY tenant".into())
+        .await
+        .unwrap();
+    assert_eq!(
+        stored.statements[0].rows,
+        [vec![json!("first")], vec![json!("edited")]]
+    );
+}
+
+#[tokio::test]
 async fn ambiguous_or_unidentified_queries_are_read_only_and_aliases_keep_provenance() {
     let (_fixture, service) = PostgresFixture::start().await;
     service.execute("CREATE TABLE safe_edits (id integer PRIMARY KEY, note text); INSERT INTO safe_edits VALUES (1, 'one'); CREATE TABLE no_key (note text); CREATE VIEW edit_view AS SELECT * FROM safe_edits".into()).await.unwrap();

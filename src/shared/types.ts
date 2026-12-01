@@ -350,7 +350,7 @@ export interface BirdSQLApi {
   aiInline(requestId: string, provider: import('./ai').AiProvider, request: import('./ai').AiInlineRequest): Promise<Reply<import('./ai').AiInlineResponse>>;
   aiChat(requestId: string, provider: import('./ai').AiProvider, request: import('./ai').AiChatRequest): Promise<Reply<import('./ai').AiChatResponse>>;
   aiCloudStatus(): Promise<Reply<import('./ai').AiCloudStatus>>;
-  configureAiCloud(config: import('./ai').AiCloudConfig, sessionApiKey: string | null): Promise<Reply<import('./ai').AiCloudStatus>>;
+  configureAiCloud(config: import('./ai').AiCloudConfig, sessionApiKey: string | null, expectedRevision: number): Promise<Reply<import('./ai').AiCloudStatus>>;
   onAiChatDelta(listener: (event: import('./ai').AiChatDelta) => void): Promise<() => void>;
   openConnectionHelp(provider: string): Promise<Reply<void>>;
   openPasswordManagerHelp(topic: 'cli' | 'ssh'): Promise<Reply<void>>;

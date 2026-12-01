@@ -48,4 +48,5 @@ export interface AiCloudConfig {
 export interface AiCloudStatus {
   config: AiCloudConfig;
   sessionKeyPresent: boolean;
+  revision: number;
 }

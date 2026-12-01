@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
         if (command === 'plugin:event|listen') return 1;
         if (command === 'update_status') return { revision: 0, phase: 'idle', currentVersion: '0.0.0', availableVersion: null, notes: null, downloaded: 0, total: null, error: null, enabled: false };
         if (command === 'assistant_status') return { models: [], busy: false, memoryGB: 16 };
-        if (command === 'ai_cloud_status') return { config: { enabled: false, approvedForSqlSchema: false, baseUrl: '', model: '', inlineModel: '', secretSource: null }, sessionKeyPresent: false };
+        if (command === 'ai_cloud_status') return { config: { enabled: false, approvedForSqlSchema: false, baseUrl: '', model: '', inlineModel: '', secretSource: null }, sessionKeyPresent: false, revision: 0 };
         if (command === 'load_workspace') return workspace;
         if (['load_credentials', 'save_credentials', 'delete_credentials'].includes(command)) {
           const id = String(args?.profileId);
