@@ -54,7 +54,7 @@ fn node_bins(user: &Path) -> Vec<PathBuf> {
             }
         }
     }
-    installed.sort_by(|a, b| b.0.cmp(&a.0));
+    installed.sort_by_key(|(version, _)| std::cmp::Reverse(*version));
     installed.into_iter().map(|(_, path)| path).collect()
 }
 
