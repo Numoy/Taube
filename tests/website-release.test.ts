@@ -8,9 +8,39 @@ const roots: string[] = [];
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-website-')); roots.push(root);
-  const release: WebsiteRelease = { version: '0.2.0', architecture: 'arm64', filename: 'BirdSQL-0.2.0-macos-arm64.dmg', updateFilename: 'BirdSQL-0.2.0-macos-arm64.app.tar.gz', sha256: hash('installer'), updateSHA256: hash('archive'), updateURL: 'https://marvinmaerz.com/downloads/birdsql/BirdSQL-0.2.0-macos-arm64.app.tar.gz', updateEndpoint: 'https://marvinmaerz.com/downloads/birdsql/latest.json', minimumMacOS: '12.0' };
-  for (const [name, value] of Object.entries({ [release.filename]: 'installer', [release.updateFilename]: 'archive', [release.updateFilename + '.sig']: 'signature', 'latest.json': JSON.stringify({ version: release.version, notes: '<script>alert("secret")</script>', platforms: { 'darwin-aarch64': { url: release.updateURL } } }), 'SHA256SUMS.txt': `${release.sha256}  ${release.filename}\n`, 'THIRD-PARTY-NOTICES.txt': 'Notices', '.private-key': 'do not copy', 'release.json': 'private build metadata' })) writeFileSync(join(root, name), value);
+  const root = mkdtempSync(join(tmpdir(), 'birdsql-website-'));
+  roots.push(root);
+  const release: WebsiteRelease = {
+    version: '0.2.0',
+    architecture: 'arm64',
+    filename: 'BirdSQL-0.2.0-macos-arm64.dmg',
+    updateFilename: 'BirdSQL-0.2.0-macos-arm64.app.tar.gz',
+    sha256: hash('installer'),
+    updateSHA256: hash('archive'),
+    updateURL: 'https://marvinmaerz.com/downloads/birdsql/BirdSQL-0.2.0-macos-arm64.app.tar.gz',
+    updateEndpoint: 'https://marvinmaerz.com/downloads/birdsql/latest.json',
+    minimumMacOS: '12.0',
+  };
+  const checksums = [
+    `${release.sha256}  ${release.filename}`,
+    `${release.updateSHA256}  ${release.updateFilename}`,
+    `${hash('signature')}  ${release.updateFilename}.sig`,
+  ].join('\n') + '\n';
+  const files = {
+    [release.filename]: 'installer',
+    [release.updateFilename]: 'archive',
+    [release.updateFilename + '.sig']: 'signature',
+    'latest.json': JSON.stringify({
+      version: release.version,
+      notes: '<script>alert("secret")</script>',
+      platforms: { 'darwin-aarch64': { url: release.updateURL } },
+    }),
+    'SHA256SUMS.txt': checksums,
+    'THIRD-PARTY-NOTICES.txt': 'Notices',
+    '.private-key': 'do not copy',
+    'release.json': 'private build metadata',
+  };
+  for (const [name, value] of Object.entries(files)) writeFileSync(join(root, name), value);
   return { root, release };
 }
 describe('public website bundle', () => {
@@ -28,6 +58,13 @@ describe('public website bundle', () => {
   it('refuses renamed, corrupt, mismatched or off-site release inputs before creating website output', () => {
     const { root, release } = fixture();
     for (const change of [{ filename: '../private' }, { updateURL: 'https://other.example/archive' }, { version: '0.2.1' }, { sha256: 'a'.repeat(64) }, { architecture: 'x64' }]) expect(() => createWebsiteAssets(root, { ...release, ...change })).toThrow();
+    expect(existsSync(join(root, 'website'))).toBe(false);
+  });
+  it('rejects a stale published checksum before writing the website bundle', () => {
+    const { root, release } = fixture();
+    const path = join(root, 'SHA256SUMS.txt');
+    writeFileSync(path, readFileSync(path, 'utf8').replace(hash('signature'), hash('previous signature')));
+    expect(() => createWebsiteAssets(root, release)).toThrow('SHA256SUMS.txt');
     expect(existsSync(join(root, 'website'))).toBe(false);
   });
   it('does not follow a symbolic destination into another directory', () => {

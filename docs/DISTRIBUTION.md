@@ -47,7 +47,7 @@ yarn node scripts/test-credential-broker.mjs --distribution
 yarn node scripts/test-credential-broker.mjs --distribution --installed-helper
 CARGO_BUILD_JOBS=2 yarn distribution build
 yarn distribution notarize
-yarn distribution updater --notes docs/releases/0.3.6.txt
+yarn distribution updater --notes "docs/releases/$(node scripts/version.mjs check).txt"
 yarn distribution verify
 ```
 
