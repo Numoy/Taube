@@ -16,7 +16,7 @@ export const api: ProjectApi = {
   aiInline: (requestId, provider, request) => command('ai_inline', { requestId, provider, request }),
   aiChat: (requestId, provider, request) => command('ai_chat', { requestId, provider, request }),
   aiCloudStatus: () => command('ai_cloud_status'),
-  configureAiCloud: (config, sessionApiKey) => command('configure_ai_cloud', { config, sessionApiKey }),
+  configureAiCloud: (config, sessionApiKey, expectedRevision) => command('configure_ai_cloud', { config, sessionApiKey, expectedRevision }),
   onAiChatDelta: listener => listen<AiChatDelta>('assistant-chat-delta', event => listener(event.payload)),
   openConnectionHelp: provider => command('open_connection_help', { provider }),
   openPasswordManagerHelp: topic => command('open_password_manager_help', { topic }),

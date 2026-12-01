@@ -124,7 +124,7 @@ const test = base.extend({ page: async ({ page }, use) => {
     let lateAiChatCancel = false;
     let aiChatPending: { id: string; request: AiChatRequest; resolve(value: AiChatResponse): void; reject(message: string): void } | null = null;
     let aiChatResponse: AiChatResponse = { text: 'This query selects the customer display names.', sql: 'SELECT display_name FROM public.customers;', validated: false, validationError: null, elapsedMs: 32, contextTables: [], schemaInspected: false, catalogTableCount: null };
-    let aiCloud: AiCloudStatus = { config: JSON.parse(localStorage.getItem('test-ai-cloud-config') ?? '{"enabled":false,"baseUrl":"https://api.openai.com/v1","model":"","inlineModel":"","approvedForSqlSchema":false,"secretSource":null}'), sessionKeyPresent: false };
+    let aiCloud: AiCloudStatus = { config: JSON.parse(localStorage.getItem('test-ai-cloud-config') ?? '{"enabled":false,"baseUrl":"https://api.openai.com/v1","model":"","inlineModel":"","approvedForSqlSchema":false,"secretSource":null}'), sessionKeyPresent: false, revision: 0 };
     Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', { value: { unregisterListener: (event: string, id: number) => eventCallbacks.get(event)?.delete(id) } });
     const savedFiles: Record<string, unknown>[] = [];
     const copied: string[] = [];
@@ -198,7 +198,10 @@ const test = base.extend({ page: async ({ page }, use) => {
         if (command === 'configure_ai_cloud') {
           const config = args?.config as AiCloudConfig;
           if (config.enabled && !config.approvedForSqlSchema) throw { code: 'AI_CLOUD_CONSENT', message: 'Approve sending SQL and schema before enabling cloud AI.' };
-          aiCloud = { config: structuredClone(config), sessionKeyPresent: typeof args?.sessionApiKey === 'string' ? !!args.sessionApiKey.trim() : config.baseUrl === aiCloud.config.baseUrl && aiCloud.sessionKeyPresent };
+          if (args?.expectedRevision !== aiCloud.revision) throw { message: 'Cloud settings changed in another window. Reload the saved settings before saving your changes.' };
+          const sameSessionTarget = config.baseUrl === aiCloud.config.baseUrl && !aiCloud.config.secretSource;
+          const sessionKeyPresent = !config.secretSource && (typeof args.sessionApiKey === 'string' ? args.sessionApiKey.length > 0 : sameSessionTarget && aiCloud.sessionKeyPresent);
+          aiCloud = { config: structuredClone(config), sessionKeyPresent, revision: aiCloud.revision + 1 };
           localStorage.setItem('test-ai-cloud-config', JSON.stringify(config));
           return structuredClone(aiCloud);
         }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, LoaderCircle, X } from 'lucide-react';
-import type { AiCloudConfig } from '../shared/ai';
+import type { AiCloudConfig, AiCloudStatus } from '../shared/ai';
 import { api } from './api';
 import { useDialogFocus } from './useDialogFocus';
 import type { useAiWorkspace } from './useAiWorkspace';
@@ -11,7 +11,8 @@ const defaultCloud: AiCloudConfig = { enabled: false, baseUrl: '', model: '', in
 export function AiSettings({ ai, onClose }: { ai: ReturnType<typeof useAiWorkspace>; onClose(): void }) {
   const dialog = useDialogFocus<HTMLDivElement>(true);
   const [config, setConfig] = useState(() => ai.cloud?.config ?? defaultCloud);
-  const [key, setKey] = useState('');
+  const [draftRevision, setDraftRevision] = useState(() => ai.cloud?.revision ?? null);
+  const [key, setKey] = useState<string | null>(null);
   const [auth, setAuth] = useState<'session' | 'environment' | 'onepassword'>(config.secretSource?.provider ?? 'session');
   const [reference, setReference] = useState(config.secretSource?.provider === 'environment' ? config.secretSource.variable : config.secretSource?.reference ?? '');
   const [account, setAccount] = useState(config.secretSource?.provider === 'onepassword' ? config.secretSource.account ?? '' : '');
@@ -24,14 +25,28 @@ export function AiSettings({ ai, onClose }: { ai: ReturnType<typeof useAiWorkspa
   const dirty = useRef(false);
   const [canceling, setCanceling] = useState(false);
   const model = ai.status?.models.find(item => item.id === ai.modelId);
+  const savedKey = ai.cloud?.sessionKeyPresent && ai.cloud.config.baseUrl === config.baseUrl;
+  const staleDraft = dirty.current && !!ai.cloud && ai.cloud.revision !== draftRevision;
   const changed = () => { dirty.current = true; setSaved(false); };
   const update = (change: Partial<AiCloudConfig>) => { setConfig(value => ({ ...value, ...change })); changed(); };
+  function loadCloudDraft(status: AiCloudStatus) {
+    const source = status.config.secretSource;
+    setConfig(status.config);
+    setDraftRevision(status.revision);
+    setKey(null);
+    setAuth(source?.provider ?? 'session');
+    setReference(source?.provider === 'environment' ? source.variable : source?.reference ?? '');
+    setAccount(source?.provider === 'onepassword' ? source.account : '');
+    dirty.current = false;
+  }
+  function resetCredentialInputs(provider: typeof auth) {
+    setAuth(provider);
+    setReference('');
+    setAccount('');
+    setKey('');
+  }
   useEffect(() => {
-    if (!ai.cloud || dirty.current || saving.current) return;
-    setConfig(ai.cloud.config);
-    setAuth(ai.cloud.config.secretSource?.provider ?? 'session');
-    setReference(ai.cloud.config.secretSource?.provider === 'environment' ? ai.cloud.config.secretSource.variable : ai.cloud.config.secretSource?.reference ?? '');
-    setAccount(ai.cloud.config.secretSource?.provider === 'onepassword' ? ai.cloud.config.secretSource.account : '');
+    if (ai.cloud && !dirty.current && !saving.current) loadCloudDraft(ai.cloud);
   }, [ai.cloud]);
   useEffect(() => {
     alive.current = true;
@@ -47,17 +62,16 @@ export function AiSettings({ ai, onClose }: { ai: ReturnType<typeof useAiWorkspa
     await ai.refresh();
   }
   async function saveCloud() {
-    if (busy || pending.current || saving.current) return;
+    if (busy || pending.current || saving.current || draftRevision === null || staleDraft) return;
     saving.current = true;
     setBusy(true); setError(''); setSaved(false);
     const secretSource = auth === 'environment' ? { provider: 'environment' as const, variable: reference.trim() } : auth === 'onepassword' ? { provider: 'onepassword' as const, reference: reference.trim(), account: account.trim() } : null;
-    const result = await api.configureAiCloud({ ...config, baseUrl: config.baseUrl.trim(), model: config.model.trim(), inlineModel: config.inlineModel.trim(), secretSource }, auth === 'session' && key ? key : null);
+    const result = await api.configureAiCloud({ ...config, baseUrl: config.baseUrl.trim(), model: config.model.trim(), inlineModel: config.inlineModel.trim(), secretSource }, auth === 'session' ? key : null, draftRevision);
     saving.current = false;
     if (!alive.current) return;
     setBusy(false);
-    if (!result.ok) { setError(result.error.message); return; }
-    setKey(''); dirty.current = false;
-    ai.setCloud(result.value); setConfig(result.value.config); setSaved(true);
+    if (!result.ok) { setError(result.error.message); await ai.refresh(); return; }
+    loadCloudDraft(result.value); ai.setCloud(result.value); setSaved(true);
   }
   async function cancelDownload() {
     const id = pending.current;
@@ -73,14 +87,17 @@ export function AiSettings({ ai, onClose }: { ai: ReturnType<typeof useAiWorkspa
       {ai.provider.kind === 'local' ? <><h3>Local model</h3><p>SQL and schema stay on this Mac. The first request loads the model; subsequent requests reuse it.</p><label className="form-field">Model<select aria-label="AI local model" value={ai.modelId} disabled={busy || !ai.status} onChange={event => ai.setModel(event.target.value)}>{!ai.status && <option value="">Loading models…</option>}{ai.status?.models.map(item => <option key={item.id} value={item.id}>{item.label}{item.ready ? ' · Downloaded' : ''}</option>)}</select></label>
         {model && <div className="ai-model-status"><span>{model.ready ? 'Ready for chat and automatic completion' : model.phase === 'downloading' || model.phase === 'verifying' ? `${model.phase === 'verifying' ? 'Verifying' : 'Downloading'} · ${(model.downloaded / 1e9).toFixed(1)} / ${(model.bytes / 1e9).toFixed(1)} GB` : `${(model.bytes / 1e9).toFixed(1)} GB download · ${model.memoryGB} GB memory recommended`}</span>{!model.ready && <button className="subtle-button" disabled={busy || !!ai.status?.busy} onClick={() => void download()}>{busy ? <LoaderCircle size={14} className="spin" /> : <Download size={14} />}Download model</button>}{pending.current && <button className="subtle-button" disabled={canceling} onClick={() => void cancelDownload()}>{canceling ? 'Canceling…' : 'Cancel download'}</button>}</div>}
       </> : <><h3>Compatible cloud provider</h3><p>Use an OpenAI-compatible Chat Completions API. Automatic requests can incur charges while you type. There is no fallback from local to cloud.</p>
-        <label className="form-field">Base URL<input aria-label="AI base URL" placeholder="https://api.example.com/v1" value={config.baseUrl} disabled={busy} onChange={event => { update({ baseUrl: event.target.value, approvedForSqlSchema: false }); setKey(''); }} /></label>
+        <label className="form-field">Base URL<input aria-label="AI base URL" placeholder="https://api.example.com/v1" value={config.baseUrl} disabled={busy} onChange={event => { update({ baseUrl: event.target.value, approvedForSqlSchema: false, secretSource: null }); resetCredentialInputs('session'); }} /></label>
         <div className="ai-settings-models"><label className="form-field">Chat model<input aria-label="AI chat model" value={config.model} disabled={busy} onChange={event => update({ model: event.target.value })} /></label><label className="form-field">Completion model (optional)<input aria-label="AI completion model" placeholder="Same as chat" value={config.inlineModel} disabled={busy} onChange={event => update({ inlineModel: event.target.value })} /></label></div>
-        <label className="form-field">API key source<select aria-label="AI key source" value={auth} disabled={busy} onChange={event => { setAuth(event.target.value as typeof auth); setReference(''); setKey(''); changed(); }}><option value="session">For this app session</option><option value="environment">Environment variable</option><option value="onepassword">1Password reference</option></select></label>
-        {auth === 'session' ? <><label className="form-field">API key<input aria-label="AI API key" type="password" autoComplete="off" spellCheck={false} value={key} disabled={busy} placeholder={ai.cloud?.sessionKeyPresent && ai.cloud.config.baseUrl === config.baseUrl ? 'Key is set for this session' : 'Enter locally here'} onChange={event => { setKey(event.target.value); changed(); }} /></label><p>Leave the key empty for an anonymous compatible server. A supplied key stays in native memory until BirdSQL quits; changing the endpoint clears it. Use a reference to keep credentials available after restarting.</p></> : <><label className="form-field">{auth === 'environment' ? 'Variable name' : 'Secret reference'}<input aria-label="AI secret reference" placeholder={auth === 'environment' ? 'BIRDSQL_AI_API_KEY' : 'op://vault/item/field'} value={reference} disabled={busy} onChange={event => { setReference(event.target.value); changed(); }} /></label>{auth === 'onepassword' && <label className="form-field">1Password account (optional)<input aria-label="AI 1Password account" value={account} disabled={busy} onChange={event => { setAccount(event.target.value); changed(); }} /></label>}<p>Only the reference is saved. BirdSQL resolves its value locally when needed.</p></>}
+        <label className="form-field">API key source<select aria-label="AI key source" value={auth} disabled={busy} onChange={event => { resetCredentialInputs(event.target.value as typeof auth); changed(); }}><option value="session">For this app session</option><option value="environment">Environment variable</option><option value="onepassword">1Password reference</option></select></label>
+        {auth === 'session' ? <><label className="form-field">API key<input aria-label="AI API key" type="password" autoComplete="off" spellCheck={false} value={key ?? ''} disabled={busy} placeholder={savedKey && key === null ? 'Key is set for this session' : 'Enter locally here'} onChange={event => { setKey(event.target.value); changed(); }} /></label>
+          {savedKey && key !== '' && <button className="subtle-button" disabled={busy} onClick={() => { setKey(''); changed(); }}>Clear session key</button>}
+          <p>{savedKey && key === '' ? 'Saving will remove the session key from this endpoint.' : 'The API key is optional and stays in memory until BirdSQL quits. Use a reference to keep a credential available after restart.'}</p></> : <><label className="form-field">{auth === 'environment' ? 'Variable name' : 'Secret reference'}<input aria-label="AI secret reference" placeholder={auth === 'environment' ? 'BIRDSQL_AI_API_KEY' : 'op://vault/item/field'} value={reference} disabled={busy} onChange={event => { setReference(event.target.value); changed(); }} /></label>{auth === 'onepassword' && <label className="form-field">1Password account (optional)<input aria-label="AI 1Password account" value={account} disabled={busy} onChange={event => { setAccount(event.target.value); changed(); }} /></label>}<p>Only the reference is saved. BirdSQL resolves its value locally when needed.</p></>}
         <label className="checkbox-row"><input type="checkbox" checked={config.approvedForSqlSchema} disabled={busy} aria-describedby="ai-cloud-schema-scope" onChange={event => update({ approvedForSqlSchema: event.target.checked })} />Allow sending SQL, chat messages and database catalog metadata to this endpoint</label>
         <p id="ai-cloud-schema-scope">Discovery may send table names, column names and relationships from across the database. Selected table definitions can include comments and enum values.</p>
         <p>SQL can include literal values. Error diagnostics and query plans are sent only when attached in chat. Database passwords and result rows are excluded.</p>
-        <label className="checkbox-row"><input type="checkbox" checked={config.enabled} disabled={busy} onChange={event => update({ enabled: event.target.checked })} />Enable this cloud provider</label><button className="subtle-button" disabled={busy} onClick={() => void saveCloud()}>{busy ? 'Saving…' : 'Save cloud settings'}</button>{saved && <span className="ai-settings-saved" role="status">Settings saved</span>}
+        <label className="checkbox-row"><input type="checkbox" checked={config.enabled} disabled={busy} onChange={event => update({ enabled: event.target.checked })} />Enable this cloud provider</label><button className="subtle-button" disabled={busy || draftRevision === null || staleDraft} onClick={() => void saveCloud()}>{busy ? 'Saving…' : 'Save cloud settings'}</button>{saved && <span className="ai-settings-saved" role="status">Settings saved</span>}
+        {staleDraft && ai.cloud && <div><p>Saved cloud settings changed. You can review your draft before discarding it.</p><button className="subtle-button" disabled={busy} onClick={() => { if (ai.cloud) loadCloudDraft(ai.cloud); setError(''); setSaved(false); }}>Discard draft and reload settings</button></div>}
       </>}
       <details><summary>How suggestions are checked</summary><p>Inline suggestions use cached schema and are not checked against PostgreSQL. Chat and Build Query show when PostgreSQL has checked a proposal’s syntax and references. These checks do not verify joins, comparisons or whether the SQL answers your question. Applying a suggestion edits the SQL; only Run executes it.</p></details>
       {(error || ai.error) && <p className="connection-error" role="alert">{error || ai.error}</p>}
