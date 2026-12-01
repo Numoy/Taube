@@ -1,0 +1,26 @@
+name: Bug report
+description: Report a BirdSQL problem with steps that another person can try.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use invented data for examples. Remove passwords, private hostnames and production SQL from logs or screenshots. For a security or credential disclosure, use the [private reporting channel](https://github.com/Numoy/BirdSQL-Desktop/blob/main/SECURITY.md).
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Include the BirdSQL version from About BirdSQL, your macOS version, and the PostgreSQL version if relevant.
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: For a query or grid problem, a small table definition and a few example rows can help.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed behavior
+      description: Include the error wording or SQLSTATE if BirdSQL shows one.
+    validations:
+      required: true

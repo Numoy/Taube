@@ -4,21 +4,23 @@ Clone the repository or download its source archive to run BirdSQL in developmen
 
 ## 1. Install prerequisites
 
-Install Xcode Command Line Tools, Homebrew, Node 24, Corepack, CMake and PostgreSQL binaries. Full Xcode also works; launch it once to finish its setup if you install it.
+Install Xcode Command Line Tools or launch a full installation of Xcode once to finish its setup.
 
 ```sh
 xcode-select --install
 ```
 
-After installing [Homebrew](https://brew.sh/):
+From the BirdSQL source directory, install the build tools with [Homebrew](https://brew.sh/). The [Node 24 formula](https://formulae.brew.sh/formula/node@24) includes Corepack.
 
 ```sh
-brew install node@24 corepack postgresql@17 cmake
+brew install node@24 postgresql@17 cmake
 export PATH="$(brew --prefix node@24)/bin:$PATH"
-corepack enable
+mkdir -p .tools/corepack-bin
+corepack enable --install-directory "$PWD/.tools/corepack-bin" yarn
+export PATH="$PWD/.tools/corepack-bin:$PATH"
 ```
 
-Keep the Node 24 path in your shell configuration if another Node version is also installed. Corepack selects the Yarn version from this repository; do not install dependencies with another package manager.
+The checkout-local shim lets BirdSQL and its build scripts use the Yarn version in `package.json`, including on a Mac with another Yarn installed. Run the two `export PATH` commands again from the source directory in a new shell.
 
 Install Rust with [rustup](https://rust-lang.org/tools/install/). Restart your terminal or load the environment configured by the installer so `cargo`, `rustc` and `rustup` are available. The following versions have been used for verification.
 
@@ -52,9 +54,9 @@ DDL export and backups use a local `pg_dump` executable at least as new as the s
 
 1Password integration is optional at runtime and is not required for the synthetic test suite. To use it, follow [Password managers and SSH agents](PASSWORD_MANAGERS.md) to install the official CLI and enable its desktop integration. The 1Password SSH agent can be used independently of the CLI.
 
-## 3. Run development without signing migration
+## 3. Start the desktop app
 
-Quit any installed BirdSQL instance first, then run:
+The development app uses the same application identifier and saved workspace as the installed app. Finish any transactions and quit the installed app before starting a development session. Use a disposable project and database for manual editing tests.
 
 ```sh
 yarn start
@@ -62,7 +64,7 @@ yarn start
 
 This builds the frontend and starts the native Tauri development app. It does not require `.birdsql-signing.json` or the frozen release helper. Debug builds without an embedded helper use the native Keychain development path; they do not verify the release-helper update contract. A development build can therefore need its own Keychain approval.
 
-`yarn build` builds only the frontend. `yarn package` is a different, signed-release workflow: read [Signing and state transfer](SIGNING_AND_STATE.md) before using it to update the existing installation.
+`yarn build` builds the frontend. Release maintainers use `yarn package` for local signed builds and the [distribution workflow](DISTRIBUTION.md) for a public installer.
 
 Do not carry shell overrides such as `TAURI_CONFIG`, `CARGO_TARGET_DIR` or `BIRDSQL_CREDENTIAL_BROKER` from an old review build into a normal development session.
 
@@ -86,7 +88,7 @@ WebKit uses controlled Tauri IPC, not your saved databases. Run it after native 
 
 | Symptom | Check |
 | --- | --- |
-| `corepack` or `yarn` missing | Homebrew Corepack installation, Node path and `corepack enable`; Yarn should report 4.18.0 inside the clone. |
+| Wrong Yarn version or `corepack` missing | From the source directory, repeat the Node and Yarn path setup in step 1. `yarn --version` should match `packageManager` in `package.json`. |
 | `cargo` missing | rustup installation and `PATH`; ensure the Rust tools are on the current shell’s search path. |
 | Edition/compiler error | `yarn rust --version`, installed Rust toolchain and the per-directory rustup override. |
 | `initdb` missing | Set `FIELDWORK_POSTGRES_BIN` to the Homebrew formula's `bin` directory. |
@@ -95,10 +97,4 @@ WebKit uses controlled Tauri IPC, not your saved databases. Run it after native 
 | Editor/database UI works but packaging fails | Debug development and signed packaging have different prerequisites. |
 | Database authentication fails | Preserve SQLSTATE and connection-stage diagnostics; database and SSH credentials are distinct. Reimporting XML alone does not transfer passwords. |
 
-## Development and distribution
-
-Read [Architecture](CONTINUING.md) for session, editor and credential ownership. Release maintainers should use the existing Developer ID and updater identities described in [Distribution](DISTRIBUTION.md) and [Updates](UPDATES.md).
-
-## Current data-workflow tooling
-
-Read [Data workflows](DATA_WORKFLOWS.md) for filters, complete exports, typed edits/imports and incremental metadata. The repository runs ordinary macOS gates in `.github/workflows/verify.yml`. For real signed-app checks, [Native smoke checks](NATIVE_SMOKE.md) supplies an isolated fixture and preserves existing projects. `yarn version:check` validates all app versions; allocate a new release once from current `main` with `yarn version:set`, commit/push the reservation, then package. The installed About dialog and signed build resource identify its exact source revision.
+For a first pull request, use the [contributor guide](../CONTRIBUTING.md) to find the relevant source and tests.

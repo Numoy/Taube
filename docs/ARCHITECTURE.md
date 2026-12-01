@@ -2,9 +2,7 @@
 
 BirdSQL uses a Rust/Tauri backend and a React/CodeMirror interface. On macOS, each project window owns its SQL documents and database sessions. For the development toolchain, see [macOS setup](NEW_MAC.md).
 
-Version 0.3.7 moves tool navigation into the panes and window edges. Open **Explorer** beside the project name and use its heading to switch to Query History. The menu beside **AI chat** opens Files or Structure. **Services** can be reopened from the bottom edge. See [Interface layout](INTERFACE_DESIGN.md).
-
-The 0.3.7 SQL workspace brings the execution scope and database target together. Services opens automatically for the active console’s results, and projects remember an explicit visibility choice. The grid distinguishes local drafts from submitted transactions. AI answer links resolve back to verified objects, saved connection settings open on General, and Server Activity runs inside Services. See [Interface design](INTERFACE_DESIGN.md), [Data workflows](DATA_WORKFLOWS.md) and [Server Activity](SERVER_ACTIVITY.md).
+When a user runs a query, the renderer captures the SQL, source and session before an asynchronous connection or credential prompt can change focus. The Rust backend executes the request for that window and session. The renderer attaches returned rows and edit capabilities to the originating result. These identities also govern cancellation, paging and transaction controls. [Interface layout](INTERFACE_DESIGN.md) · [Data workflows](DATA_WORKFLOWS.md)
 
 ## Architecture map
 

@@ -1,30 +1,23 @@
-# BirdSQL development
+# Working on BirdSQL
 
-Read `README.md` and `docs/CONTINUING.md` before changing the application. For a new computer, start with `docs/NEW_MAC.md`. Signing and local application state have a separate transfer procedure in `docs/SIGNING_AND_STATE.md`.
+Use the [contributor guide](CONTRIBUTING.md) to set up the toolchain and choose tests. The [architecture guide](docs/ARCHITECTURE.md) explains how windows, sessions and result tabs own their state.
 
-## Working rules
+## Development
 
-- Use Yarn only. `package.json` pins Yarn 4.18.0; preserve `yarn.lock` and `src-tauri/Cargo.lock`.
-- Keep commit messages short and omit AI attribution and Co-Authored-By trailers.
-- Never create or push a Git tag without asking the user immediately before doing so. A release plan is not tag authorization.
-- Use `codex/` for new work branches.
-- Do not add source comments unless the user explicitly requests them. Preserve required generated files.
-- Trace backend failures from real logs and structured PostgreSQL errors. If Sentry is configured, check its actual event first. This repository currently has no Sentry integration.
-- Run relevant typecheck, lint, tests, Rust formatting and strict Clippy gates after code changes. Use the commands in `docs/NEW_MAC.md` and report actual failures and retries.
-- Use isolated synthetic PostgreSQL fixtures for mutation tests. Do not run test SQL against the user's saved databases.
-- Keep temporary build concurrency bounded and run the full WebKit suite separately from heavy native compilation.
+- Use the Yarn version in `package.json` and preserve both `yarn.lock` and `src-tauri/Cargo.lock`.
+- Use the `codex/` prefix for agent work branches. Keep commit messages short and omit attribution trailers. Ask the maintainer immediately before creating or pushing any Git tag.
+- Add source comments only when explicitly requested. Preserve required generated files.
+- Diagnose backend errors from logs and the PostgreSQL error response. If Sentry is configured, check the event first.
+- Use disposable PostgreSQL fixtures for mutation tests. Run typechecking, lint, formatting, strict Clippy and the affected test suites. Keep native compilation concurrency bounded and run the full WebKit suite separately. Report any failed checks and their outcome. [Verification](docs/VERIFICATION.md)
 
-## Compatibility and credentials
+## Compatibility
 
-- Keep the product name BirdSQL and application identifier `local.fieldwork.postgres`. The internal `fieldwork` crate/executable names are intentional compatibility details.
-- Preserve existing projects, SQL files, saved connection metadata and Keychain items. Do not reset application storage to resolve a bug.
-- Preserve the frozen credential helper and its source during routine updates. Its exact signed bytes, signing identity and parent validation are part of the credential access boundary.
-- Do not regenerate a missing helper, replace a signing certificate, change Keychain ACLs or disable validation as a shortcut around a failed build. Follow the documented restore or deliberate migration path.
-- Never commit signing configuration, private keys, certificate archives, passwords, application state, native screenshots or local verification logs. They are intentionally ignored.
-- Keep one canonical installed app at `/Applications/BirdSQL.app`. Quit an older instance normally before replacing it. Remove/unregister temporary app copies after verification; preserve the working session while testing.
+Keep the `local.fieldwork.postgres` application identifier and the internal `fieldwork` names. Existing installations depend on them. Preserve SQL files, projects, connection metadata and Keychain entries when changing persistence or diagnosing an issue.
 
-## Release direction
+The signed credential helper validates its parent. Keep its source, signed bytes, signing identity and Keychain access controls intact across routine updates. If the helper is missing, restore the pinned copy from the signing Mac. [Signing and state transfer](docs/SIGNING_AND_STATE.md)
 
-Public distribution uses the separate Developer ID workflow in `docs/DISTRIBUTION.md`. Do not publish local-only signed builds as a finished public release. Preserve the public signing pin and exact timestamped public helper across updates, separately from the established local channel.
+Use an isolated app for native tests and preserve the working session. Quit the installed app normally before replacing it at `/Applications/BirdSQL.app`. Unregister temporary app copies after testing. Keep signing material, private configuration, application state, native screenshots and verification logs outside Git.
 
-Signed in-app updates use `docs/UPDATES.md`. Preserve the original updater public/private key and its Keychain password. Generate updater archives only after final signing, notarization and stapling. Keep the feed URL and established signing key compatible with installed versions.
+## Releases
+
+Public builds use Developer ID signing and the frozen public helper. Preserve the existing updater signing key, its Keychain password and the feed URL. Create update archives only after final signing, notarization and stapling. [Distribution](docs/DISTRIBUTION.md) · [Updates](docs/UPDATES.md)
