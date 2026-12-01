@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import appdmg from 'appdmg';
@@ -150,10 +150,10 @@ describe('branded installer integrity', () => {
     writeFileSync(join(mounted, 'Unexpected.txt'), 'extra payload');
     expect(() => verifyInstallerLayout(mounted, record)).toThrow('only BirdSQL');
     rmSync(join(mounted, 'Unexpected.txt'));
-    rmSync(join(mounted, 'Applications'));
+    unlinkSync(join(mounted, 'Applications'));
     symlinkSync('/tmp', join(mounted, 'Applications'));
     expect(() => verifyInstallerLayout(mounted, record)).toThrow('Applications shortcut');
-    rmSync(join(mounted, 'Applications'));
+    unlinkSync(join(mounted, 'Applications'));
     symlinkSync('/Applications', join(mounted, 'Applications'));
     writeFileSync(join(mounted, '.DS_Store'), 'invalid Finder metadata');
     expect(() => verifyInstallerLayout(mounted, record)).toThrow('Finder layout is invalid');
