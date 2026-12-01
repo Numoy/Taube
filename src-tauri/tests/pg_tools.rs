@@ -406,13 +406,13 @@ async fn archive_restore_failure_rolls_back_earlier_objects() {
 #[tokio::test]
 async fn directory_parallel_selected_and_globals_backups_restore_only_what_was_chosen() {
     let (source, original) = PostgresFixture::start().await;
-    original.execute("CREATE TABLE birds(id int PRIMARY KEY, name text); INSERT INTO birds VALUES(1,'robin'); CREATE TABLE nests(id int PRIMARY KEY); INSERT INTO nests VALUES(7)".into()).await.unwrap();
+    original.execute("CREATE TABLE birds(id int PRIMARY KEY, name text); INSERT INTO birds VALUES(1,'robin'); CREATE TABLE nests(id int PRIMARY KEY); INSERT INTO nests VALUES(7); SELECT lo_from_bytea(0, 'synthetic large object'::bytea)".into()).await.unwrap();
     let directory = tempfile::tempdir().unwrap();
     let (_sender, cancel) = watch::channel(false);
     let path = directory.path().join("archive");
     let mut parallel = options(BackupFormat::Directory, BackupContent::All);
     parallel.jobs = Some(2);
-    backup(
+    let completed = backup(
         source.config.clone(),
         parallel.clone(),
         &path,
@@ -445,8 +445,13 @@ async fn directory_parallel_selected_and_globals_backups_restore_only_what_was_c
             & 0o777,
         0o700
     );
+    let outside = directory.path().join("unrelated");
+    std::fs::write(&outside, b"outside the selected folder").unwrap();
+    std::os::unix::fs::symlink(&outside, path.join("unrelated-link")).unwrap();
     let file = inspect_backup(path.clone()).await.unwrap();
     assert_eq!(file.format, BackupFormat::Directory);
+    assert!(completed.bytes > std::fs::metadata(path.join("toc.dat")).unwrap().len());
+    assert_eq!(file.bytes, completed.bytes);
     let entries = list_backup(file, Some(tool("pg_restore"))).await.unwrap();
     let birds: Vec<u32> = entries
         .iter()
@@ -485,6 +490,24 @@ async fn directory_parallel_selected_and_globals_backups_restore_only_what_was_c
         .await
         .unwrap();
     assert_eq!(count.statements[0].rows[0][0].as_str(), Some("2"));
+
+    let reviewed = restore_options(&path).await;
+    let payload = std::fs::read_dir(&path)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|file| {
+            file.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("blob_")
+        })
+        .unwrap();
+    std::fs::rename(payload, directory.path().join("moved-payload")).unwrap();
+    let error = restore(target.config.clone(), reviewed, cancel.clone())
+        .await
+        .err()
+        .unwrap();
+    assert!(error.message.contains("backup changed after selection"));
 
     original
         .execute("CREATE ROLE birdsql_globals_probe NOLOGIN".into())
