@@ -15,6 +15,8 @@ export const api: ProjectApi = {
   exportSupportDiagnostics: () => command('export_support_diagnostics'),
   aiInline: (requestId, provider, request) => command('ai_inline', { requestId, provider, request }),
   aiChat: (requestId, provider, request) => command('ai_chat', { requestId, provider, request }),
+  installedAssistantStatus: () => command('installed_assistant_status'),
+  configureInstalledAssistant: (provider, approved, expectedRevision) => command('configure_installed_assistant', { provider, approved, expectedRevision }),
   aiCloudStatus: () => command('ai_cloud_status'),
   configureAiCloud: (config, sessionApiKey, expectedRevision) => command('configure_ai_cloud', { config, sessionApiKey, expectedRevision }),
   onAiChatDelta: listener => listen<AiChatDelta>('assistant-chat-delta', event => listener(event.payload)),

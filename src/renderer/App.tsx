@@ -2,6 +2,7 @@ import { GettingStarted } from './GettingStartedDialog';
 import { gettingStartedEligible, claimGettingStarted } from './gettingStarted';
 import { SupportDiagnostics } from './SupportDiagnostics';
 import { AiSettings } from './AiSettings';
+import { ClaudeTerminal } from './ClaudeTerminal';
 import { AssistantPanel, type AssistantPanelContext } from './AssistantPanel';
 import type { AssistantReference } from './assistantReferences';
 import { useAiWorkspace } from './useAiWorkspace';
@@ -499,10 +500,10 @@ export function App() {
   const aiConnectionId = connection && validSessionSource && profileId === selectedSourceId ? connection.sessionId : null;
   const aiChatConnectionId = selectedConnectionConfig && (currentSessionConfig?.searchPath ?? null) === consoleSearchPath(selectedConnectionConfig, active?.schemaName) ? aiConnectionId : null;
   const aiMetadataRevision = useMemo(() => crypto.randomUUID(), [selectedMetadata]);
-  const aiScopeKey = JSON.stringify([currentProject?.id, active?.id, selectedSourceId, aiSourceIdentity, active?.schemaName, ai.provider, ai.provider.kind === 'cloud' ? ai.cloud?.config : null]);
+  const aiScopeKey = JSON.stringify([currentProject?.id, active?.id, selectedSourceId, aiSourceIdentity, active?.schemaName, ai.provider, ai.choice === 'cloud' ? ai.cloud?.config : null]);
   const aiPlanContext = useMemo(() => { const plan = parseQueryPlan(active?.result?.statements[statementIndex]); return plan ? JSON.stringify(plan.raw) : null; }, [active?.result, statementIndex]);
   function getAiChatContext(prompt?: string): AssistantPanelContext<AiWorkspaceTarget> | null {
-    if (!active || !currentProject || closing || projects.switching || !projects.ready) return null;
+    if (!ai.provider || !active || !currentProject || closing || projects.switching || !projects.ready) return null;
     const snapshot = editor.current?.selectionSnapshot();
     const matches = snapshot?.sessionId === active.id && snapshot.document === active.sql;
     if (prompt !== undefined && !matches) throw new Error('The query selection is still changing. Try sending again.');
@@ -585,15 +586,22 @@ export function App() {
     }
   }
   async function cancelInlineRequests() { await Promise.all([...aiInlineRequests.current].map(id => api.cancelAssistant(id))); }
+  const inlineRoute = ai.inlineProvider.kind === 'local' ? 'on this Mac' : 'cloud endpoint';
+  const inlineSetupLabel = ai.choice === 'local' || ai.choice === 'cloud' ? 'Set up AI' : 'Set up local AI';
+  const inlineStatusLabel = !ai.inlineEnabled ? 'AI paused' : !ai.inlineReady ? inlineSetupLabel : {
+    idle: 'AI ready', thinking: 'AI completing…', suggestion: 'Tab to accept', error: 'AI unavailable',
+  }[aiInlineStatus.state];
+  const inlineStatusHint = !ai.inlineEnabled ? 'Automatic AI suggestions paused. Open AI settings.' : !ai.inlineReady ? ai.inlineUnavailable
+    : `Automatic SQL suggestions · ${inlineRoute} · Tab accepts · Escape dismisses. Open AI settings.`;
   const inlineCompletion: InlineCompletionConfig = {
-    enabled: ai.inlineEnabled && ai.ready && !aiChatBusy && !externalDialog && !closing && projects.ready && !projects.switching && !running && !connecting && !refreshing && !gridBusy && !active?.definition,
-    scopeKey: JSON.stringify([aiScopeKey, aiConnectionId, aiMetadataRevision, ai.inlineEnabled]),
+    enabled: ai.inlineEnabled && ai.inlineReady && !aiChatBusy && !externalDialog && !closing && projects.ready && !projects.switching && !running && !connecting && !refreshing && !gridBusy && !active?.definition,
+    scopeKey: JSON.stringify([aiScopeKey, aiConnectionId, aiMetadataRevision, ai.inlineEnabled, ai.inlineProvider, ai.inlineProvider.kind === 'cloud' ? ai.cloud?.revision : null]),
     request: async (document, caret, requestId) => {
       const request = aiInlineRequest(document, caret, selectedMetadata, aiConnectionId);
       if (!request) return null;
       aiInlineRequests.current.add(requestId);
       try {
-        const response = await api.aiInline(requestId, ai.provider, request);
+        const response = await api.aiInline(requestId, ai.inlineProvider, request);
         if (!response.ok) throw new Error(response.error.message);
         return response.value.skipped ? null : response.value.text;
       } finally { aiInlineRequests.current.delete(requestId); }
@@ -674,6 +682,7 @@ export function App() {
   useEffect(() => {
     const onHistoryKey = (event: KeyboardEvent) => {
       if (!(event.target instanceof Node) || !workbench.current?.contains(event.target)) return;
+      if (event.target instanceof Element && event.target.closest('.claude-panel-slot .xterm')) return;
       if (event.defaultPrevented || event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey)) return;
       const key = event.key.toLowerCase();
       if (key !== 'z' && !(event.ctrlKey && !event.metaKey && !event.shiftKey && key === 'y')) return;
@@ -689,7 +698,7 @@ export function App() {
   }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || event.target instanceof Element && event.target.closest('.claude-panel-slot .xterm')) return;
       const popup = !!document.querySelector('[role="menu"], [role="dialog"], .shortcut-popover');
       if (event.key === 'Escape') {
         if ((event.target as HTMLElement)?.closest('.assistant-chat')) return;
@@ -2284,6 +2293,13 @@ export function App() {
     navigationInteraction.current++;
     const focused = document.activeElement;
     const commandFocus = focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement ? focused : focused?.closest('[role="menu"], [role="menubar"], .action-menu, .find-action-popup') ? lastContentFocus.current?.element : focused;
+    if (commandFocus?.closest('.claude-panel-slot')) {
+      const terminal = commandFocus.closest('.xterm');
+      if (terminal && ['edit.copy', 'edit.paste', 'edit.selectAll'].includes(id)) {
+        terminal.dispatchEvent(new CustomEvent('birdsql-terminal-edit', { detail: id, bubbles: true }));
+      }
+      if (/^(run|code|grid|edit)\./.test(id) || ['navigate.gotoLine', 'navigate.declaration', 'navigate.findUsages', 'navigate.selectInDatabase'].includes(id)) return;
+    }
     const historyAction = id === 'edit.undo' || id === 'edit.redo';
     if (historyAction && (!(commandFocus instanceof Node) || !workbench.current?.contains(commandFocus))) return;
     if (historyAction && (commandFocus instanceof HTMLInputElement || commandFocus instanceof HTMLTextAreaElement)) {
@@ -2560,7 +2576,10 @@ export function App() {
             <button className="subtle-button" aria-label="Run all statements" title="Run all statements (⌘⇧Return)" disabled={!!running || refreshing || !hasRunnableDocument} onClick={() => void run('all')}>Run all</button>
             <button className="subtle-button" aria-label="Explain current statement" title="Explain without executing (EXPLAIN, no ANALYZE)" disabled={!!running || refreshing || !hasRunnableDocument || currentHint === null} onClick={() => void explain()}>Explain</button>
             {running ? <button className="subtle-button cancel-button" onClick={() => void cancel()}><Square size={12} fill="currentColor" />Cancel</button> : null}
-            <button className="ai-inline-status" data-state={aiInlineStatus.state} aria-label="AI completion status" title={aiInlineStatus.message || (ai.inlineEnabled ? ai.ready ? "Automatic SQL suggestions · Tab accepts · Escape dismisses. Open AI settings." : ai.unavailableReason : "Automatic AI suggestions paused. Open AI settings.")} onClick={() => setAiSettingsOpen(true)}>{aiInlineStatus.state === "thinking" ? <LoaderCircle size={12} className="spin" /> : <Sparkles size={12} />}<span>{!ai.inlineEnabled ? "AI paused" : !ai.ready ? "Set up AI" : aiInlineStatus.state === "thinking" ? "AI completing…" : aiInlineStatus.state === "suggestion" ? "Tab to accept" : aiInlineStatus.state === "error" ? "AI unavailable" : "AI ready"}</span></button>
+            <button className="ai-inline-status" data-state={aiInlineStatus.state} aria-label="AI completion status" title={aiInlineStatus.message || inlineStatusHint} onClick={() => setAiSettingsOpen(true)}>
+              {aiInlineStatus.state === 'thinking' ? <LoaderCircle size={12} className="spin" /> : <Sparkles size={12} />}
+              <span>{inlineStatusLabel}</span>
+            </button>
             <button className="subtle-button" aria-label="Build query with local AI" title="Build query with local AI" disabled={projectBusy || updates.open} onClick={() => void openAssistant()}><WandSparkles size={14} /><span className="assistant-button-label">Build query</span></button>
             <button className="icon-button" title="Autocomplete (Control-Space)" aria-label="Autocomplete" onClick={() => editor.current?.complete()}><Braces size={16} /></button>
           </div>
@@ -2572,7 +2591,21 @@ export function App() {
         </> : <section className="empty-editor-workspace" aria-label="No open query files"><h2>No query files open</h2><p>Open a SQL file or create a query to continue.</p><div><button className="subtle-button" onClick={() => void openSqlFile()}><FolderOpen size={16} />Open SQL File…</button><button className="subtle-button" onClick={() => addTab()}><Plus size={16} />New Query</button></div><p><kbd>⌘N</kbd> New query <kbd>⌘O</kbd> Open SQL file</p></section>}
       </main>
       {rightPanel === 'ai' && <div className="ai-divider" role="separator" aria-label="Resize AI chat" aria-orientation="vertical" aria-valuemin={280} aria-valuemax={520} aria-valuenow={aiPanelWidth} tabIndex={0} onPointerDown={event => resize(event, 'ai')} onKeyDown={event => { if (['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); setAiPanelWidth(value => Math.max(280, Math.min(520, value + (event.key === 'ArrowLeft' ? 20 : -20)))); } }} />}
-      <div className="ai-panel-slot" id="workspace-ai-chat" hidden={rightPanel !== 'ai'} style={{ width: aiPanelWidth }}><AssistantPanel requestScopeKey={JSON.stringify([aiScopeKey, aiChatConnectionId, aiMetadataRevision, closing, projects.switching])} context={aiChatContext} getContext={getAiChatContext} prepareContext={prepareAiChatContext} provider={ai.provider} providerLabel={ai.providerLabel} ready={ai.ready} unavailableReason={ai.unavailableReason} visible={rightPanel === 'ai'} onConfigure={() => setAiSettingsOpen(true)} onHide={hideRightPane} onApply={applyAiChat} onOpenConsole={openAiConsole} onRevealReference={revealAiReference} onBeforeSend={cancelInlineRequests} onBusyChange={setAiChatBusy} /></div>
+      <div className={ai.choice === 'claude' ? 'ai-panel-slot claude-panel-slot' : 'ai-panel-slot'} id="workspace-ai-chat" hidden={rightPanel !== 'ai'} style={{ width: aiPanelWidth }}>
+        <AssistantPanel
+          requestScopeKey={JSON.stringify([aiScopeKey, aiChatConnectionId, aiMetadataRevision, ai.ready, ai.choice === 'cloud' ? ai.cloud?.revision : null, closing, projects.switching])}
+          context={aiChatContext} getContext={getAiChatContext} prepareContext={prepareAiChatContext}
+          provider={ai.provider} providerLabel={ai.providerLabel} recipient={ai.recipient} ready={ai.ready} unavailableReason={ai.unavailableReason}
+          visible={!!ai.provider && rightPanel === 'ai'} onConfigure={() => setAiSettingsOpen(true)} onHide={hideRightPane}
+          onApply={applyAiChat} onOpenConsole={openAiConsole} onRevealReference={revealAiReference}
+          onBeforeSend={cancelInlineRequests} onBusyChange={setAiChatBusy}
+        />
+        {ai.choice === 'claude' && <ClaudeTerminal
+          key={JSON.stringify([currentProject?.id, ai.installed.status?.revision, ai.ready])}
+          revision={ai.installed.status?.revision ?? -1} ready={ai.ready} unavailableReason={ai.unavailableReason}
+          visible={rightPanel === 'ai'} onConfigure={() => setAiSettingsOpen(true)} onHide={hideRightPane}
+        />}
+      </div>
       {rightPanel && rightPanel !== 'ai' && <aside className="right-tool-window" inert={gridBusy} aria-label={rightPanel === 'files' ? 'Files tool window' : 'Structure tool window'}><div className="sidebar-heading"><span>{rightPanel === 'files' ? 'Files' : 'Structure'}</span><button className="icon-button" aria-label="Hide right tool window" onClick={hideRightPane}><X size={14} /></button></div>{rightPanel === 'files' ? <><div className="files-toolbar"><button className="subtle-button" onClick={() => void openSqlFile()}><FolderOpen size={14} />Open SQL File…</button><button className="subtle-button" disabled={fileBusy} onClick={() => void changeProjectFolder()}><Plus size={14} />Add SQL Folder…</button><button className="subtle-button" disabled={projectFilesLoading} onClick={() => void refreshProjectFiles()}>Refresh SQL Folders</button></div><div className="file-tree"><div className="project-file-root"><ChevronRight size={13} className="rotate" /><FolderOpen size={14} />{projectName}</div>{projectFilesLoading && <p role="status">Loading project SQL files…</p>}{projectFilesError && <p role="alert">{projectFilesError}</p>}{!projectFiles?.roots.length && !projectFilesLoading && <p className="tree-empty">Add a SQL folder to include unopened project files.</p>}{projectFiles?.roots.map(root => <div className="sql-folder-root" key={root}><FolderOpen size={14} /><span title={root}>{root}</span><button className="icon-button" aria-label={`Remove SQL folder ${root}`} disabled={fileBusy} onClick={() => void changeProjectFolder(root)}><X size={13} /></button></div>)}{projectFiles?.files.map(file => <button className={active?.path && (projectFiles.aliases[active.path] ?? active.path) === file.path ? 'selected' : ''} key={file.path} title={file.path} aria-label={`Open project SQL file ${file.path}`} disabled={fileBusy} onClick={() => void openProjectFile(file.path)}><FileCode2 size={14} /><span>{file.path}</span></button>)}{(projectFiles?.warnings.length || projectFiles?.truncated) ? <details className="sql-folder-warnings"><summary>Project file scan details</summary>{projectFiles.truncated && <p>The folder scan reached its file or size limit.</p>}{projectFiles.warnings.map((warning, at) => <p key={at}>{warning}</p>)}</details> : null}<div className="tree-database"><FolderOpen size={14} />Open SQL documents</div>{tabs.map(tab => <button className={tab.id === active?.id ? 'selected' : ''} key={tab.id} title={tab.path ?? 'Unsaved query console'} onClick={() => selectTab(tab.id)}><FileCode2 size={14} /><span>{tab.name}.sql</span>{tab.sql !== tab.savedSql && <i className="unsaved-dot" />}</button>)}</div></> : <div className="sql-structure"><div className="tree-database"><FileCode2 size={14} />{active ? `${active.name}.sql` : 'No open file'}</div>{outline.map((item, index) => <button key={item.offset} onClick={() => editor.current?.focusError(item.offset)}><span>{index + 1}</span><code>{item.label}</code></button>)}{!outline.length && <p className="tree-empty">No SQL statements.</p>}</div>}</aside>}
 </div>
       {(resultsVisible || serverMonitor) && <>{resultsVisible && <div className="panel-divider results-divider" inert={gridBusy} role="separator" aria-label="Resize query results" aria-orientation="horizontal" aria-valuemin={22} aria-valuemax={75} aria-valuenow={editorHeight} tabIndex={0} onPointerDown={event => resize(event, 'editor')} onKeyDown={event => { if (['ArrowUp', 'ArrowDown'].includes(event.key)) { event.preventDefault(); setEditorHeight(height => Math.max(22, Math.min(75, height + (event.key === 'ArrowDown' ? 5 : -5)))); } }} />}<section className="services-dock" hidden={!resultsVisible} inert={gridBusy} aria-label="Services" id="workspace-services"><div className="services-heading"><span><ServicesIcon size={15} />Services</span>{serverMonitor && <div className="monitor-view-switch" role="group" aria-label="Services view"><button aria-pressed={!showMonitor} onClick={() => setShowMonitor(false)}>Query results</button><button aria-pressed={showMonitor} onClick={() => setShowMonitor(true)}>Server activity</button></div>}<ActionMenu label="Services view options" entries={[{ id: 'view.toggleServiceTree', label: 'Show Services Tree', checked: servicesTreeVisible }, { id: 'view.autoResults', label: 'Show automatically for query results', checked: resultsOverride === null }, { id: 'view.toggleResults', label: 'Hide Services' }]} onAction={id => command(id, true)} /><button className="icon-button" aria-label="Hide Services" title="Hide Services" aria-expanded={true} aria-controls="workspace-services" onClick={() => { chooseServicesVisibility(false); focusPaneControl('.services-toggle'); }}><Minus size={16} /></button></div>

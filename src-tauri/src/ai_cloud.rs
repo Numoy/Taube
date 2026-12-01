@@ -2,7 +2,6 @@ use crate::assistant::Cancellation;
 use crate::secret_sources::SecretSource;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
-use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -134,26 +133,6 @@ fn read(path: &Path) -> Result<Settings, String> {
     })
 }
 
-fn write(path: &Path, config: &CloudConfig) -> Result<(), String> {
-    let directory = path.parent().ok_or("AI settings storage is unavailable.")?;
-    std::fs::create_dir_all(directory).map_err(|_| "AI settings storage could not be created.")?;
-    if !std::fs::symlink_metadata(directory).is_ok_and(|metadata| metadata.file_type().is_dir())
-        || std::fs::symlink_metadata(path).is_ok_and(|metadata| !metadata.file_type().is_file())
-    {
-        return Err("AI settings storage must be a regular directory and file.".into());
-    }
-    let mut file = tempfile::NamedTempFile::new_in(directory)
-        .map_err(|_| "AI settings could not be saved.")?;
-    file.write_all(&serde_json::to_vec(config).map_err(|_| "AI settings could not be encoded.")?)
-        .map_err(|_| "AI settings could not be saved.")?;
-    file.as_file()
-        .sync_all()
-        .map_err(|_| "AI settings could not be saved.")?;
-    file.persist(path)
-        .map_err(|_| "AI settings could not be installed.")?;
-    Ok(())
-}
-
 impl CloudState {
     fn status_at(&self, path: &Path) -> Result<CloudStatus, String> {
         let mut settings = self
@@ -207,7 +186,7 @@ impl CloudState {
                 None => None,
             }
         };
-        write(path, &config)?;
+        crate::ai::save_settings(path, &config)?;
         let revision = self.revision.fetch_add(1, Ordering::SeqCst) + 1;
         self.changes.send_replace(revision);
         let status = CloudStatus {

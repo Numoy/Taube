@@ -14,7 +14,7 @@ The screenshot uses a sample database. The selected query has run, and the edite
 - **Write SQL.** Run a selection, the statement at the caret, or a script. Completion follows table aliases and query scope. Jump to an object's definition or find its usages across project files. [SQL editor](docs/SQL_INTELLIGENCE.md)
 - **Work with results.** Sort and page eligible queries on the server. Stage row changes, inspect a query plan, follow a foreign key, or export DDL. [Data workflows](docs/DATA_WORKFLOWS.md) · [Query plans](docs/QUERY_PLANS.md) · [DDL export](docs/DDL_EXPORT.md)
 - **Maintain a database.** Back up with `pg_dump`, restore a dump or selected archive objects, and inspect active server sessions. [Backup and restore](docs/POSTGRES_TOOLS.md) · [Server activity](docs/SERVER_ACTIVITY.md)
-- **Ask about a schema.** Download a local model for completion and chat. Cloud providers require explicit setup and permission to send SQL and schema context. Inspect the definitions behind an answer and review the proposed SQL before running it. [AI workspace](docs/AI_WORKSPACE.md)
+- **Ask about a schema.** Use a downloaded model for completion and chat, or choose an installed assistant in AI settings. Review what SQL and schema context will be shared before sending. Inspect the definitions behind an answer and review the proposed SQL before running it. [AI workspace](docs/AI_WORKSPACE.md)
 
 ## Development
 

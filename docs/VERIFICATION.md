@@ -41,6 +41,16 @@ WebKit checks cover the Explorer toggle, switching between Database Explorer and
 
 The SQL assistant tests use catalogs and expected database results to check grounding, follow-ups, selection ownership and SQL validation. Model responses vary. In a recorded eight-case evaluation of Qwen3-Coder 30B-A3B, six checks passed. One query reversed the direction of a historical rank change. Another joined on a training event without matching the user and omitted a qualifying row. Both errors can occur in syntactically valid SQL. Keep exact expected-row assertions when changing the model or the prompt. See [AI workspace](AI_WORKSPACE.md) for supported checks, repair limits and model selection.
 
+## Installed assistant checks
+
+The default suites use fake assistant processes, a real pseudo-terminal and disposable database fixtures. WebKit covers settings, recipient disclosure, chat isolation, local inline completion, terminal keys and revocation. None of these checks requires a provider account. Run the focused browser scenarios with `yarn test:ui tests/ui/installed-assistants.spec.ts tests/ui/claude-terminal.spec.ts`.
+
+A separate ignored probe sends one message, `Return SELECT 1`, through the installed Codex CLI. It uses the signed-in ChatGPT account and may send its global Codex instructions to OpenAI. Run it only with that account holder’s approval:
+
+```sh
+BIRDSQL_TEST_CODEX_LIVE=1 yarn rust test --locked --manifest-path src-tauri/Cargo.toml --lib ai::tests::signed_in_codex_answers_one_synthetic_message -- --ignored --exact
+```
+
 ## Published Apple Silicon artifacts
 
 These checksums identify the signed and notarized 0.3.6 release from 24 November 2026. The public download and isolated updater checks exercised the Apple Silicon build. The declared minimum deployment target is macOS 12. Physical macOS 12 and Intel compatibility were not verified in that release.

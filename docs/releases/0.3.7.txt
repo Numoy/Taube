@@ -14,6 +14,8 @@ Tool and settings windows now have more consistent spacing, readable controls an
 
 AI chat can revisit real tables from an earlier answer. Open Definitions for this answer to find a column, inspect its type or mention its table in your next question. Explore schema and Explain query plan prepare an editable question for the current console. Formatted explanations and syntax highlighting make proposed SQL easier to review.
 
+AI settings can use your installed Codex, Google Antigravity or Claude Code. Review the recipient and context before sending from the SQL chat panel, or type directly into a Claude Code session. Each assistant has its own permission. Typing suggestions continue to use your downloaded model when an installed assistant handles chat.
+
 Changing the cloud AI endpoint clears the previous provider’s credential selection. AI settings can also remove a saved session key. If another window changes the provider settings, you can review your draft and reload the latest settings before saving.
 
 The macOS installer has a new BirdSQL design, a crisp Retina background, aligned app and Applications icons, a custom disk icon and clear drag-to-install instructions.

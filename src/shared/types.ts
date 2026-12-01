@@ -347,8 +347,10 @@ export interface QuerySuggestion { sql: string; modelId: string; elapsedMs: numb
 export interface BirdSQLApi {
   supportDiagnostics(): Promise<Reply<import('./diagnostics').SupportDiagnostics>>;
   exportSupportDiagnostics(): Promise<Reply<boolean>>;
-  aiInline(requestId: string, provider: import('./ai').AiProvider, request: import('./ai').AiInlineRequest): Promise<Reply<import('./ai').AiInlineResponse>>;
+  aiInline(requestId: string, provider: import('./ai').AiInlineProvider, request: import('./ai').AiInlineRequest): Promise<Reply<import('./ai').AiInlineResponse>>;
   aiChat(requestId: string, provider: import('./ai').AiProvider, request: import('./ai').AiChatRequest): Promise<Reply<import('./ai').AiChatResponse>>;
+  installedAssistantStatus(): Promise<Reply<import('./ai').InstalledAssistantStatus>>;
+  configureInstalledAssistant(provider: import('./ai').InstalledAssistantId, approved: boolean, expectedRevision: number): Promise<Reply<import('./ai').InstalledAssistantStatus>>;
   aiCloudStatus(): Promise<Reply<import('./ai').AiCloudStatus>>;
   configureAiCloud(config: import('./ai').AiCloudConfig, sessionApiKey: string | null, expectedRevision: number): Promise<Reply<import('./ai').AiCloudStatus>>;
   onAiChatDelta(listener: (event: import('./ai').AiChatDelta) => void): Promise<() => void>;

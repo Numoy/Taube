@@ -1,5 +1,5 @@
 import type { WorkspaceState, ProjectWorkspace, ConnectionConfig, CredentialSecrets, ImportResult, UpdateStatus, AssistantStatus } from '../../src/shared/types';
-import type { AiChatRequest, AiChatResponse, AiCloudConfig, AiCloudStatus, AiInlineRequest, AiProvider } from '../../src/shared/ai';
+import type { AiChatRequest, AiChatResponse, AiCloudConfig, AiCloudStatus, AiInlineRequest, AiProvider, InstalledAssistantStatus } from '../../src/shared/ai';
 import { expect, test as base, type Page } from '@playwright/test';
 
 export async function editorText(page: Page, text: string, position = text.length) {
@@ -124,6 +124,14 @@ const test = base.extend({ page: async ({ page }, use) => {
     let lateAiChatCancel = false;
     let aiChatPending: { id: string; request: AiChatRequest; resolve(value: AiChatResponse): void; reject(message: string): void } | null = null;
     let aiChatResponse: AiChatResponse = { text: 'This query selects the customer display names.', sql: 'SELECT display_name FROM public.customers;', validated: false, validationError: null, elapsedMs: 32, contextTables: [], schemaInspected: false, catalogTableCount: null };
+    const installedAssistants: InstalledAssistantStatus = {
+      revision: 0,
+      providers: [
+        { id: 'codex', installed: true, approved: false },
+        { id: 'gemini', installed: true, approved: false },
+        { id: 'claude', installed: true, approved: false },
+      ],
+    };
     let aiCloud: AiCloudStatus = { config: JSON.parse(localStorage.getItem('test-ai-cloud-config') ?? '{"enabled":false,"baseUrl":"https://api.openai.com/v1","model":"","inlineModel":"","approvedForSqlSchema":false,"secretSource":null}'), sessionKeyPresent: false, revision: 0 };
     Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', { value: { unregisterListener: (event: string, id: number) => eventCallbacks.get(event)?.delete(id) } });
     const savedFiles: Record<string, unknown>[] = [];
@@ -193,6 +201,16 @@ const test = base.extend({ page: async ({ page }, use) => {
           if (aiInlinePending?.id === args?.requestId) { aiInlineCancels++; aiInlinePending?.reject('Operation canceled.'); return undefined; }
           if (aiChatPending?.id === args?.requestId) { aiChatCancels++; if (!lateAiChatCancel) aiChatPending?.reject('Operation canceled.'); return undefined; }
           assistantCancels++; if (assistantPending && assistantPending.id === args?.requestId && !lateAssistantCancel) assistantPending.reject('Operation canceled.'); return undefined;
+        }
+        if (command === 'installed_assistant_status') return structuredClone(installedAssistants);
+        if (command === 'configure_installed_assistant') {
+          if (args?.expectedRevision !== installedAssistants.revision) throw 'Assistant settings changed in another window.';
+          const grant = installedAssistants.providers.find(item => item.id === args?.provider);
+          if (!grant || typeof args?.approved !== 'boolean') throw 'Invalid provider or grant.';
+          grant.approved = args.approved;
+          installedAssistants.revision++;
+          emitEvent('installed-assistants-changed', structuredClone(installedAssistants));
+          return structuredClone(installedAssistants);
         }
         if (command === 'ai_cloud_status') return structuredClone(aiCloud);
         if (command === 'configure_ai_cloud') {
