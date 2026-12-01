@@ -4,7 +4,7 @@ The left tool rail has been removed to give SQL and results more room. Explorer 
 
 The SQL workspace gives a fresh console more room. Results open when needed and BirdSQL remembers explicit dock choices for each project. Run shows its scope beside the database target. The grid shows staged rows and the PostgreSQL transaction state beside Submit, Commit and Roll back.
 
-Closing a query tab preserves the selected result in other consoles. Tables with extra columns included in their primary-key index now use the actual key columns for paging and grid editing.
+Closing a query tab preserves the selected result in other consoles. Large result grids keep their scroll position when you jump to the bottom of a page. Tables with extra columns included in their primary-key index now use the actual key columns for paging and grid editing.
 
 Restore previews show the total size of a directory backup, including table and large-object files. If the total changes before restore, BirdSQL asks you to review the backup again.
 
