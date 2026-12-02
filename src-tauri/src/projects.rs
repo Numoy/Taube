@@ -262,6 +262,13 @@ pub struct WorkspaceState {
     pub projects: Vec<ProjectWorkspace>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectCreation {
+    pub workspace: WorkspaceState,
+    pub window_warning: Option<String>,
+}
+
 fn valid_id(value: &str) -> bool {
     !value.trim().is_empty() && value.len() <= 512 && !value.chars().any(char::is_control)
 }

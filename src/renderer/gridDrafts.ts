@@ -42,15 +42,19 @@ export function gridCellValue(draft: GridDraft, row: GridDisplayRow, column: num
   return draft.updated[row.sourceIndex!]?.[column] ?? originalGridValue(rows[row.sourceIndex!][column]);
 }
 
+export function recordGridCellChange(changes: Record<number, GridValue>, column: number, value: GridValue, originalValue: unknown) {
+  const original = originalGridValue(originalValue);
+  if (value.kind === original.kind && (value.kind !== 'value' || original.kind !== 'value' || value.value === original.value)) delete changes[column];
+  else changes[column] = value;
+}
+
 export function setGridCell(draft: GridDraft, row: GridDisplayRow, column: number, value: GridValue, rows: unknown[][]): GridDraft {
   if (row.deleted) return draft;
   if (row.inserted) return { ...draft, inserted: draft.inserted.map(item => item.id === row.id ? { ...item, cells: item.cells.map((cell, index) => index === column ? value : cell) } : item) };
   const index = row.sourceIndex!;
   const updated = { ...draft.updated };
   const changes = { ...updated[index] };
-  const original = originalGridValue(rows[index][column]);
-  if (value.kind === original.kind && (value.kind !== 'value' || original.kind !== 'value' || value.value === original.value)) delete changes[column];
-  else changes[column] = value;
+  recordGridCellChange(changes, column, value, rows[index][column]);
   if (Object.keys(changes).length) updated[index] = changes;
   else delete updated[index];
   return { ...draft, updated };

@@ -2,7 +2,7 @@
 
 BirdSQL is a PostgreSQL desktop client for macOS. Write SQL against a live catalog, keep several consoles open, and edit query results in a transaction. An optional assistant can use the current query and table definitions to suggest SQL.
 
-[Download for Apple Silicon](https://marvinmaerz.com/projects/birdsql/) · [Run your first query](docs/GETTING_STARTED.md) · [Build from source](docs/NEW_MAC.md) · [Contribute](CONTRIBUTING.md)
+[Download 0.3.6 for Apple Silicon](https://marvinmaerz.com/projects/birdsql/) · [Run your first query](docs/GETTING_STARTED.md) · [Build from source](docs/NEW_MAC.md) · [Contribute](CONTRIBUTING.md)
 
 ![BirdSQL displaying a customer query, its table definition in the sidebar, an AI explanation, and two result rows with an edit awaiting commit](docs/images/workspace.png)
 
@@ -14,9 +14,11 @@ The screenshot uses a sample database. The selected query has run, and the edite
 - **Write SQL.** Run a selection, the statement at the caret, or a script. Completion follows table aliases and query scope. Jump to an object's definition or find its usages across project files. [SQL editor](docs/SQL_INTELLIGENCE.md)
 - **Work with results.** Sort and page eligible queries on the server. Stage row changes, inspect a query plan, follow a foreign key, or export DDL. [Data workflows](docs/DATA_WORKFLOWS.md) · [Query plans](docs/QUERY_PLANS.md) · [DDL export](docs/DDL_EXPORT.md)
 - **Maintain a database.** Back up with `pg_dump`, restore a dump or selected archive objects, and inspect active server sessions. [Backup and restore](docs/POSTGRES_TOOLS.md) · [Server activity](docs/SERVER_ACTIVITY.md)
-- **Ask about a schema.** Use a downloaded model for completion and chat, or choose an installed assistant in AI settings. Review what SQL and schema context will be shared before sending. Inspect the definitions behind an answer and review the proposed SQL before running it. [AI workspace](docs/AI_WORKSPACE.md)
+- **Ask about a schema.** Use a downloaded model for completion and chat. Inspect the definitions behind an answer and review the proposed SQL before running it. [AI workspace](docs/AI_WORKSPACE.md)
 
 ## Development
+
+The source includes unreleased 0.3.7 features. In this version you can use installed Codex or Google Antigravity in SQL chat after reviewing what will be shared, or open an interactive Claude Code terminal. [0.3.7 release notes](docs/releases/0.3.7.txt)
 
 The desktop shell and PostgreSQL backend use Rust and Tauri. The editor uses React and CodeMirror. Follow the macOS setup guide to select Node 24, the pinned Yarn and Rust toolchains, and PostgreSQL 17. Then run these commands from the checkout. [macOS setup](docs/NEW_MAC.md)
 

@@ -1,3 +1,6 @@
+import { QueryError, QueryOutput, QueryRunning } from './QueryOutput';
+import { useWorkspaceShortcuts } from './useWorkspaceShortcuts';
+import { FindActionDialog } from './FindActionDialog';
 import { GettingStarted } from './GettingStartedDialog';
 import { gettingStartedEligible, claimGettingStarted } from './gettingStarted';
 import { SupportDiagnostics } from './SupportDiagnostics';
@@ -15,8 +18,7 @@ import type { SchemaSnapshot } from '../shared/schemaDesign';
 import type { AssistantMode } from '../shared/types';
 import { captureAssistantTarget, replaceAssistantTarget, type AssistantTarget } from './assistantTarget';
 import { redactAssistantError } from './assistantReview';
-import { AnalyzeConfirmation } from './AnalyzeConfirmation';
-import { planSql } from './planExecution';
+import { QueryExecutionDialogs, useQueryActions, type ExecutionRequest } from './useQueryActions';
 import { workspaceMenus } from './workspaceMenus';
 import { useBackgroundJobs } from './useBackgroundJobs';
 import type { BackgroundJobKind, JobOrigin } from './backgroundJobs';
@@ -26,9 +28,9 @@ import { PreferencesDialog } from './PreferencesDialog';
 import { ProjectTransferDialog } from './ProjectTransferDialog';
 import { QueryPlanView } from './QueryPlanView';
 import { parseQueryPlan, type QueryPlanDocument } from './queryPlan';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Braces, Check, ChevronDown, ChevronRight, CircleHelp, Download, LoaderCircle, Moon, PanelBottom, PanelLeft, Plus, Search, ShieldCheck, Sun, X, Minus, Menu, Pin, Sparkles, WandSparkles } from 'lucide-react';
-import type { AppError, ConnectionConfig, QueryResult, SchemaInfo, TableInfo, ImportedSource, ProjectWorkspace, TransactionStatus, StatementResult, ProjectSchemaCache, CredentialSecrets, GridPageRequest, Reply, PinnedResultRecipe } from '../shared/types';
+import type { AppError, ConnectionConfig, QueryResult, SchemaInfo, TableInfo, ImportedSource, ProjectWorkspace, TransactionStatus, StatementResult, ProjectSchemaCache, GridPageRequest, Reply, PinnedResultRecipe } from '../shared/types';
 import birdsqlMark from './assets/birdsql-mark.svg';
 import { CompletionLearningStore, completionFingerprint } from './completionLearning';
 import { CompletionSettings } from './CompletionSettings';
@@ -36,8 +38,6 @@ import { useUpdates } from './useUpdates';
 import { useDialogFocus } from './useDialogFocus';
 import { UpdateDialog } from './UpdateDialog';
 import { PgToolsDialog } from './PgToolsDialog';
-import { QueryParameters } from './QueryParameters';
-import { sqlParameters } from './sqlParameters';
 import { ServerActivity } from './ServerActivity';
 import { DdlExportDialog } from './DdlExportDialog';
 import type { DdlScope, DdlExportOptions, DdlExportResult, BackupOptions, RestoreOptions, RestoreResult } from '../shared/types';
@@ -49,26 +49,26 @@ import { Editor, type EditorHandle, type EditorSession } from './Editor';
 import { api, sessionApi, closeDatabaseSession, databaseSessionStatuses } from './api';
 import { consoleSessionKey, sessionHasWork, useConsoleSessions } from './consoleSessions';
 import { SessionController } from './sessionController';
-import { connectionErrorText } from './connection';
+import { connectionErrorText, sourceSettingsBlocked } from './connection';
+import { newTab, type WorkspaceTab as Tab } from './workspaceTab';
+import { useWorkbenchLayout } from './useWorkbenchLayout';
+import { useWorkspaceNavigation } from './useWorkspaceNavigation';
 import { matchesSessionIdentity, serverIdentity, sessionIdentity } from './connectionIdentity';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { quoteIdentifier } from './completion';
 import { ConnectionManager } from './ConnectionManager';
-import { DatabaseExplorer, type ExplorerReveal } from './DatabaseExplorer';
-import { SqlSymbolPopup } from './SqlSymbolPopup';
-import type { SqlSymbol } from './sqlNavigation';
-import type { ObjectDefinition, ObjectUsages, ObjectUsage, ProjectSqlFiles } from '../shared/types';
-import { definitionDeclarations, definitionKey, definitionSymbol, definitionTarget } from './definitionNavigation';
-import { FindUsages } from './FindUsages';
-import { findSqlUsages, findSqlUsagesAsync, mergeSqlUsageDocuments, relocateSqlUsage, sqlFileTabName, type SqlUsage, type SqlUsageDocument, type SqlUsageResult } from './sqlUsages';
-import { ActionMenu, ContextMenu, MenuBar, type MenuGroup } from './Menus';
+import { DatabaseExplorer } from './DatabaseExplorer';
+import { WorkspaceNavigationDialogs } from './WorkspaceNavigationDialogs';
+import { definitionDeclarations, definitionSymbol } from './definitionNavigation';
+import { sqlFileTabName } from './sqlUsages';
+import { ActionMenu, ContextMenu, MenuBar } from './Menus';
 import { EditorState } from '@codemirror/state';
 import { PostgreSQL, sql } from '@codemirror/lang-sql';
 import SourceCredentials from './SourceCredentials';
+import { consoleSearchPath, useSourceCredentials } from './useSourceCredentials';
 import SourceSelector from './SourceSelector';
-import ExecutionChooser from './ExecutionChooser';
-import { describeRunAction, sqlOutline, type SqlExecution, type SqlExecutionOptions, type RunTargetHint } from './sqlStatements';
+import { describeRunAction, sqlOutline, type RunTargetHint } from './sqlStatements';
 import { listen } from '@tauri-apps/api/event';
 import { editorContextEntries, editorTabContextEntries } from './EditorContextEntries';
 import { ConsoleRename } from './ConsoleRename';
@@ -84,31 +84,19 @@ import { ResultTabs, resultTabContextEntries, resultTabTitle, resultSelectionAft
 import { coldPinnedResults, orderedPinnedRecipes, pinnedOriginalSql, pinnedRecipesAfterPage } from './pinnedResults';
 import { recoverGridEdits } from './gridRecovery';
 import { RecoveryDialog } from './RecoveryDialog';
-import type { RecoveredGridEdits } from '../shared/recovery';
-import type { EditorViewState, ResultExportRequest, ResultExportProgress, ResultExportResult, CatalogLoadRequest } from '../shared/types';
+import type { ResultExportRequest, ResultExportProgress, ResultExportResult, CatalogLoadRequest } from '../shared/types';
 import './recovery.css';
 import './transactions.css';
 import './services.css';
 import './definition-source.css';
 
-type Tab = { recoveredEdits?: RecoveredGridEdits[]; transactionInterrupted?: boolean; editorView?: EditorViewState; databaseSessionId?: string | null; definition?: ObjectDefinition & { sourceTarget: string }; id: string; name: string; sql: string; savedSql: string; path: string | null; result: QueryResult | null; error: AppError | null; resultSql?: string | null; dataSourceId?: string | null; schemaName?: string | null; resultTitles?: Record<number, string>; resultCaptions?: Record<number, string>; resultSequence?: number; hiddenResults?: number[]; retainedResults?: number[]; resultIds?: string[]; pinnedResults?: number[]; pinnedResultRecipes?: PinnedResultRecipe[]; resultRecipeIds?: (string | null)[]; resultSqls?: Record<number, string>; coldResultRecipes?: string[]; restoreErrors?: Record<string, string>; pinned?: boolean };
-const newTab = (number: number, sql = 'SELECT current_database(), current_user;\n'): Tab => ({ id: crypto.randomUUID(), name: `Query ${number}`, sql, savedSql: sql, path: null, result: null, error: null });
-function consoleSearchPath(config: ConnectionConfig, schemaName?: string | null) {
-  return schemaName ? quoteIdentifier(schemaName) : config.searchPath ?? null;
-}
-
 const defaultConnection: ConnectionConfig = { name: '', host: 'localhost', port: 5432, database: 'postgres', user: 'postgres', password: '', tls: 'prefer' };
-type ExecutionRequest = { execution: SqlExecution; tabId: string; sourceId: string | null; schemaName: string | null; origin?: 'table'; recipeId?: string; table?: { schema: string; name: string; related?: RelatedRecordRequest } };
-type NavigationOrigin = { tabId: string; sql: string; sourceId: string | null; schemaName: string | null; sourceTarget: string; generation: number; from: number; to: number };
 type AiWorkspaceTarget = { target: AssistantTarget; projectId: string; sourceId: string | null; sourceIdentity: string | null; schemaName: string | null };
 type AssistantContext = { mode: AssistantMode; target: AssistantTarget | null; errorContext: string | null; generation: number; projectId: string; sourceId: string | null; sourceIdentity: string | null; schemaName: string | null; schema: SchemaInfo | null; sql: string; sourceName: string; connectionId: string | null };
-type UsagePopup = { symbol: SqlSymbol; owner: NavigationOrigin; projectId: string; documents: SqlUsageDocument[]; result: SqlUsageResult; catalog?: ObjectUsages; loading: boolean; error?: string; diskLoading: boolean; diskProgress?: number; diskError?: string; diskWarnings: string[]; roots: string[]; aliases: Record<string, string>; diskTruncated: boolean; navigating?: boolean; searchId: number };
-type CatalogRequest = { kind: 'definition' | 'usages'; symbol: SqlSymbol; owner: NavigationOrigin };
 type SourceRequest = { sourceId: string; kind: 'introspect' | 'connect' | 'assistant' | 'object' | 'definition' | 'usages'; table?: TableInfo };
 const idleTransaction: TransactionStatus = { state: 'idle', gridPending: false };
 
 export function App() {
-  const workbench = useRef<HTMLDivElement>(null);
   const [gettingStartedEligibleAtStartup] = useState(() => gettingStartedEligible(localStorage));
   const gettingStartedChecked = useRef(false);
   const [gettingStartedOpen, setGettingStartedOpen] = useState(false);
@@ -120,10 +108,6 @@ export function App() {
   const [aiInlineStatus, setAiInlineStatus] = useState<{ state: InlineCompletionStatus; message?: string }>({ state: 'idle' });
   const aiInlineRequests = useRef(new Set<string>());
   const aiSessionCleanup = useRef(new Map<string, number>());
-  const [aiPanelWidth, setAiPanelWidth] = useState(() => Math.max(280, Math.min(520, Number(localStorage.getItem('birdsql-ai-width')) || 340)));
-  const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
-  useEffect(() => { const resize = () => setViewportWidth(window.innerWidth); window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize); }, []);
-  useEffect(() => { localStorage.setItem('birdsql-ai-width', String(aiPanelWidth)); }, [aiPanelWidth]);
   const activity = useBackgroundJobs();
   const [activityViewRequest, setActivityViewRequest] = useState(0);
   const [completionLearning] = useState(() => new CompletionLearningStore(api));
@@ -169,31 +153,24 @@ export function App() {
   const [profiles, setProfiles] = useState<ImportedSource[]>([]);
   const [managerId, setManagerId] = useState<string | null>(null);
   const profilesRef = useRef<ImportedSource[]>([]);
-  const passwords = useRef(new Map<string, string>());
-  const sshSecrets = useRef(new Map<string, { password: string; passphrase: string }>());
-  const [loadingCredentials, setLoadingCredentials] = useState(0);
-  const credentialTargets = useRef(new Map<string, string>());
   const managerRequest = useRef(0);
-  const credentialLoads = useRef(new Map<string, Promise<boolean>>());
   const { preferences, preferencesError, updatePreferences, resetPreferences } = usePreferences();
   const theme = preferences.theme;
   const setTheme = (value: 'dark' | 'light') => updatePreferences({ theme: value });
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [projectTransfer, setProjectTransfer] = useState<{ mode: 'import' | 'export'; project: ProjectWorkspace } | null>(null);
   const [planBaseline, setPlanBaseline] = useState<QueryPlanDocument | null>(null);
-  const [analyzeRequest, setAnalyzeRequest] = useState<{ execution: SqlExecution; tabId: string; sourceId: string; schemaName: string | null; generation: number; identity: string; sourceName: string } | null>(null);
   const [schemaTools, setSchemaTools] = useState<{ kind: 'design' | 'compare'; generation: number; sources: ImportedSource[]; sourceId: string; schema: string; table?: string } | null>(null);
-  const [sidebarWidth, setSidebarWidth] = useState(290);
-  const [editorHeight, setEditorHeight] = useState(60);
   const [serverMonitor, setServerMonitor] = useState<{ opensDock: boolean; sourceId: string; name: string; readOnly: boolean; generation: number; identity: string } | null>(null);
   const [showMonitor, setShowMonitor] = useState(false);
-  const [servicesWidth, setServicesWidth] = useState(248);
-  const [servicesTreeVisible, setServicesTreeVisible] = useState(true);
   const [serviceOutput, setServiceOutput] = useState(false);
   const [connectError, setConnectError] = useState('');
   const [sshHostKey, setSshHostKey] = useState<{ host: string; port: number; fingerprint: string } | null>(null);
   const [statusError, setStatusError] = useState('');
-  const [sidebar, setSidebar] = useState<'database' | 'history'>('database');
+  const {
+    loadingCredentials, resetCredentials, invalidateCredentials, ensureCredentials, storeCredentials,
+    rememberedCredentials, savedProfileConfig, sourceConfig, importProfileCredentials, importDataGripCredentials,
+  } = useSourceCredentials(profilesRef, projectGeneration, message => { setConnectError(message); setStatusError(message); });
   const [history, setHistory] = useState<{ sql: string; time: string; duration: number }[]>([]);
   const [cursor, setCursor] = useState({ line: 1, column: 1, selected: false });
   const [runHint, setRunHint] = useState<{ cursor: typeof cursor; tabId: string; target: RunTargetHint | null } | null>(null);
@@ -239,48 +216,24 @@ export function App() {
   }, []);
   const [help, setHelp] = useState(false);
   const [findAction, setFindAction] = useState(false);
-  const [actionQuery, setActionQuery] = useState('');
-  const [actionIndex, setActionIndex] = useState(0);
   const [gotoPosition, setGotoPosition] = useState<string | null>(null);
-  const [symbolPopup, setSymbolPopup] = useState<{ symbols: SqlSymbol[]; mode: 'documentation' | 'declaration' | 'usages'; selectIn: boolean } | null>(null);
-  const [usagesPopup, setUsagesPopup] = useState<UsagePopup | null>(null);
-  const usageSequence = useRef(0);
-  const usageAbort = useRef<AbortController | null>(null);
-  const usageNavigationBusy = useRef(false);
-  const usageNavigationSequence = useRef(0);
-  const [projectFiles, setProjectFiles] = useState<ProjectSqlFiles | null>(null);
-  const [projectFilesLoading, setProjectFilesLoading] = useState(false);
-  const [projectFilesError, setProjectFilesError] = useState('');
-  const projectFilesSequence = useRef(0);
   const [pgTool, setPgTool] = useState<{ mode: 'backup' | 'restore'; sourceId: string; scope: DdlScope; generation: number; target: string } | null>(null);
   const [ddlExport, setDdlExport] = useState<{ sourceId: string; scope: DdlScope; generation: number; target: string } | null>(null);
-  const [definitionLoading, setDefinitionLoading] = useState(false);
-  const catalogSequence = useRef(0);
-  const pendingCatalogRequest = useRef<CatalogRequest | null>(null);
-  const [navigationHistory, setNavigationHistory] = useState<{ back: NavigationOrigin[]; forward: NavigationOrigin[] }>({ back: [], forward: [] });
-  const [editorSelection, setEditorSelection] = useState<{ tabId: string; from: number; to: number; id: number } | null>(null);
-  const editorSelectionSequence = useRef(0);
-  const [explorerReveal, setExplorerReveal] = useState<ExplorerReveal | null>(null);
-  const revealSequence = useRef(0);
   const [about, setAbout] = useState(false);
-  const [sidebarVisible, setSidebarVisible] = useState(true);
-  const [rightPanel, setRightPanel] = useState<'files' | 'structure' | 'ai' | null>(() => localStorage.getItem('birdsql-ai-panel') === 'hidden' ? null : 'ai');
-  useEffect(() => { localStorage.setItem('birdsql-ai-panel', rightPanel === 'ai' ? 'visible' : 'hidden'); }, [rightPanel]);
-  const sidebarFits = (width: number) => rightPanel !== 'ai' || width >= aiPanelWidth + 650;
-  const showSidebar = sidebarVisible && sidebarFits(viewportWidth);
-  const [resultsOverride, setResultsVisible] = useState<boolean | null>(null);
   const editorFontSize = preferences.editorFontSize;
   const setEditorFontSize = (value: number | ((current: number) => number)) => updatePreferences({ editorFontSize: typeof value === 'function' ? value(editorFontSize) : value });
   const [pendingClose, setPendingClose] = useState<string[]>([]);
   const [closedTabs, setClosedTabs] = useState<Tab[]>([]);
-  const [maximizedLayout, setMaximizedLayout] = useState<{ sidebar: boolean; right: typeof rightPanel; results: boolean | null } | null>(null);
-  const resultsVisible = (!!serverMonitor?.opensDock && !maximizedLayout) || (resultsOverride ?? !!(active && (active.result || active.error || tabRunning(active))));
+  const layout = useWorkbenchLayout({
+    queryOpensDock: !!(active && (active.result || active.error || tabRunning(active))),
+    monitorOpensDock: !!serverMonitor?.opensDock,
+  });
+  const { workbench, sidebar, showSidebar, rightPanel, servicesTreeVisible, resultsVisible, focusPaneControl, revealSidebar } = layout;
+  const sidebarWidth = layout.sizes.sidebar;
   const [unsavedTab, setUnsavedTab] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; kind: 'editor' | 'tab'; tabId?: string } | null>(null);
   const [resultMenu, setResultMenu] = useState<{ x: number; y: number; tabId: string; index: number } | null>(null);
   const [sourceMenu, setSourceMenu] = useState(false);
-  const [parameterRequest, setParameterRequest] = useState<{ execution: SqlExecution; names: string[]; tabId: string; proceed(execution: SqlExecution): void } | null>(null);
-  const [executionChooser, setExecutionChooser] = useState<{ options: SqlExecutionOptions; tabId: string; sourceId: string | null; schemaName: string | null; explain?: boolean; analyze?: boolean } | null>(null);
   const pendingExecution = useRef<ExecutionRequest | null>(null);
   const [sessionCleanupRevision, setSessionCleanupRevision] = useState(0);
   const retiringSessions = useRef(false);
@@ -324,9 +277,7 @@ export function App() {
   const queryTabList = useRef<HTMLDivElement>(null);
   const keyboardQueryTab = useRef<string | null>(null);
   const editorStates = useRef(new Map<string, EditorSession>());
-  const lastShortcut = useRef<{ id: string; time: number; source: 'keyboard' | 'native' }>({ id: '', time: 0, source: 'keyboard' });
   const nextTabNumber = useRef(2);
-  const commandHandler = useRef<(id: string) => void>(() => {});
   const menuHandler = useRef<(id: string) => void>(() => {});
   const selectedSourceId = active?.dataSourceId ?? null;
   const selectedConnectionConfig = profiles.find(source => source.id === selectedSourceId)?.config;
@@ -372,35 +323,52 @@ export function App() {
     activeTabId: (active?.definition ? tabs.find(tab => !tab.definition)?.id : active?.id) ?? '', history, sidebarWidth, schemaCache,
   }), [profiles, tabs, active?.id, history, sidebarWidth, schemaCache, serviceOutput, statementIndex, gridRevision, databaseRevision]);
   function restoreProject(project: ProjectWorkspace) {
-    setAssistantContext(null); setPlanBaseline(null); setAnalyzeRequest(null); setSchemaTools(null); setServerMonitor(null); setShowMonitor(false); setProjectTransfer(null); setPreferencesOpen(false);
+    setAssistantContext(null); setPlanBaseline(null); cancelAnalyze(); setSchemaTools(null); setServerMonitor(null); setShowMonitor(false); setProjectTransfer(null); setPreferencesOpen(false);
     databaseSessions.current.clear(); aiSessionCleanup.current.clear(); catalogRequests.current.clear(); catalogVersions.current.clear(); setCatalogLoading({}); setCatalogErrors({}); setSessionExecution(null); setRecoveryTabId(null);
-    projectGeneration.current++; usageAbort.current?.abort(); usageSequence.current++; usageNavigationSequence.current++; usageNavigationBusy.current = false; projectFilesSequence.current++; setProjectFiles(null); setProjectFilesError(''); setProjectFilesLoading(false); catalogSequence.current++; pendingCatalogRequest.current = null; setDefinitionLoading(false); setUsagesPopup(null); setNavigationHistory({ back: [], forward: [] }); setEditorSelection(null); pendingSourceRequest.current = null; setSourceCredentials(null); sourceLoads.current.clear(); setLoadingSources([]); setSourceErrors({}); setSchemaCache(Object.fromEntries(Object.entries(project.schemaCache ?? {}).map(([id, cached]) => [id, cached.schema.catalog ? { ...cached, schema: staleCatalog(cached.schema) } : cached])));
-    pendingExecution.current = null; executionOperation.current = false; sessionTarget.current = null; setExecutionChooser(null); setRenameDialog(null); setResultMenu(null);
+    projectGeneration.current++; resetNavigation(); pendingSourceRequest.current = null; setSourceCredentials(null); sourceLoads.current.clear(); setLoadingSources([]); setSourceErrors({}); setSchemaCache(Object.fromEntries(Object.entries(project.schemaCache ?? {}).map(([id, cached]) => [id, cached.schema.catalog ? { ...cached, schema: staleCatalog(cached.schema) } : cached])));
+    pendingExecution.current = null; executionOperation.current = false; sessionTarget.current = null; closeChooser(); setRenameDialog(null); setResultMenu(null);
     gridDrafts.current.clear(); gridReleases.current.clear(); transactionRef.current = idleTransaction; setTransaction(idleTransaction); setGridRevision(value => value + 1);
-    editorStates.current.clear(); gridSessions.current.clear(); resultSelections.current.clear(); setClosedTabs([]); setPendingClose([]); setFindAction(false); setGotoPosition(null); setSymbolPopup(null); setExplorerReveal(null);
+    editorStates.current.clear(); gridSessions.current.clear(); resultSelections.current.clear(); setClosedTabs([]); setPendingClose([]); setFindAction(false); setGotoPosition(null);
     const restoredTabs = project.tabs.map(tab => { const restored = { ...tab, ...coldPinnedResults(tab.pinnedResultRecipes), error: null }; resultSelections.current.set(tab.id, { output: tab.selectedPinnedResultId === null, index: Math.max(0, restored.resultRecipeIds.indexOf(tab.selectedPinnedResultId ?? '')) }); return restored; });
     tabsRef.current = restoredTabs; setTabs(restoredTabs);
     setActiveId(project.activeTabId);
-    const visibility = localStorage.getItem(`birdsql-services-view:${project.id}`);
-    setResultsVisible(visibility === 'shown' ? true : visibility === 'hidden' ? false : null);
-    setMaximizedLayout(null);
+    layout.restoreProjectLayout(project);
     profilesRef.current = project.profiles; setProfiles(project.profiles);
-    setHistory(project.history); setSidebarWidth(project.sidebarWidth ?? 290);
+    setHistory(project.history);
     nextTabNumber.current = Math.max(1, ...project.tabs.map(tab => Number(/^Query (\d+)$/.exec(tab.name)?.[1] ?? 0))) + 1;
     setConnection(null); setMetadata(null); setTunnel(null); setProfileId(null); setManagerId(null);
     setConfig(defaultConnection); setConnectError(''); setSshHostKey(null); setStatusError('');
     const selected = resultSelections.current.get(project.activeTabId);
     setServiceOutput(selected?.output ?? false); setStatementIndex(selected?.index ?? 0); setUnsavedTab(null); setContextMenu(null); setSourceMenu(false); setResultMenu(null);
-    passwords.current.clear(); sshSecrets.current.clear(); credentialTargets.current.clear(); credentialLoads.current.clear(); managerRequest.current++; setLoadingCredentials(0);
+    resetCredentials(); managerRequest.current++;
   }
   const projects = useWorkspace(projectSnapshot, restoreProject);
   const updates = useUpdates(projects.ready);
+  const currentProject = projects.workspace?.projects.find(project => project.id === projects.workspace?.activeProjectId);
+  const navigation = useWorkspaceNavigation({
+    projectId: currentProject?.id, projectGeneration, closingRef, active, tabsRef, currentId, editor, navigationInteraction,
+    profilesRef, sourceMetadata, selectedMetadata, explorerSourceId: selectedSourceId ?? (connection ? displayProfileId ?? 'session' : null),
+    symbolNavigationBlocked: completionSettingsOpen || about || help, fileBusy, setFileBusy, selectTab, publishTabs,
+    forgetEditor: id => { editorStates.current.delete(id); }, nextTabNumber: () => nextTabNumber.current++,
+    revealExplorer: () => revealSidebar('database'), ensureCredentials, sourceConfig, reviewSourceSettings, navigationFailure, setStatusError,
+  });
+  const {
+    resetNavigation, editorSelection, setEditorSelection, explorerReveal, definitionLoading, navigationHistory,
+    symbolPopup, setSymbolPopup, usagesPopup, setUsagesPopup, pendingCatalogRequest,
+    projectFiles, projectFilesLoading, projectFilesError, refreshProjectFiles, changeProjectFolder, openProjectFile,
+    navigationOrigin, navigationOwnerCurrent, rememberNavigation, navigateHistory, invalidateCatalog, cancelCatalogRequest, retryCatalog, loadCatalog,
+    navigateSymbol, showSqlSymbol,
+  } = navigation;
+  const queryActions = useQueryActions({
+    active, editor, tabsRef, profilesRef, projectGeneration, executionBehavior: preferences.executionBehavior,
+    canRun: () => projects.ready && !projects.switching && !executionOperation.current && !running && !refreshing,
+    runExecution, openPlanTab, setStatusError,
+  });
+  const { run, explain, chooseExecution, analyzeRequest, executionChooser, parameterRequest, cancelAnalyze, closeChooser } = queryActions;
   const blockingDialog = gettingStartedOpen || diagnosticsOpen || aiSettingsOpen || !!schemaTools || !!analyzeRequest || preferencesOpen || !!projectTransfer || !!recoveryTabId || !!pgTool || !!ddlExport || updates.open || !!assistantContext || modal || !!sourceCredentials || !!symbolPopup || !!usagesPopup || !!renameDialog || !!unsavedTab || gotoPosition !== null || about || completionSettingsOpen || !!executionChooser || !!parameterRequest;
   const externalDialog = blockingDialog || findAction;
-  const currentProject = projects.workspace?.projects.find(project => project.id === projects.workspace?.activeProjectId);
   const projectName = currentProject?.name ?? 'Default';
   useEffect(() => { if (rightPanel === 'files' && projects.ready && currentProject?.id) void refreshProjectFiles(); }, [rightPanel, projects.ready, currentProject?.id]);
-  useEffect(() => () => { usageAbort.current?.abort(); }, []);
   const learningTarget = profiles.find(profile => profile.id === selectedSourceId)?.config;
   const learningScope = completionFingerprint([currentProject?.id ?? 'default', selectedSourceId, learningTarget ? serverIdentity(learningTarget) : 'offline']);
   const personalization = useMemo(() => completionLearning.scope(learningScope), [completionLearning, learningScope]);
@@ -418,7 +386,7 @@ export function App() {
   closeWindow.current = async () => {
     if (closingRef.current) return;
     if (activity.hasActive()) { setStatusError('Wait for background activity to finish or cancel it in Services before closing.'); showActivity(); return; }
-    if (anySessionHasWork() || gridOperation.current) { setStatusError('Commit, roll back, or revert pending changes in every console before closing this project.'); setResultsVisible(true); return; }
+    if (anySessionHasWork() || gridOperation.current) { setStatusError('Commit, roll back, or revert pending changes in every console before closing this project.'); layout.setResultsVisible(true); return; }
     if (projects.switching || anySessionBusy() || pageBusy) { setStatusError('Wait for the current operation to finish before closing.'); return; }
     if (gettingStartedOpen || diagnosticsOpen || aiSettingsOpen || aiChatBusy || schemaTools || analyzeRequest || preferencesOpen || projectTransfer || recoveryTabId || pgTool || ddlExport || assistantContext || fileBusy || definitionLoading || modal || symbolPopup || usagesPopup || sourceCredentials || sourceSaving || loadingCredentials > 0 || loadingSources.length > 0 || renameDialog || projectDialog || unsavedTab || connecting) { setStatusError('Finish the current dialog before closing.'); return; }
     closingRef.current = true; setClosing(true);
@@ -471,7 +439,7 @@ export function App() {
     if (closingRef.current || projects.lockedRef.current) return undefined;
     const tab = { ...newTab(nextTabNumber.current++, sql), dataSourceId: sourceId, schemaName, databaseSessionId: independent ? crypto.randomUUID() : consoleSessionKey(tabsRef.current.find(tab => tab.id === currentId.current)) || null };
     setEditorSelection(null);
-    pendingExecution.current = null; setExecutionChooser(null); setSourceMenu(false);
+    pendingExecution.current = null; closeChooser(); setSourceMenu(false);
     setTabs(previous => [...previous, tab]);
     setActiveId(tab.id);
     setStatementIndex(0);
@@ -500,7 +468,7 @@ export function App() {
   const aiConnectionId = connection && validSessionSource && profileId === selectedSourceId ? connection.sessionId : null;
   const aiChatConnectionId = selectedConnectionConfig && (currentSessionConfig?.searchPath ?? null) === consoleSearchPath(selectedConnectionConfig, active?.schemaName) ? aiConnectionId : null;
   const aiMetadataRevision = useMemo(() => crypto.randomUUID(), [selectedMetadata]);
-  const aiScopeKey = JSON.stringify([currentProject?.id, active?.id, selectedSourceId, aiSourceIdentity, active?.schemaName, ai.provider, ai.choice === 'cloud' ? ai.cloud?.config : null]);
+  const aiScopeKey = JSON.stringify([currentProject?.id, active?.id, selectedSourceId, aiSourceIdentity, active?.schemaName, ai.provider?.kind === 'installed' ? ai.provider.provider : ai.provider, ai.choice === 'cloud' ? ai.cloud?.config : null]);
   const aiPlanContext = useMemo(() => { const plan = parseQueryPlan(active?.result?.statements[statementIndex]); return plan ? JSON.stringify(plan.raw) : null; }, [active?.result, statementIndex]);
   function getAiChatContext(prompt?: string): AssistantPanelContext<AiWorkspaceTarget> | null {
     if (!ai.provider || !active || !currentProject || closing || projects.switching || !projects.ready) return null;
@@ -679,82 +647,23 @@ export function App() {
     requestAnimationFrame(() => editor.current?.focus());
   }
 
-  useEffect(() => {
-    const onHistoryKey = (event: KeyboardEvent) => {
-      if (!(event.target instanceof Node) || !workbench.current?.contains(event.target)) return;
-      if (event.target instanceof Element && event.target.closest('.claude-panel-slot .xterm')) return;
-      if (event.defaultPrevented || event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey)) return;
-      const key = event.key.toLowerCase();
-      if (key !== 'z' && !(event.ctrlKey && !event.metaKey && !event.shiftKey && key === 'y')) return;
-      const id = key === 'y' || event.shiftKey ? 'edit.redo' : 'edit.undo';
-      event.preventDefault(); event.stopPropagation();
-      const time = performance.now();
-      if (lastShortcut.current.source === 'native' && lastShortcut.current.id === id && time - lastShortcut.current.time < 150) return;
-      lastShortcut.current = { id, time, source: 'keyboard' };
-      commandHandler.current(id);
-    };
-    document.addEventListener('keydown', onHistoryKey, true);
-    return () => document.removeEventListener('keydown', onHistoryKey, true);
-  }, []);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.target instanceof Element && event.target.closest('.claude-panel-slot .xterm')) return;
-      const popup = !!document.querySelector('[role="menu"], [role="dialog"], .shortcut-popover');
-      if (event.key === 'Escape') {
-        if ((event.target as HTMLElement)?.closest('.assistant-chat')) return;
-        if (document.querySelector('.sql-symbol-popup, .find-usages-popup, .definition-loading')) {
-          setSymbolPopup(null); setUsagesPopup(null); invalidateCatalog();
-          const interaction = navigationInteraction.current;
-          const tabId = currentId.current;
-          requestAnimationFrame(() => { if (interaction === navigationInteraction.current && tabId === currentId.current) editor.current?.focus(); });
-        }
-        setHelp(false); setAbout(false); setFindAction(false); setGotoPosition(null); setContextMenu(null); setSourceMenu(false); setResultMenu(null);
-        if (gotoPosition !== null) requestAnimationFrame(() => editor.current?.focus());
-        if (unsavedTab && !fileBusy) { setUnsavedTab(null); setPendingClose([]); }
-        if (!popup && !modal && !projectDialog) editor.current?.focus();
-        return;
-      }
-      if (modal || sourceCredentials || renameDialog || projectDialog || unsavedTab || closingRef.current || projects.lockedRef.current || !projects.ready || popup) return;
-      const mod = event.metaKey || event.ctrlKey;
-      const key = event.key.toLowerCase();
-      let id = '';
-      if (mod && !event.shiftKey && !event.altKey && key === ',') id = 'app.preferences';
-      else if (mod && event.shiftKey && key === 'a') id = 'navigate.findAction';
-      else if (mod && event.shiftKey && key === 't') id = 'file.reopenTab';
-      else if (mod && event.altKey && (key === 'l' || event.code === 'KeyL')) id = 'code.format';
-      else if (mod && !event.altKey && !event.shiftKey && key === 'l') id = 'navigate.gotoLine';
-      else if (event.altKey && key === 'f7') id = 'navigate.findUsages';
-      else if (mod && !event.altKey && (key === '[' || key === ']')) id = key === '[' ? 'navigate.back' : 'navigate.forward';
-      else if (mod && !event.altKey && !event.shiftKey && (key === 'b' || event.code === 'KeyB')) id = 'navigate.declaration';
-      else if (event.altKey && event.shiftKey && !mod && (key === 'b' || event.code === 'KeyB')) id = 'navigate.selectInDatabase';
-      else if (!event.altKey && !event.shiftKey && (key === 'f1' && !mod || event.ctrlKey && !event.metaKey && key === 'j')) id = 'code.documentation';
-      else if (mod && !event.altKey && (key === '/' || event.code === 'Slash')) id = 'code.toggleComment';
-      else if (mod && (key === 'f' || event.code === 'KeyF')) id = event.altKey ? 'edit.replace' : 'edit.find';
-      else if (event.ctrlKey && !event.metaKey && !event.altKey && (key === ' ' || event.code === 'Space')) id = event.shiftKey ? 'code.completeSmart' : 'code.complete';
-      else if (mod && !event.altKey && key === 'n') id = 'file.newQuery';
-      else if (mod && !event.altKey && key === 'o') id = 'file.openSql';
-      else if (mod && !event.altKey && key === 's') id = event.shiftKey ? 'file.saveSqlAs' : 'file.saveSql';
-      else if ((mod && !event.altKey && key === 'w') || (event.ctrlKey && key === 'f4')) id = 'file.closeTab';
-      else if (mod && event.shiftKey && (event.code === 'BracketRight' || event.code === 'BracketLeft')) id = event.code === 'BracketRight' ? 'navigate.nextTab' : 'navigate.previousTab';
-      else if (event.ctrlKey && !event.metaKey && !event.altKey && ['arrowleft', 'arrowright'].includes(key)) id = key === 'arrowleft' ? 'navigate.previousTab' : 'navigate.nextTab';
-      else if (event.ctrlKey && key === 'tab') id = event.shiftKey ? 'navigate.previousTab' : 'navigate.nextTab';
-      else if (event.altKey && !mod && ['arrowleft', 'arrowright'].includes(key)) id = key === 'arrowleft' ? 'navigate.previousTab' : 'navigate.nextTab';
-      else if (event.ctrlKey && event.shiftKey && key === 'f12') id = 'view.maximizeEditor';
-      else if (mod && key === 'enter') id = event.altKey ? 'run.explain' : event.shiftKey ? 'run.all' : 'run.statement';
-      else if (mod && key === '.') id = 'run.cancel';
-      else if (mod && event.shiftKey && key === 'r') id = 'tools.refreshSchema';
-      else if (mod && !event.altKey && key === '1') id = 'view.database';
-      else if (mod && !event.altKey && key === '2') id = 'view.history';
-      if (!id || event.defaultPrevented) return;
-      event.preventDefault();
-      const time = performance.now();
-      if (lastShortcut.current.source === 'native' && lastShortcut.current.id === id && time - lastShortcut.current.time < 150) return;
-      lastShortcut.current = { id, time, source: 'keyboard' };
-      commandHandler.current(id);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [projectDialog, renameDialog, sourceCredentials, modal, unsavedTab, gotoPosition, fileBusy, projects.lockedRef, projects.ready]);
+  function dismissShortcutPopups(popup: boolean) {
+    if (document.querySelector('.sql-symbol-popup, .find-usages-popup, .definition-loading')) {
+      setSymbolPopup(null); setUsagesPopup(null); invalidateCatalog();
+      const interaction = navigationInteraction.current;
+      const tabId = currentId.current;
+      requestAnimationFrame(() => { if (interaction === navigationInteraction.current && tabId === currentId.current) editor.current?.focus(); });
+    }
+    setHelp(false); setAbout(false); setFindAction(false); setGotoPosition(null); setContextMenu(null); setSourceMenu(false); setResultMenu(null);
+    if (gotoPosition !== null) requestAnimationFrame(() => editor.current?.focus());
+    if (unsavedTab && !fileBusy) { setUnsavedTab(null); setPendingClose([]); }
+    if (!popup && !modal && !projectDialog) editor.current?.focus();
+  }
+
+  useWorkspaceShortcuts(workbench, {
+    command, onEscape: dismissShortcutPopups, onError: setStatusError,
+    blocked: () => !!(modal || sourceCredentials || renameDialog || projectDialog || unsavedTab || closingRef.current || projects.lockedRef.current || !projects.ready),
+  });
   useEffect(() => { const retained = new Set(tabs.flatMap(tab => tab.result?.statements.flatMap((statement, index) => tab.hiddenResults?.includes(index) ? [] : [`${tab.id}:${tab.resultIds?.[index] ?? statement.page?.token ?? statement.edit?.token ?? index}`]) ?? [])); for (const id of gridSessions.current.keys()) if (!retained.has(id)) gridSessions.current.delete(id); }, [tabs]);
   useEffect(() => { const retained = new Set([...tabs, ...closedTabs].map(tab => tab.id)); for (const id of editorStates.current.keys()) if (!retained.has(id)) editorStates.current.delete(id); }, [tabs, closedTabs]);
 
@@ -769,45 +678,13 @@ export function App() {
     if (chosen && !await ensureCredentials(chosen)) return;
     if (generation !== projectGeneration.current || request !== managerRequest.current || closingRef.current) return;
     setManagerInitialTab('general'); setManagerId(chosen?.id ?? null);
-    setConfig(chosen ? { ...chosen.config, password: passwords.current.get(chosen.id) ?? '', ssh: chosen.config.ssh ? { ...chosen.config.ssh, ...sshSecrets.current.get(chosen.id) } : null } : defaultConnection);
+    setConfig(chosen ? savedProfileConfig(chosen) : defaultConnection);
     if (!preserveError) { setConnectError(''); setSshHostKey(null); } setModal(true);
   }
   async function persist(next: ImportedSource[]) {
     const response = await projects.saveProfiles(next);
     if (!response.ok) { setConnectError(response.error.message); return false; }
     profilesRef.current = response.value; setProfiles(response.value); return true;
-  }
-  function rememberCredentials(source: ImportedSource, secrets: CredentialSecrets) {
-    passwords.current.set(source.id, secrets.password);
-    sshSecrets.current.set(source.id, { password: secrets.sshPassword, passphrase: secrets.sshPassphrase });
-    credentialTargets.current.set(source.id, serverIdentity(source.config));
-  }
-  async function ensureCredentials(source: ImportedSource) {
-    const target = serverIdentity(source.config);
-    if (credentialTargets.current.get(source.id) === target) return true;
-    const requestKey = `${source.id}:${target}`;
-    const pending = credentialLoads.current.get(requestKey);
-    if (pending) return pending;
-    passwords.current.delete(source.id); sshSecrets.current.delete(source.id); credentialTargets.current.delete(source.id);
-    const generation = projectGeneration.current;
-    setLoadingCredentials(value => value + 1);
-    const request = api.loadCredentials(source.id, source.config).then(response => {
-      if (generation !== projectGeneration.current || !profilesRef.current.some(profile => profile.id === source.id && serverIdentity(profile.config) === target)) return false;
-      if (!response.ok) { setConnectError(response.error.message); setStatusError(response.error.message); return false; }
-      rememberCredentials(source, response.value);
-      return true;
-    }).finally(() => { if (generation === projectGeneration.current) { credentialLoads.current.delete(requestKey); setLoadingCredentials(value => value - 1); } });
-    credentialLoads.current.set(requestKey, request);
-    return request;
-  }
-  async function storeCredentials(source: ImportedSource, secrets: CredentialSecrets) {
-    const generation = projectGeneration.current;
-    const stored = { password: secrets.password, sshPassword: source.config.ssh?.enabled && source.config.ssh.auth === 'password' ? secrets.sshPassword : '', sshPassphrase: source.config.ssh?.enabled && source.config.ssh.auth === 'key' ? secrets.sshPassphrase : '' };
-    const response = await api.saveCredentials(source.id, source.config, stored);
-    if (generation !== projectGeneration.current) return false;
-    if (!response.ok) { setConnectError(response.error.message); setStatusError(response.error.message); return false; }
-    rememberCredentials(source, stored);
-    return true;
   }
   async function importProfiles(incoming: ImportedSource[]) {
     const generation = projectGeneration.current;
@@ -818,30 +695,8 @@ export function App() {
     });
     for (const profile of merged) next.set(profile.id, { ...profile, config: { ...profile.config, password: '', ssh: profile.config.ssh ? { ...profile.config.ssh, password: '', passphrase: '' } : null } });
     if (!await persist([...next.values()]) || generation !== projectGeneration.current) return false;
-    for (const profile of merged) {
-      credentialTargets.current.delete(profile.id);
-      if (!await ensureCredentials(profile)) return false;
-      if ((profile.config.password || profile.config.ssh?.password || profile.config.ssh?.passphrase) && !await storeCredentials(profile, {
-        password: profile.config.password || passwords.current.get(profile.id) || '',
-        sshPassword: profile.config.ssh?.password || sshSecrets.current.get(profile.id)?.password || '',
-        sshPassphrase: profile.config.ssh?.passphrase || sshSecrets.current.get(profile.id)?.passphrase || '',
-      })) return false;
-    }
+    for (const profile of merged) if (!await importProfileCredentials(profile)) return false;
     return true;
-  }
-  async function importDataGripCredentials(ids: string[]) {
-    const generation = projectGeneration.current;
-    setLoadingCredentials(value => value + 1);
-    try {
-      const response = await api.importDataGripCredentials(ids);
-      if (generation !== projectGeneration.current) return { ok: false as const, error: { message: 'The project changed while importing saved passwords.' } };
-      for (const id of ids) {
-        passwords.current.delete(id); sshSecrets.current.delete(id); credentialTargets.current.delete(id);
-        const source = profilesRef.current.find(profile => profile.id === id);
-        if (source && !await ensureCredentials(source)) return { ok: false as const, error: { message: 'Settings were retained, but BirdSQL could not reload passwords from macOS Keychain. Retry importing saved passwords.' } };
-      }
-      return response;
-    } finally { if (generation === projectGeneration.current) setLoadingCredentials(value => value - 1); }
   }
   async function saveProfile(profile: ImportedSource) {
     const original = profilesRef.current.find(source => source.id === profile.id);
@@ -884,50 +739,14 @@ export function App() {
     if (!await disconnectSourceSessions(id)) return false;
     const source = profilesRef.current.find(profile => profile.id === id);
     if (!source || !await ensureCredentials(source)) return false;
-    const remembered = { password: passwords.current.get(id) ?? '', sshPassword: sshSecrets.current.get(id)?.password ?? '', sshPassphrase: sshSecrets.current.get(id)?.passphrase ?? '' };
+    const remembered = rememberedCredentials(source);
     const deleted = await api.deleteCredentials(id);
     if (!deleted.ok) { setConnectError(deleted.error.message); return false; }
     const saved = await persist(profilesRef.current.filter(profile => profile.id !== id));
     if (!saved) { await storeCredentials(source, remembered); return false; }
-    if (saved) { setSchemaCache(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => key !== id))); passwords.current.delete(id); sshSecrets.current.delete(id); credentialTargets.current.delete(id); setTabs(previous => previous.map(tab => tab.dataSourceId === id ? { ...tab, dataSourceId: null, schemaName: null } : tab)); }
+    if (saved) { setSchemaCache(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => key !== id))); invalidateCredentials(id); setTabs(previous => previous.map(tab => tab.dataSourceId === id ? { ...tab, dataSourceId: null, schemaName: null } : tab)); }
     return saved;
   }
-  function focusPaneControl(selector: string) {
-    const previousFocus = document.activeElement;
-    requestAnimationFrame(() => {
-      if (document.activeElement === previousFocus || document.activeElement === document.body) {
-        workbench.current?.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true });
-      }
-    });
-  }
-  function hideExplorer() {
-    setSidebarVisible(false);
-    focusPaneControl('.explorer-toggle');
-  }
-  function hideRightPane() {
-    setRightPanel(null);
-    focusPaneControl(rightPanel === 'ai' ? '.ai-chat-toggle' : '.right-pane-controls .action-menu > button');
-  }
-  function revealSidebar(kind: 'database' | 'history', toggle = false) {
-    const fits = sidebarFits(window.innerWidth);
-    const visible = !toggle || sidebar !== kind || !sidebarVisible || !fits;
-    if (visible && !fits) setRightPanel(null);
-    setSidebar(kind); setSidebarVisible(visible);
-  }
-  function resize(event: React.PointerEvent<HTMLElement>, axis: 'sidebar' | 'editor' | 'services' | 'ai') {
-    const element = event.currentTarget;
-    element.setPointerCapture(event.pointerId);
-    const bounds = element.parentElement!.getBoundingClientRect();
-    const move = (pointer: PointerEvent) => {
-      if (axis === 'ai') setAiPanelWidth(Math.max(280, Math.min(520, bounds.right - pointer.clientX)));
-      else if (axis === 'sidebar') setSidebarWidth(Math.max(210, Math.min(520, pointer.clientX - bounds.left)));
-      else if (axis === 'services') setServicesWidth(Math.max(160, Math.min(400, pointer.clientX - bounds.left)));
-      else setEditorHeight(Math.max(22, Math.min(75, (pointer.clientY - bounds.top) / Math.max(1, bounds.height) * 100)));
-    };
-    const stop = () => { element.removeEventListener('pointermove', move); element.removeEventListener('pointerup', stop); element.removeEventListener('pointercancel', stop); };
-    element.addEventListener('pointermove', move); element.addEventListener('pointerup', stop); element.addEventListener('pointercancel', stop);
-  }
-
   function cacheSchema(id: string | null, schema: SchemaInfo, expectedTarget?: string) {
     const source = profilesRef.current.find(profile => profile.id === id);
     if (source && (!expectedTarget || sessionIdentity(source.config) === expectedTarget)) {
@@ -976,9 +795,6 @@ export function App() {
     const timer = setTimeout(() => { const request = catalogForSql(active.sql, selectedMetadata); if (request) void loadCatalogDetails(selectedSourceId, request); }, 180);
     return () => clearTimeout(timer);
   }, [active?.sql, active?.id, selectedSourceId, selectedMetadata, closing, projects.ready]);
-  function sourceConfig(source: ImportedSource, schemaName?: string | null): ConnectionConfig {
-    return { ...source.config, password: passwords.current.get(source.id) ?? '', searchPath: consoleSearchPath(source.config, schemaName), ssh: source.config.ssh ? { ...source.config.ssh, ...sshSecrets.current.get(source.id) } : null };
-  }
   async function refreshSchema(id = profileId, complete = false) {
     const source = profilesRef.current.find(profile => profile.id === id);
     const liveTarget = sessionTarget.current ? JSON.parse(sessionTarget.current) as ConnectionConfig : null;
@@ -1003,9 +819,6 @@ export function App() {
       setConnectError(message);
       if (error.code === 'SSH_HOST_KEY_UNKNOWN' && error.detail && /^SHA256:[A-Za-z0-9+/]+={0,2}$/.test(error.detail) && source.config.ssh?.enabled) setSshHostKey({ host: source.config.ssh.host, port: source.config.ssh.port, fingerprint: error.detail });
     }
-  }
-  function sourceSettingsBlocked(source: ImportedSource) {
-    return source.sshImportState === 'unresolved' || source.warnings.some(warning => warning.startsWith('Blocking:'));
   }
   function reviewSourceSettings(source: ImportedSource, request?: SourceRequest) {
     const message = source.warnings.find(warning => warning.startsWith('Blocking:'))?.replace(/^Blocking:\s*/, '') ?? 'The imported SSH configuration could not be resolved. Review this data source before connecting.';
@@ -1044,7 +857,7 @@ export function App() {
     const duplicate = { ...source, id: `local:${crypto.randomUUID()}`, sourceId: null, config: { ...source.config, name: `${Array.from(source.config.name).slice(0, 115).join('')} copy` } };
     if (!await persist([...profilesRef.current, duplicate])) { setStatusError('The data source could not be duplicated.'); return; }
     if (generation !== projectGeneration.current) return;
-    if (!await storeCredentials(duplicate, { password: passwords.current.get(id) ?? '', sshPassword: sshSecrets.current.get(id)?.password ?? '', sshPassphrase: sshSecrets.current.get(id)?.passphrase ?? '' })) return;
+    if (!await storeCredentials(duplicate, rememberedCredentials(source))) return;
     const cached = schemaCache[id];
     if (matchesSessionIdentity(cached?.target, source.config)) setSchemaCache(previous => ({ ...previous, [duplicate.id]: cached }));
     } finally { sourceMutation.current = false; setSourceSaving(false); }
@@ -1183,7 +996,7 @@ export function App() {
     return { projectId: currentProject?.id ?? 'default', projectName, sourceId, sourceName: profilesRef.current.find(source => source.id === sourceId)?.config.name ?? null };
   }
   function showActivity() {
-    setShowMonitor(false); setResultsVisible(true); setServicesTreeVisible(true); setActivityViewRequest(value => value + 1);
+    setShowMonitor(false); layout.setResultsVisible(true); layout.setServicesTreeVisible(true); setActivityViewRequest(value => value + 1);
   }
   function backgroundResultExport() {
     for (const [id, owner] of resultExportOwners.current) if (owner === databaseSession) foregroundResultExports.current.delete(id);
@@ -1474,9 +1287,6 @@ export function App() {
     });
   }
 
-  function requestFor(execution: SqlExecution): ExecutionRequest | null {
-    return active ? { execution, tabId: active.id, sourceId: selectedSourceId, schemaName: active.schemaName ?? null } : null;
-  }
   function selectSource(id: string | null, schemaName: string | null = null) {
     setSourceMenu(false);
     if (!active || active.definition || executionOperation.current || running || connecting || refreshing) return;
@@ -1527,17 +1337,22 @@ export function App() {
 
   async function runExecution(request: ExecutionRequest) {
     if (databaseSession.exporting || executionOperation.current || running || refreshing || projects.switching || !projects.ready || !request.execution.sql.trim()) return;
-    if (!tabsRef.current.some(tab => tab.id === request.tabId && !tab.definition)) return;
+    const originTab = tabsRef.current.find(tab => tab.id === request.tabId && !tab.definition);
+    if (!originTab) return;
     const generation = projectGeneration.current;
-    const originTab = tabsRef.current.find(tab => tab.id === request.tabId)!;
+    const requestedSource = profilesRef.current.find(source => source.id === request.sourceId);
+    const requestedTarget = requestedSource && serverIdentity(requestedSource.config);
     const requestCurrent = () => {
       const tab = tabsRef.current.find(item => item.id === request.tabId);
-      return generation === projectGeneration.current && !!tab && consoleSessionKey(tab) === databaseSessionId && (tab.dataSourceId ?? null) === request.sourceId && (tab.schemaName ?? null) === request.schemaName;
+      if (generation !== projectGeneration.current || !tab || tab.definition || consoleSessionKey(tab) !== databaseSessionId) return false;
+      if ((tab.dataSourceId ?? null) !== request.sourceId || (tab.schemaName ?? null) !== request.schemaName) return false;
+      if (!requestedTarget) return true;
+      const source = profilesRef.current.find(item => item.id === request.sourceId);
+      return !!source && serverIdentity(source.config) === requestedTarget;
     };
     if (consoleSessionKey(originTab) !== databaseSessionId) { setSessionExecution(request); setActiveId(request.tabId); return; }
-    const requestedSource = profilesRef.current.find(source => source.id === request.sourceId);
     const connectedTarget = sessionTarget.current ? JSON.parse(sessionTarget.current) as ConnectionConfig : null;
-    if (connection && requestedSource && connectedTarget && serverIdentity(connectedTarget) !== serverIdentity(requestedSource.config)) {
+    if (connection && requestedTarget && connectedTarget && serverIdentity(connectedTarget) !== requestedTarget) {
       const ownDrafts = originTab.result?.statements.some(result => result.edit && gridDrafts.current.has(result.edit.token));
       const otherOwners = tabsRef.current.some(tab => tab.id !== originTab.id && consoleSessionKey(tab) === databaseSessionId);
       if (ownDrafts || (!otherOwners && transactionRef.current.state !== 'idle')) { setStatusError('Finish the current console’s pending changes before changing its data source.'); return; }
@@ -1547,57 +1362,39 @@ export function App() {
       }
     }
     if (gridDrafts.current.size || gridOperation.current) { setStatusError('Submit or revert pending grid edits before running another query.'); return; }
-    if (connection) {
-      const previous = transactionRef.current;
-      executionOperation.current = true;
-      const health = await syncTransaction();
-      finishExecutionOperation();
-      if (!requestCurrent()) return;
-      if (!health.ok) { setStatusError(`The connection could not be checked. SQL was not executed. ${errorText(health.error)}`); return; }
-      if (health.value?.connectionLost) {
-        if (previous.state !== 'idle' || previous.gridPending) { setStatusError('This console lost its transaction. SQL was not executed. Verify any uncertain commit before running it again.'); return; }
-        setSessionExecution(request); return;
-      }
-    }
-    if (!request.sourceId) {
-      pendingExecution.current = request;
-      if (profilesRef.current.length) setSourceMenu(true);
-      else { setSourceMenu(false); void manage(); }
-      return;
-    }
-    const source = profilesRef.current.find(profile => profile.id === request.sourceId);
-    if (!source) { setStatusError('This console’s data source is no longer available. Choose a data source before executing.'); return; }
-    if (sourceSettingsBlocked(source)) { pendingExecution.current = request; reviewSourceSettings(source); return; }
     executionOperation.current = true;
-    const credentialsReady = await ensureCredentials(source);
-    finishExecutionOperation();
-    if (!credentialsReady || !requestCurrent()) return;
-    const nextConfig = sourceConfig(source, request.schemaName);
-    const currentTarget = sessionTarget.current ? JSON.parse(sessionTarget.current) as ConnectionConfig : null;
-    const tableSession = request.origin === 'table' && currentTarget && serverIdentity(currentTarget) === serverIdentity(nextConfig);
-    if (connection && profileId === source.id && !tableSession && currentTarget && serverIdentity(currentTarget) === serverIdentity(nextConfig) && sessionTarget.current !== sessionIdentity(nextConfig)) {
-      if (transactionRef.current.state !== 'idle') { setStatusError('Commit or roll back the current transaction before changing schemas.'); return; }
-      const previousTarget = sessionTarget.current;
-      executionOperation.current = true;
-      try {
-        const response = await databaseApi.setSearchPath(nextConfig.searchPath ?? null);
-        if (!requestCurrent() || sessionTarget.current !== previousTarget) return;
-        if (!response.ok) { setStatusError(errorText(response.error)); return; }
-        sessionTarget.current = sessionIdentity(nextConfig);
-        setMetadata(previous => previous ? { ...previous, searchPath: response.value } : previous);
-        const origin = tabsRef.current.find(tab => tab.id === request.tabId);
-        if (!origin || origin.definition || origin.dataSourceId !== request.sourceId || (origin.schemaName ?? null) !== (request.schemaName ?? null)) return;
-        await execute(request.execution.sql, request.tabId, request.execution.offset, request.table, request.recipeId);
-      } finally { finishExecutionOperation(); }
-      return;
-    }
-    if (!connection || profileId !== source.id || (!tableSession && sessionTarget.current !== sessionIdentity(nextConfig))) {
-      if (transactionRef.current.state !== 'idle') { setStatusError('Commit or roll back the current transaction before changing connections.'); return; }
-      if (nextConfig.ssh?.enabled && nextConfig.ssh.auth === 'password' && !nextConfig.ssh.password && !nextConfig.credentialSources?.sshPassword) { pendingExecution.current = request; manage(source); return; }
-      executionOperation.current = true;
-      try {
-        if (!await connect(nextConfig, source.id, true)) {
-          if (!requestCurrent()) return;
+    try {
+      if (connection) {
+        const previous = transactionRef.current;
+        const health = await syncTransaction();
+        if (!requestCurrent()) return;
+        if (!health.ok) { setStatusError(`The connection could not be checked. SQL was not executed. ${errorText(health.error)}`); return; }
+        if (health.value?.connectionLost) {
+          if (previous.state !== 'idle' || previous.gridPending) { setStatusError('This console lost its transaction. SQL was not executed. Verify any uncertain commit before running it again.'); return; }
+          setSessionExecution(request); return;
+        }
+      }
+      if (!request.sourceId) {
+        pendingExecution.current = request;
+        if (profilesRef.current.length) setSourceMenu(true);
+        else { setSourceMenu(false); void manage(); }
+        return;
+      }
+      const source = profilesRef.current.find(profile => profile.id === request.sourceId);
+      if (!source) { setStatusError('This console’s data source is no longer available. Choose a data source before executing.'); return; }
+      if (sourceSettingsBlocked(source)) { pendingExecution.current = request; reviewSourceSettings(source); return; }
+      const credentialsReady = await ensureCredentials(source);
+      if (!credentialsReady || !requestCurrent()) return;
+      const nextConfig = sourceConfig(source, request.schemaName);
+      const preparation = await databaseSession.prepareQueryTarget(source.id, nextConfig, request.origin === 'table');
+      if (!requestCurrent()) return;
+      if (!preparation.ok) { setStatusError(errorText(preparation.error)); return; }
+      if (preparation.value === 'stale') return;
+      if (preparation.value === 'connect') {
+        if (nextConfig.ssh?.enabled && nextConfig.ssh.auth === 'password' && !nextConfig.ssh.password && !nextConfig.credentialSources?.sshPassword) { pendingExecution.current = request; void manage(source); return; }
+        const connected = await connect(nextConfig, source.id, true);
+        if (!requestCurrent()) return;
+        if (!connected) {
           pendingExecution.current = request;
           if (request.origin === 'table' && lastConnectFailure.current?.code === '28P01' && !nextConfig.credentialSources?.databasePassword) setSourceCredentials({ sourceId: source.id, kind: 'execute', error: connectionErrorText(lastConnectFailure.current, nextConfig) });
           else if (request.origin === 'table' && lastConnectFailure.current && !['CREDENTIAL_PROVIDER', '28P01', 'SSH_AUTH_FAILED', 'SSH_HOST_KEY_UNKNOWN'].includes(lastConnectFailure.current.code ?? '')) {
@@ -1606,17 +1403,12 @@ export function App() {
             setTabs(previous => previous.map(tab => tab.id === request.tabId ? { ...tab, result: null, error: failure } : tab));
             const message = connectionErrorText(failure, nextConfig);
             setStatusError(message); setSourceErrors(previous => ({ ...previous, [source.id]: message }));
-          } else manage(source, true);
+          } else void manage(source, true);
           return;
         }
-        if (!requestCurrent()) return;
-        await execute(request.execution.sql, request.tabId, request.execution.offset, request.table, request.recipeId);
-      } finally { finishExecutionOperation(); }
-      return;
-    }
-    executionOperation.current = true;
-    try { await execute(request.execution.sql, request.tabId, request.execution.offset, request.table, request.recipeId); }
-    finally { finishExecutionOperation(); }
+      }
+      await execute(request.execution.sql, request.tabId, request.execution.offset, request.table, request.recipeId);
+    } finally { finishExecutionOperation(); }
   }
   async function managerConnect(nextConfig: ConnectionConfig, id: string | null) {
     if (executionOperation.current) return false;
@@ -1630,8 +1422,7 @@ export function App() {
       }
       const catalog = pendingCatalogRequest.current;
       if ((sourceRequest.kind === 'definition' || sourceRequest.kind === 'usages') && catalog) {
-        if (catalog.kind === 'usages') findUsages(catalog.symbol, catalog.owner, false);
-        const success = await loadCatalog(catalog, nextConfig);
+        const success = await retryCatalog(catalog, nextConfig);
         if (success) { pendingSourceRequest.current = null; setSourceCredentials(null); setModal(false); }
         return success;
       }
@@ -1652,65 +1443,12 @@ export function App() {
       return true;
     } finally { finishExecutionOperation(); }
   }
-  function withParameters(execution: SqlExecution, tabId: string, proceed: (execution: SqlExecution) => void) {
-    const names = [...new Set(sqlParameters(execution.sql).map(parameter => parameter.name))];
-    if (names.length) setParameterRequest({ execution, names, tabId, proceed });
-    else proceed(execution);
-  }
-  async function run(scope: 'statement' | 'all' = 'statement') {
-    if (projects.switching || !projects.ready || !active || active.definition || executionOperation.current || running || refreshing) return;
-    editor.current?.dismissCompletion();
-    const options = editor.current?.executionOptions();
-    if (!options) return;
-    const execution = scope === 'all' ? options.script : options.selection ?? (preferences.executionBehavior === 'script' ? options.script : preferences.executionBehavior === 'statement' ? options.current : options.candidates.length === 1 ? options.candidates[0] : null);
-    if (!execution && options.candidates.length > 1) { setExecutionChooser({ options, tabId: active.id, sourceId: selectedSourceId, schemaName: active.schemaName ?? null }); return; }
-    if (execution?.sql.trim()) withParameters(execution, active.id, bound => { const request = requestFor(bound); if (request) void runExecution(request); });
-    else setStatusError('Nothing to run. Place the caret inside a statement or select SQL.');
-  }
-  function chooseExecution() {
-    editor.current?.dismissCompletion();
-    const options = editor.current?.executionOptions();
-    if (options && active && !active.definition) setExecutionChooser({ options, tabId: active.id, sourceId: selectedSourceId, schemaName: active.schemaName ?? null });
-  }
-  async function explainExecution(execution: SqlExecution, sourceId: string | null, schemaName: string | null, analyze = false) {
-    let sql: string;
-    try { sql = planSql(execution.sql, analyze); }
-    catch (error) { setStatusError(error instanceof Error ? error.message : 'This SQL cannot be explained.'); return; }
+  function openPlanTab(sql: string, sourceId: string | null, schemaName: string | null, analyze: boolean) {
     const tab = addTab(sql, sourceId, schemaName, analyze);
     if (!tab) return;
     const named = { ...tab, name: analyze ? 'Analyze' : 'Explain' };
     publishTabs(previous => [...previous.filter(item => item.id !== tab.id), named]);
-    await runExecution({ execution: { sql: tab.sql, offset: 0 }, tabId: tab.id, sourceId, schemaName });
-  }
-  function requestAnalyze(execution: SqlExecution, tabId: string, sourceId: string | null, schemaName: string | null) {
-    const source = profilesRef.current.find(item => item.id === sourceId);
-    if (!source) { setStatusError('Choose a data source before analyzing SQL.'); return; }
-    try { planSql(execution.sql, true); }
-    catch (error) { setStatusError(error instanceof Error ? error.message : 'This SQL cannot be analyzed.'); return; }
-    setAnalyzeRequest({ execution, tabId, sourceId: source.id, schemaName, generation: projectGeneration.current, identity: sessionIdentity(source.config), sourceName: source.config.name });
-  }
-  function confirmAnalyze() {
-    const request = analyzeRequest;
-    setAnalyzeRequest(null);
-    if (!request) return;
-    const source = profilesRef.current.find(item => item.id === request.sourceId);
-    if (projectGeneration.current !== request.generation || !source || sessionIdentity(source.config) !== request.identity || !tabsRef.current.some(tab => tab.id === request.tabId)) { setStatusError('The project or data source changed. Review Analyze again.'); return; }
-    void explainExecution(request.execution, request.sourceId, request.schemaName, true);
-  }
-  async function explain(analyze = false) {
-    if (projects.switching || !projects.ready || !active || active.definition || executionOperation.current || running || refreshing) return;
-    editor.current?.dismissCompletion();
-    const options = editor.current?.executionOptions();
-    if (!options) return;
-    const execution = options.selection ?? (options.candidates.length === 1 ? options.candidates[0] : null);
-    if (!execution && options.candidates.length > 1) { setExecutionChooser({ options, tabId: active.id, sourceId: selectedSourceId, schemaName: active.schemaName ?? null, explain: true, analyze }); return; }
-    if (execution?.sql.trim()) {
-      const tabId = active.id, sourceId = selectedSourceId, schemaName = active.schemaName ?? null;
-      withParameters(execution, tabId, bound => {
-        if (analyze) requestAnalyze(bound, tabId, sourceId, schemaName);
-        else void explainExecution(bound, sourceId, schemaName);
-      });
-    } else setStatusError('Nothing to explain. Place the caret inside a statement or select SQL.');
+    return tab.id;
   }
 
   async function cancel() {
@@ -1731,7 +1469,7 @@ export function App() {
     setTabs(previous => previous.map(item => item.id === tab.id ? named : item));
     tabsRef.current = [...tabsRef.current.filter(item => item.id !== tab.id), named];
     if (location) rememberNavigation(location);
-    setResultsVisible(true);
+    layout.setResultsVisible(true);
     await runExecution({ execution: { sql, offset: 0 }, tabId: tab.id, sourceId: origin.dataSourceId ?? null, schemaName: origin.schemaName ?? null, origin: 'table', table: { schema: request.target.schema, name: request.target.table, related: request } });
   }
   function previewTable(table: TableInfo, sourceId = profileId ?? undefined) {
@@ -1822,7 +1560,7 @@ export function App() {
     const selection = resultSelections.current.get(id);
     setServiceOutput(selection?.output ?? false);
     pendingExecution.current = null;
-    setExecutionChooser(null);
+    closeChooser();
     setSourceMenu(false);
     setResultMenu(null);
     setActiveId(id);
@@ -1879,19 +1617,12 @@ export function App() {
     } else resultSelections.current.set(tabId, { index: next ?? 0, output: next === null || !!resultSelections.current.get(tabId)?.output });
   }
   function chooseServicesVisibility(visible: boolean | null) {
-    if (currentProject) {
-      const key = `birdsql-services-view:${currentProject.id}`;
-      if (visible === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, visible ? 'shown' : 'hidden');
-    }
+    layout.chooseServicesVisibility(visible, currentProject?.id);
     setServerMonitor(current => current?.opensDock ? { ...current, opensDock: false } : current);
-    setMaximizedLayout(current => current && { ...current, results: visible });
-    setResultsVisible(visible);
   }
 
   function maximizeEditor() {
-    if (maximizedLayout) { setSidebarVisible(maximizedLayout.sidebar); setRightPanel(maximizedLayout.right); setResultsVisible(maximizedLayout.results); setMaximizedLayout(null); }
-    else { setMaximizedLayout({ sidebar: sidebarVisible, right: rightPanel, results: resultsOverride }); setSidebarVisible(false); setRightPanel(null); setResultsVisible(false); }
+    layout.toggleMaximized();
     editor.current?.focus();
   }
 
@@ -1931,7 +1662,7 @@ export function App() {
   function openServerMonitor(sourceId: string | null) {
     const source = profilesRef.current.find(item => item.id === sourceId);
     if (!source || ddlExportBusy) return;
-    if (maximizedLayout) maximizeEditor();
+    if (layout.maximized) maximizeEditor();
     setServerMonitor({ opensDock: true, sourceId: source.id, name: source.config.name, readOnly: !!source.config.readOnly, generation: projectGeneration.current, identity: sessionIdentity(source.config) });
     setShowMonitor(true);
   }
@@ -2034,261 +1765,6 @@ export function App() {
   }
   async function readText() { const response = await api.readText(); if (!response.ok) { setStatusError(response.error.message); throw new Error(response.error.message); } return response.value; }
   function nextQuery(direction: number) { if (tabs.length) selectTab(tabs[(tabs.findIndex(tab => tab.id === active?.id) + direction + tabs.length) % tabs.length].id); }
-  function navigationOrigin(): NavigationOrigin | null {
-    if (!active) return null;
-    const source = profilesRef.current.find(source => source.id === active.dataSourceId);
-    return { tabId: active.id, sql: active.sql, sourceId: active.dataSourceId ?? null, schemaName: active.schemaName ?? null, sourceTarget: source ? sessionIdentity(source.config) : '', generation: projectGeneration.current, ...editor.current?.location() ?? { from: 0, to: 0 } };
-  }
-  function navigationOwnerCurrent(owner: NavigationOrigin, requireActive = true) {
-    const tab = tabsRef.current.find(tab => tab.id === owner.tabId);
-    const source = profilesRef.current.find(source => source.id === owner.sourceId);
-    return !closingRef.current && owner.generation === projectGeneration.current && (!requireActive || currentId.current === owner.tabId) && tab?.sql === owner.sql && (tab?.dataSourceId ?? null) === owner.sourceId && (tab?.schemaName ?? null) === owner.schemaName && (source ? sessionIdentity(source.config) : '') === owner.sourceTarget && (!tab?.definition || tab.definition.sourceTarget === owner.sourceTarget);
-  }
-  function rememberNavigation(owner: NavigationOrigin) {
-    setNavigationHistory(previous => ({ back: [...previous.back, owner].slice(-100), forward: [] }));
-  }
-  function selectNavigation(owner: NavigationOrigin) {
-    if (!navigationOwnerCurrent(owner, false)) { setStatusError('This navigation location changed or was closed.'); return; }
-    setEditorSelection({ tabId: owner.tabId, from: owner.from, to: owner.to, id: ++editorSelectionSequence.current });
-    selectTab(owner.tabId, true);
-  }
-  function navigateHistory(direction: 'back' | 'forward') {
-    invalidateCatalog();
-    const destination = navigationHistory[direction].at(-1);
-    const current = navigationOrigin();
-    if (!destination || !current) return;
-    const other = direction === 'back' ? 'forward' : 'back';
-    setNavigationHistory(previous => ({ ...previous, [direction]: previous[direction].slice(0, -1), [other]: [...previous[other], current].slice(-100) }));
-    selectNavigation(destination);
-  }
-  function invalidateCatalog() {
-    usageAbort.current?.abort(); usageSequence.current++; usageNavigationSequence.current++; usageNavigationBusy.current = false;
-    catalogSequence.current++;
-    pendingCatalogRequest.current = null;
-    setDefinitionLoading(false);
-  }
-  async function loadCatalog(request: CatalogRequest, supplied?: ConnectionConfig) {
-    const { owner, symbol, kind } = request;
-    const target = definitionTarget(symbol);
-    const source = profilesRef.current.find(source => source.id === owner.sourceId);
-    if (!target || !source || !navigationOwnerCurrent(owner)) return false;
-    pendingCatalogRequest.current = request;
-    if (sourceSettingsBlocked(source)) { setUsagesPopup(null); reviewSourceSettings(source, { sourceId: source.id, kind }); return false; }
-    const sequence = ++catalogSequence.current;
-    if (kind === 'definition') setDefinitionLoading(true);
-    try {
-      if ((!supplied && !await ensureCredentials(source)) || sequence !== catalogSequence.current || !navigationOwnerCurrent(owner)) return false;
-      const config = supplied ?? sourceConfig(source);
-      const response = kind === 'definition' ? await api.objectDefinition(config, target) : await api.objectUsages(config, target);
-      if (sequence !== catalogSequence.current || !navigationOwnerCurrent(owner)) return false;
-      if (!response.ok) {
-        const message = connectionErrorText(response.error, config);
-        if (['28P01', 'SSH_AUTH_FAILED', 'SSH_HOST_KEY_UNKNOWN'].includes(response.error.code ?? '')) { setUsagesPopup(null); navigationFailure(response.error, source, kind); }
-        else { pendingCatalogRequest.current = null; if (kind === 'usages') setUsagesPopup(previous => previous ? { ...previous, loading: false, error: message } : null); else setStatusError(message); }
-        return false;
-      }
-      pendingCatalogRequest.current = null;
-      if (kind === 'usages') {
-        setUsagesPopup(previous => previous?.owner === owner ? { ...previous, loading: false, catalog: response.value as ObjectUsages } : previous);
-        return true;
-      }
-      const definition = response.value as ObjectDefinition;
-      const key = definitionKey(owner.sourceTarget, definition.target);
-      const previous = tabsRef.current.find(tab => tab.definition && definitionKey(tab.definition.sourceTarget, tab.definition.target) === key);
-      const tab: Tab = { ...newTab(0, definition.sql), id: previous?.sql === definition.sql ? previous.id : crypto.randomUUID(), name: definition.title, savedSql: definition.sql, dataSourceId: source.id, schemaName: target.schema, definition: { ...definition, sourceTarget: owner.sourceTarget } };
-      rememberNavigation(owner);
-      if (previous && previous.sql !== definition.sql) editorStates.current.delete(previous.id);
-      publishTabs(tabs => [...tabs.filter(item => item.id !== tab.id && item.id !== previous?.id), tab]);
-      setEditorSelection({ tabId: tab.id, from: definition.range?.from ?? 0, to: definition.range?.to ?? 0, id: ++editorSelectionSequence.current });
-      selectTab(tab.id, true);
-      setStatusError('');
-      return true;
-    } catch {
-      if (sequence === catalogSequence.current && navigationOwnerCurrent(owner)) {
-        const message = 'The database definition service could not be reached. Try again.';
-        if (kind === 'usages') setUsagesPopup(previous => previous ? { ...previous, loading: false, error: message } : null);
-        else setStatusError(message);
-      }
-      return false;
-    } finally { if (sequence === catalogSequence.current) setDefinitionLoading(false); }
-  }
-  function openUsageDocuments(owner: NavigationOrigin): SqlUsageDocument[] {
-    return tabsRef.current.filter(tab => !tab.definition || tab.definition.sourceTarget === owner.sourceTarget).map(tab => {
-      const metadata = tab.dataSourceId ? sourceMetadata[tab.dataSourceId] ?? null : null;
-      return { id: tab.id, name: `${tab.name}.sql`, path: tab.path ?? undefined, sourceId: tab.dataSourceId ?? null, sql: tab.sql, kind: tab.definition ? 'ddl' : tab.path ? 'file' : 'console', declarations: tab.definition?.declarations, metadata: metadata && tab.schemaName ? { ...metadata, searchPath: [tab.schemaName] } : metadata };
-    });
-  }
-  async function refreshProjectFiles() {
-    const generation = projectGeneration.current, projectId = currentProject?.id, sequence = ++projectFilesSequence.current;
-    if (!projectId) return null;
-    setProjectFilesLoading(true); setProjectFilesError('');
-    const response = await api.projectSqlFiles(tabsRef.current.flatMap(tab => tab.path ? [tab.path] : []));
-    if (generation !== projectGeneration.current || sequence !== projectFilesSequence.current) return null;
-    setProjectFilesLoading(false);
-    if (!response.ok) { setProjectFilesError(response.error.message); return null; }
-    if (!response.value || response.value.projectId !== projectId) { setProjectFilesError('The SQL folder response does not belong to this project.'); return null; }
-    setProjectFiles(response.value);
-    return response.value;
-  }
-  async function changeProjectFolder(remove?: string) {
-    if (fileBusy || !currentProject) return;
-    const generation = projectGeneration.current, projectId = currentProject.id, popup = usagesPopup;
-    projectFilesSequence.current++;
-    setFileBusy(true); setProjectFilesLoading(false); setProjectFilesError('');
-    try {
-      const response = remove ? await api.removeProjectSqlFolder(remove) : await api.addProjectSqlFolder();
-      if (generation !== projectGeneration.current) return;
-      if (!response.ok) { setProjectFilesError(response.error.message); if (popup) setUsagesPopup(previous => previous?.owner === popup.owner ? { ...previous, diskError: response.error.message } : previous); return; }
-      if (response.value.projectId !== projectId) { setProjectFilesError('The SQL folder response does not belong to this project.'); return; }
-      setProjectFiles(response.value);
-      if (popup && popup.searchId === usageSequence.current && navigationOwnerCurrent(popup.owner)) { void loadUsageFiles(popup.symbol, popup.owner, projectId, popup.searchId); }
-      else await refreshProjectFiles();
-    } finally { if (generation === projectGeneration.current) setFileBusy(false); }
-  }
-  async function openProjectFile(path: string) {
-    if (fileBusy || !currentProject) return;
-    const projectId = currentProject.id, generation = projectGeneration.current, ticket = navigationInteraction.current, owner = navigationOrigin();
-    const existing = tabsRef.current.find(tab => tab.path && (projectFiles?.aliases[tab.path] ?? tab.path) === path);
-    if (existing) { selectTab(existing.id); return; }
-    setFileBusy(true); setProjectFilesError('');
-    try {
-      const response = await api.readProjectSqlFile(path);
-      if (generation !== projectGeneration.current || ticket !== navigationInteraction.current || (owner ? !navigationOwnerCurrent(owner) : !!currentId.current)) return;
-      if (!response.ok) { setProjectFilesError(response.error.message); return; }
-      if (response.value.projectId !== projectId || response.value.path !== path) { setProjectFilesError('The SQL file identity changed. Refresh the project folders.'); return; }
-      const opened = tabsRef.current.find(tab => tab.path && (projectFiles?.aliases[tab.path] ?? tab.path) === response.value.path);
-      if (opened) { selectTab(opened.id); return; }
-      const sql = response.value.sql.replace(/\r\n?/g, '\n');
-      const tab: Tab = { ...newTab(nextTabNumber.current++, sql), name: sqlFileTabName(response.value.name), path: response.value.path, dataSourceId: selectedSourceId, schemaName: active?.schemaName ?? null };
-      publishTabs(previous => [...previous, tab]); selectTab(tab.id);
-    } finally { if (generation === projectGeneration.current) setFileBusy(false); }
-  }
-  async function loadUsageFiles(symbol: SqlSymbol, owner: NavigationOrigin, projectId: string, searchId: number, preserveError = '') {
-    if (searchId !== usageSequence.current || !navigationOwnerCurrent(owner)) return;
-    setUsagesPopup(previous => previous?.owner === owner ? { ...previous, diskLoading: true, diskError: preserveError || undefined } : previous);
-    const controller = new AbortController(); usageAbort.current?.abort(); usageAbort.current = controller;
-    const valid = () => !controller.signal.aborted && searchId === usageSequence.current && navigationOwnerCurrent(owner);
-    try {
-      const response = await api.projectSqlFiles(tabsRef.current.flatMap(tab => tab.path ? [tab.path] : []));
-      if (!valid()) return;
-      if (!response.ok || !response.value || response.value.projectId !== projectId) {
-        const error = response.ok ? 'The SQL folder response does not belong to this project.' : response.error.message;
-        setUsagesPopup(previous => previous?.owner === owner ? { ...previous, diskLoading: false, diskError: error } : previous); return;
-      }
-      const snapshot = response.value;
-      setProjectFiles(snapshot);
-      const metadata = owner.sourceId ? sourceMetadata[owner.sourceId] ?? null : null;
-      const boundMetadata = metadata && owner.schemaName ? { ...metadata, searchPath: [owner.schemaName] } : metadata;
-      const documents = mergeSqlUsageDocuments(openUsageDocuments(owner), snapshot.files, snapshot.aliases, owner.sourceId, boundMetadata);
-      const result = await findSqlUsagesAsync({ documentId: owner.tabId, sourceId: owner.sourceId, symbol }, documents, { signal: controller.signal, onProgress: result => {
-        if (valid()) setUsagesPopup(previous => previous?.owner === owner ? { ...previous, diskProgress: result.searchedDocuments, documents, roots: snapshot.roots, aliases: snapshot.aliases, diskWarnings: snapshot.warnings, diskTruncated: snapshot.truncated } : previous);
-      } });
-      if (valid()) setUsagesPopup(previous => previous?.owner === owner ? { ...previous, result, documents, diskLoading: false, diskError: preserveError || undefined, roots: snapshot.roots, aliases: snapshot.aliases, diskWarnings: snapshot.warnings, diskTruncated: snapshot.truncated } : previous);
-    } catch (error) {
-      if (valid()) setUsagesPopup(previous => previous?.owner === owner ? { ...previous, diskLoading: false, diskError: error instanceof Error ? error.message : 'Project SQL files could not be searched.' } : previous);
-    }
-  }
-  function findUsages(symbol: SqlSymbol, owner = navigationOrigin(), load = true) {
-    if (!owner || !navigationOwnerCurrent(owner) || !currentProject) return;
-    invalidateCatalog();
-    const searchId = usageSequence.current;
-    const documents = openUsageDocuments(owner);
-    const result = findSqlUsages({ documentId: owner.tabId, sourceId: owner.sourceId, symbol }, documents, { maxDocuments: 100, maxBytes: 2_097_152, maxIdentifiers: 10_000 });
-    const catalog = !symbol.range && !!definitionTarget(symbol) && !!owner.sourceId;
-    setSymbolPopup(null); setStatusError('');
-    setUsagesPopup({ symbol, owner, projectId: currentProject.id, documents, result, loading: catalog, diskLoading: !symbol.range || result.truncated, diskProgress: 0, diskWarnings: [], roots: [], aliases: {}, diskTruncated: false, searchId });
-    if (!symbol.range) void loadUsageFiles(symbol, owner, currentProject.id, searchId);
-    else if (result.truncated) {
-      const controller = new AbortController(); usageAbort.current = controller;
-      void findSqlUsagesAsync({ documentId: owner.tabId, sourceId: owner.sourceId, symbol }, documents, { signal: controller.signal, onProgress: progress => {
-        if (!controller.signal.aborted && searchId === usageSequence.current && navigationOwnerCurrent(owner)) setUsagesPopup(previous => previous?.owner === owner ? { ...previous, diskProgress: progress.searchedDocuments } : previous);
-      } }).then(result => { if (!controller.signal.aborted && searchId === usageSequence.current && navigationOwnerCurrent(owner)) setUsagesPopup(previous => previous?.owner === owner ? { ...previous, result, diskLoading: false } : previous); }).catch(() => {});
-    }
-    if (catalog && load) void loadCatalog({ kind: 'usages', symbol, owner });
-  }
-  async function navigateUsage(usage: SqlUsage) {
-    const popup = usagesPopup, document = popup?.documents.find(document => document.id === usage.documentId);
-    if (!popup || !document || usageNavigationBusy.current || !navigationOwnerCurrent(popup.owner)) return;
-    const navigationTicket = ++usageNavigationSequence.current;
-    const valid = () => navigationTicket === usageNavigationSequence.current && popup.searchId === usageSequence.current && navigationOwnerCurrent(popup.owner);
-    const fail = (message: string) => { if (valid()) { setUsagesPopup(previous => previous?.owner === popup.owner ? { ...previous, navigating: false, diskError: message } : previous); if (document.path) void loadUsageFiles(popup.symbol, popup.owner, popup.projectId, popup.searchId, message); } };
-    usageNavigationBusy.current = true;
-    setUsagesPopup(previous => previous?.owner === popup.owner ? { ...previous, navigating: true } : previous);
-    try {
-      let latest = tabsRef.current.find(tab => tab.id === document.id || document.path && tab.path && (popup.aliases[tab.path] ?? tab.path) === document.path);
-      let currentSql = latest?.sql ?? document.sql;
-      if (!latest && document.path) {
-        const response = await api.readProjectSqlFile(document.path);
-        if (!valid()) return;
-        if (!response.ok) { fail(response.error.message); return; }
-        if (response.value.projectId !== popup.projectId || response.value.path !== document.path) { fail('The SQL file identity changed. Refresh Find Usages.'); return; }
-        currentSql = response.value.sql;
-        latest = tabsRef.current.find(tab => tab.path && (popup.aliases[tab.path] ?? tab.path) === document.path);
-        if (latest) currentSql = latest.sql;
-      }
-      if (!valid()) return;
-      if (latest && (latest.dataSourceId ?? (latest.path ? popup.owner.sourceId : null)) !== usage.sourceId) { fail('This file now uses another data source. Refresh Find Usages.'); return; }
-      const moved = relocateSqlUsage({ documentId: popup.owner.tabId, sourceId: popup.owner.sourceId, symbol: popup.symbol }, document, usage, currentSql);
-      if (!moved) { fail('This SQL file changed and the reference is no longer uniquely identifiable. Refresh Find Usages.'); return; }
-      if (!latest) {
-        if (!document.path) { fail('This SQL document was closed. Refresh Find Usages.'); return; }
-        const sql = currentSql.replace(/\r\n?/g, '\n');
-        latest = { ...newTab(nextTabNumber.current++, sql), name: sqlFileTabName(document.name), path: document.path, dataSourceId: popup.owner.sourceId, schemaName: popup.owner.schemaName };
-        const created = latest; publishTabs(previous => [...previous, created]);
-      }
-      rememberNavigation(popup.owner);
-      setUsagesPopup(null); invalidateCatalog();
-      const destinationSource = profilesRef.current.find(source => source.id === latest!.dataSourceId);
-      selectNavigation({ ...popup.owner, tabId: latest.id, sql: latest.sql, sourceId: latest.dataSourceId ?? null, sourceTarget: destinationSource ? sessionIdentity(destinationSource.config) : '', schemaName: latest.schemaName ?? null, from: moved.from, to: moved.to });
-    } finally { if (navigationTicket === usageNavigationSequence.current) usageNavigationBusy.current = false; if (valid()) setUsagesPopup(previous => previous?.owner === popup.owner ? { ...previous, navigating: false } : previous); }
-  }
-  function navigateCatalogUsage(usage: ObjectUsage) {
-    const owner = usagesPopup?.owner;
-    if (!owner || !navigationOwnerCurrent(owner)) return;
-    setUsagesPopup(null); invalidateCatalog();
-    void loadCatalog({ kind: 'definition', symbol: definitionSymbol(usage.target, selectedMetadata), owner });
-  }
-  function navigateSymbol(symbol: SqlSymbol, selectIn = false) {
-    invalidateCatalog();
-    setSymbolPopup(null);
-    const owner = navigationOrigin();
-    if (!owner) return;
-    if (symbol.range && !selectIn) {
-      if (owner.from >= symbol.range.from && owner.to <= symbol.range.to) { findUsages(symbol, owner); return; }
-      rememberNavigation(owner);
-      setEditorSelection({ tabId: owner.tabId, from: symbol.range.from, to: symbol.range.to, id: ++editorSelectionSequence.current });
-      return;
-    }
-    if (!selectIn) {
-      const location = editor.current?.location();
-      if (active?.definition && location && definitionDeclarations(active.definition, selectedMetadata).some(item => location.from >= item.from && location.to <= item.to)) { findUsages(symbol, owner); return; }
-      if (!definitionTarget(symbol) || !owner.sourceId) { setStatusError('This symbol has no database definition.'); return; }
-      void loadCatalog({ kind: 'definition', symbol, owner });
-      return;
-    }
-    const sourceId = selectedSourceId ?? (connection ? displayProfileId ?? 'session' : null);
-    if (!sourceId || !symbol.schema || !['table', 'column', 'routine', 'type'].includes(symbol.kind)) {
-      setStatusError('This symbol has no cached database declaration.');
-      requestAnimationFrame(() => editor.current?.focus());
-      return;
-    }
-    revealSidebar('database'); setStatusError('');
-    setExplorerReveal({ requestId: ++revealSequence.current, sourceId, schema: symbol.tableInfo?.schema ?? symbol.schema, table: symbol.kind === 'column' ? symbol.tableInfo?.name ?? symbol.table : symbol.kind === 'table' ? symbol.tableInfo?.name ?? symbol.name : undefined, column: symbol.kind === 'column' ? symbol.columnInfo?.name ?? symbol.name : undefined, routine: symbol.routineInfo ? { name: symbol.routineInfo.name, arguments: symbol.routineInfo.arguments } : undefined, type: symbol.kind === 'type' ? symbol.name : undefined });
-  }
-  function showSqlSymbol(mode: 'documentation' | 'declaration' | 'usages', selectIn: boolean, focus: Element | null | undefined) {
-    if (!active || !focus?.closest('.cm-editor') || completionSettingsOpen || about || help) return;
-    invalidateCatalog();
-    const symbols = (editor.current?.symbols() ?? []).flatMap(symbol => {
-      if (!selectIn) return [symbol];
-      if (symbol.kind === 'alias' && symbol.tableInfo) return [{ ...symbol, kind: 'table' as const, name: symbol.tableInfo.name, schema: symbol.tableInfo.schema, range: undefined }];
-      return ['table', 'column', 'routine', 'type'].includes(symbol.kind) && symbol.schema ? [symbol] : [];
-    });
-    if (!symbols.length) { setStatusError('No cached SQL declaration was found at the caret.'); return; }
-    setStatusError('');
-    if (mode === 'usages' && symbols.length === 1) findUsages(symbols[0]);
-    else if (mode === 'declaration' && symbols.length === 1) navigateSymbol(symbols[0], selectIn);
-    else setSymbolPopup({ symbols, mode, selectIn });
-  }
   function command(id: string, fromMenu = false) {
     navigationInteraction.current++;
     const focused = document.activeElement;
@@ -2437,21 +1913,21 @@ export function App() {
       case 'code.documentation': showSqlSymbol('documentation', false, commandFocus); break;
       case 'view.maximizeEditor': maximizeEditor(); break;
       case 'view.database': revealSidebar('database'); break;
-      case 'view.ai': setRightPanel(rightPanel === 'ai' ? null : 'ai'); break;
+      case 'view.ai': layout.toggleRightPane('ai'); break;
       case 'ai.settings': setAiSettingsOpen(true); break;
       case 'ai.toggleInline': ai.setInlineEnabled(!ai.inlineEnabled); break;
-      case 'view.files': setRightPanel(rightPanel === 'files' ? null : 'files'); break;
-      case 'view.structure': setRightPanel(rightPanel === 'structure' ? null : 'structure'); break;
+      case 'view.files': layout.toggleRightPane('files'); break;
+      case 'view.structure': layout.toggleRightPane('structure'); break;
       case 'view.history': revealSidebar('history'); break;
       case 'view.toggleExplorer': revealSidebar(sidebar, true); break;
       case 'view.toggleResults': chooseServicesVisibility(!resultsVisible); break;
       case 'view.autoResults': chooseServicesVisibility(null); break;
-      case 'view.toggleServiceTree': setServicesTreeVisible(!servicesTreeVisible); break;
+      case 'view.toggleServiceTree': layout.setServicesTreeVisible(!servicesTreeVisible); break;
       case 'view.toggleTheme': setTheme(theme === 'dark' ? 'light' : 'dark'); break;
       case 'view.editorZoomIn': setEditorFontSize(size => Math.min(22, size + 1)); break;
       case 'view.editorZoomOut': setEditorFontSize(size => Math.max(10, size - 1)); break;
       case 'view.editorZoomReset': setEditorFontSize(13); break;
-      case 'navigate.findAction': setActionQuery(''); setActionIndex(0); setFindAction(true); break;
+      case 'navigate.findAction': setFindAction(true); break;
       case 'navigate.focusEditor': editor.current?.focus(); break;
       case 'navigate.focusExplorer': revealSidebar('database'); requestAnimationFrame(() => (document.querySelector<HTMLElement>('.explorer-tree [role=treeitem][aria-selected="true"]') ?? document.querySelector<HTMLElement>('.explorer-tree [role=treeitem]'))?.focus()); break;
       case 'navigate.nextTab': nextQuery(1); break;
@@ -2483,13 +1959,6 @@ export function App() {
       case 'help.diagnostics': setDiagnosticsOpen(true); break;
     }
   }
-  commandHandler.current = command;
-  useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void listen<string>('menu-action', event => { const time = performance.now(); if (lastShortcut.current.source === 'keyboard' && lastShortcut.current.id === event.payload && time - lastShortcut.current.time < 150) return; lastShortcut.current = { id: event.payload, time, source: 'native' }; commandHandler.current(event.payload); }).then(stop => { if (disposed) stop(); else unlisten = stop; }).catch(() => setStatusError('Application menus could not be connected. Use the workspace menu while reconnecting.'));
-    return () => { disposed = true; unlisten?.(); };
-  }, []);
   const busy = databaseSession.exporting || loadingCredentials > 0 || connecting || gridBusy || pageBusy || !!running || refreshing || projects.switching || closing || !projects.ready;
   const paneNavigationDisabled = !projects.ready || projects.switching || closing || gridBusy || externalDialog || !!projectDialog;
   const navigatorMenu = <div className="navigator-heading-menu"><ActionMenu label="Choose explorer view" disabled={paneNavigationDisabled} icon={<><span>{sidebar === 'database' ? 'Database Explorer' : 'Query History'}</span><ChevronDown size={12} /></>} entries={[
@@ -2502,21 +1971,7 @@ export function App() {
     command(id, true);
     if (id !== 'tools.dataSources') focusPaneControl('.navigator-heading-menu .action-menu > button');
   }} /></div>;
-  const menuGroups = workspaceMenus({ active, tabs, projectList: projects.workspace?.projects ?? [], currentProjectId: currentProject?.id, projectBusy, busy, ddlExportBusy: ddlExportActionBusy, activityBusy: activity.hasActive(), selectedSourceId, profileId, hasGridDrafts, transactionPending, readOnly: !!selectedConnectionConfig?.readOnly, sourceCount: profiles.length, connection: !!connection, running, gridBusy, pageBusy, transaction, fileBusy, sidebarVisible: showSidebar, sidebar, rightPanel, resultsVisible, maximized: !!maximizedLayout, theme, canGoBack: !!navigationHistory.back.length, canGoForward: !!navigationHistory.forward.length, hasClosedTabs: !!closedTabs.length });
-  const actionMap = new Map<string, { id: string; label: string; path: string; disabled: boolean; shortcut?: string }>();
-  function collectActions(entries: MenuGroup['entries'], path: string, disabled = false) {
-    for (const entry of entries) {
-      if (entry.children) collectActions(entry.children, `${path} › ${entry.label}`, disabled || !!entry.disabled);
-      else if (!entry.separator && !actionMap.has(entry.id)) actionMap.set(entry.id, { id: entry.id, label: entry.label, path, disabled: disabled || !!entry.disabled, shortcut: entry.shortcut });
-    }
-  }
-  for (const group of menuGroups) collectActions(group.entries, group.label);
-  const actionResults = [...actionMap.values()].filter(action => `${action.label} ${action.path}`.toLocaleLowerCase().includes(actionQuery.toLocaleLowerCase())).slice(0, 80);
-  const enabledActions = actionResults.filter(action => !action.disabled);
-  const selectedAction = enabledActions[Math.min(actionIndex, enabledActions.length - 1)];
-  useLayoutEffect(() => {
-    if (findAction) actionDialog.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-  }, [findAction, actionQuery, selectedAction?.id, actionDialog]);
+  const menuGroups = workspaceMenus({ active, tabs, projectList: projects.workspace?.projects ?? [], currentProjectId: currentProject?.id, projectBusy, busy, ddlExportBusy: ddlExportActionBusy, activityBusy: activity.hasActive(), selectedSourceId, profileId, hasGridDrafts, transactionPending, readOnly: !!selectedConnectionConfig?.readOnly, sourceCount: profiles.length, connection: !!connection, running, gridBusy, pageBusy, transaction, fileBusy, sidebarVisible: showSidebar, sidebar, rightPanel, resultsVisible, maximized: layout.maximized, theme, canGoBack: !!navigationHistory.back.length, canGoForward: !!navigationHistory.forward.length, hasClosedTabs: !!closedTabs.length });
   const dispatchMenu = (id: string) => { if (id.startsWith('project:') && !projectBusy) void projects.select(id.slice(8)); else if (id.startsWith('tab:')) selectTab(id.slice(4)); else command(id, true); };
   menuHandler.current = dispatchMenu;
   const runFoundAction = (id: string) => {
@@ -2534,10 +1989,10 @@ export function App() {
     });
   };
 
-  return <div ref={workbench} className={`workbench ${nativeMac ? 'native-macos' : ''}`} style={{ '--sql-font-size': `${editorFontSize}px`, '--ai-panel-width': `${aiPanelWidth}px` } as React.CSSProperties}>
+  return <div ref={workbench} className={`workbench ${nativeMac ? 'native-macos' : ''}`} style={{ '--sql-font-size': `${editorFontSize}px`, '--ai-panel-width': `${layout.sizes.ai}px` } as React.CSSProperties}>
     <header className="titlebar" inert={externalDialog} onMouseDown={event => { if (event.button === 0 && !(event.target as HTMLElement).closest('button,input,select,[role=menu],[role=menubar]')) void getCurrentWindow().startDragging(); }} onDoubleClick={event => { if (!(event.target as HTMLElement).closest('button,[role=menu],[role=menubar]')) void getCurrentWindow().toggleMaximize(); }}>
       <div className="brand" title="BirdSQL"><img className="brand-mark" src={birdsqlMark} alt="BirdSQL" /><span>BirdSQL</span></div>
-      <ProjectSwitcher onTransfer={mode => { if (!projectBusy && currentProject) setProjectTransfer({ mode, project: { ...currentProject, ...projectSnapshot } }); }} error={projects.error} workspace={projects.workspace} disabled={projectBusy} open={projectsOpen} setOpen={open => { setProjectsOpen(open); if (!open) setProjectWindowMode(false); }} dialog={projectDialog} setDialog={setProjectDialog} windowMode={projectWindowMode} onOpenWindow={id => projectBusy ? Promise.resolve(false) : projects.openWindow(id)} onSelect={id => projectBusy ? Promise.resolve(false) : projects.select(id)} onAdd={projects.add} onRename={projects.rename} onRemove={projects.remove} />
+      <ProjectSwitcher onTransfer={mode => { if (!projectBusy && currentProject) setProjectTransfer({ mode, project: { ...currentProject, ...projectSnapshot } }); }} error={projects.error} windowWarning={projects.windowWarning} onDismissWindowWarning={projects.clearWindowWarning} workspace={projects.workspace} disabled={projectBusy} open={projectsOpen} setOpen={open => { setProjectsOpen(open); if (!open) setProjectWindowMode(false); }} dialog={projectDialog} setDialog={setProjectDialog} windowMode={projectWindowMode} onOpenWindow={id => projectBusy ? Promise.resolve(false) : projects.openWindow(id)} onSelect={id => projectBusy ? Promise.resolve(false) : projects.select(id)} onAdd={projects.add} onRename={projects.rename} onRemove={projects.remove} />
       <button className="pane-toggle explorer-toggle" aria-label="Explorer" title={showSidebar ? 'Hide explorer' : 'Show explorer'} aria-pressed={showSidebar} aria-controls={showSidebar ? 'workspace-explorer' : undefined} disabled={paneNavigationDisabled} onClick={() => command('view.toggleExplorer')}><PanelLeft size={16} /><span>Explorer</span></button>
       <div className="native-main-menu"><ActionMenu label="Main menu" icon={<Menu size={17} />} entries={menuGroups.map(group => ({ id: `main:${group.label}`, label: group.label, children: group.entries }))} onAction={dispatchMenu} /></div><MenuBar groups={menuGroups} onAction={dispatchMenu} /><button className="icon-button find-action-button" aria-label="Find Action" title="Find Action (⌘⇧A)" onClick={() => command('navigate.findAction')}><Search size={15} /><span>Search actions</span><kbd>⌘⇧A</kbd></button>
       <div className="right-pane-controls" role="group" aria-label="Right pane">
@@ -2554,13 +2009,13 @@ export function App() {
     </header>
     <div className="workspace-body" inert={!projects.ready || projects.switching || closing || externalDialog || !!projectDialog}>
       {(!projects.ready || projects.switching || closing) && <div className="project-transition"><LoaderCircle size={18} className={projects.error ? '' : 'spin'} />{projects.error || (closing ? 'Saving project…' : projects.switching ? 'Switching project…' : 'Opening project…')}</div>}
-      <div className="workspace-panels"><div className="workspace-top" style={{ flex: resultsVisible ? `0 0 ${editorHeight}%` : '1' }}>
+      <div className="workspace-panels"><div className="workspace-top" style={{ flex: resultsVisible ? `0 0 ${layout.sizes.editor}%` : '1' }}>
 
       {showSidebar && <><aside className="sidebar" id="workspace-explorer" inert={gridBusy} style={{ width: sidebarWidth }}>
-        {sidebar === 'database' ? <DatabaseExplorer viewMenu={navigatorMenu} onDesignTable={(id, schema, table) => openSchemaTools('design', id, schema, table)} onCompareSchemas={id => openSchemaTools('compare', id)} restoreBlocked={anySessionHasWork()} onBackup={(id, scope) => openPgTool('backup', id, scope)} onRestore={id => openPgTool('restore', id)} onExportDdl={openDdlExport} reveal={explorerReveal ?? undefined} key={currentProject?.id} projectId={currentProject?.id ?? 'default'} projectName={projectName} onHide={hideExplorer} connection={connection} profileId={displayProfileId} profiles={profiles} metadata={validSessionSource ? metadata : null} sourceMetadata={sourceMetadata} sourceErrors={{ ...sourceErrors, ...Object.fromEntries(Object.entries(catalogErrors).map(([key, error]) => [Object.keys(schemaCache).find(id => key.startsWith(`${id}:`)) ?? key, error])) }} catalogLoading={Object.values(catalogLoading)} onLoadCatalog={(id, request) => void loadCatalogDetails(id, request)} onDuplicateSource={id => { void duplicateSource(id); }} onRefreshObject={(table, id) => { if (id) void refreshObject(table, id); }} loadingSourceIds={loadingSources} onExpandSource={id => { void introspectSource(id); }} onRefreshSource={id => { void introspectSource(id, true); }} onConnectSource={id => { void connectSource(id); }} onDisconnectSource={id => { if (id === profileId) void disconnect(); }} refreshing={refreshing} busy={busy || sourceSaving} onManage={manage} onRenameProfile={id => { const source = profilesRef.current.find(profile => profile.id === id); if (source && !busy) setRenameDialog({ kind: 'source', id, name: source.config.name }); }} onAction={command} onCopy={text => void copyText(text)} onQuery={(text, sourceId) => { addTab(text, sourceId); }} onOpenTable={previewTable} onInsert={(text, sourceId) => { if (!sourceId || sourceId === selectedSourceId) editor.current?.insert(text); else addTab(text, sourceId, null); }} /> : <><div className="sidebar-heading history-heading">{navigatorMenu}<button className="icon-button" aria-label="Hide history" onClick={hideExplorer}><Minus size={15} /></button></div><div className="project-history-note">{projectName}</div><div className="query-history">{history.length ? history.map((entry, index) => <button key={index} className="history-item" onClick={() => addTab(entry.sql)}><span><FileCode2 size={14} />{entry.time}<small>{Math.round(entry.duration)} ms</small></span><code>{entry.sql.slice(0, 150)}</code></button>) : <div className="tree-empty">No query history.<small>Executed SQL appears here for this project.</small></div>}</div></>}
+        {sidebar === 'database' ? <DatabaseExplorer viewMenu={navigatorMenu} onDesignTable={(id, schema, table) => openSchemaTools('design', id, schema, table)} onCompareSchemas={id => openSchemaTools('compare', id)} restoreBlocked={anySessionHasWork()} onBackup={(id, scope) => openPgTool('backup', id, scope)} onRestore={id => openPgTool('restore', id)} onExportDdl={openDdlExport} reveal={explorerReveal ?? undefined} key={currentProject?.id} projectId={currentProject?.id ?? 'default'} projectName={projectName} onHide={layout.hideExplorer} connection={connection} profileId={displayProfileId} profiles={profiles} metadata={validSessionSource ? metadata : null} sourceMetadata={sourceMetadata} sourceErrors={{ ...sourceErrors, ...Object.fromEntries(Object.entries(catalogErrors).map(([key, error]) => [Object.keys(schemaCache).find(id => key.startsWith(`${id}:`)) ?? key, error])) }} catalogLoading={Object.values(catalogLoading)} onLoadCatalog={(id, request) => void loadCatalogDetails(id, request)} onDuplicateSource={id => { void duplicateSource(id); }} onRefreshObject={(table, id) => { if (id) void refreshObject(table, id); }} loadingSourceIds={loadingSources} onExpandSource={id => { void introspectSource(id); }} onRefreshSource={id => { void introspectSource(id, true); }} onConnectSource={id => { void connectSource(id); }} onDisconnectSource={id => { if (id === profileId) void disconnect(); }} refreshing={refreshing} busy={busy || sourceSaving} onManage={manage} onRenameProfile={id => { const source = profilesRef.current.find(profile => profile.id === id); if (source && !busy) setRenameDialog({ kind: 'source', id, name: source.config.name }); }} onAction={command} onCopy={text => void copyText(text)} onQuery={(text, sourceId) => { addTab(text, sourceId); }} onOpenTable={previewTable} onInsert={(text, sourceId) => { if (!sourceId || sourceId === selectedSourceId) editor.current?.insert(text); else addTab(text, sourceId, null); }} /> : <><div className="sidebar-heading history-heading">{navigatorMenu}<button className="icon-button" aria-label="Hide history" onClick={layout.hideExplorer}><Minus size={15} /></button></div><div className="project-history-note">{projectName}</div><div className="query-history">{history.length ? history.map((entry, index) => <button key={index} className="history-item" onClick={() => addTab(entry.sql)}><span><FileCode2 size={14} />{entry.time}<small>{Math.round(entry.duration)} ms</small></span><code>{entry.sql.slice(0, 150)}</code></button>) : <div className="tree-empty">No query history.<small>Executed SQL appears here for this project.</small></div>}</div></>}
 
       </aside>
-      <div className="panel-divider sidebar-divider" inert={gridBusy} role="separator" aria-label="Resize database explorer" aria-orientation="vertical" aria-valuemin={210} aria-valuemax={520} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={event => resize(event, 'sidebar')} onKeyDown={event => { if (['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); setSidebarWidth(Math.max(210, Math.min(520, (event.currentTarget.previousElementSibling?.getBoundingClientRect().width ?? sidebarWidth) + (event.key === 'ArrowRight' ? 20 : -20)))); } }} />
+      <div className="panel-divider sidebar-divider" inert={gridBusy} {...layout.divider('sidebar')} />
       </>}<main className="main-workspace">
         <div className="query-tabs" inert={gridBusy}><div className="editor-navigation"><button className="icon-button" aria-label="Navigate back" title="Back (⌘[)" disabled={!navigationHistory.back.length} onClick={() => navigateHistory('back')}><ArrowLeft size={15} /></button><button className="icon-button" aria-label="Navigate forward" title="Forward (⌘])" disabled={!navigationHistory.forward.length} onClick={() => navigateHistory('forward')}><ArrowRight size={15} /></button></div><div className="query-tab-list" role="tablist" aria-label="SQL files" ref={queryTabList}>{tabs.map(tab => <div onAuxClick={event => { if (event.button === 1) { event.preventDefault(); closeTab(tab.id); } }} onContextMenu={event => { event.preventDefault(); setContextMenu({ x: event.clientX, y: event.clientY, kind: 'tab', tabId: tab.id }); }} className={`query-tab ${active?.id === tab.id ? 'active' : ''}${tab.pinned ? ' pinned' : ''}`} key={tab.id}><button className="tab-title" role="tab" aria-label={`${tab.name}.sql`} aria-selected={active?.id === tab.id} aria-controls="sql-editor-panel" tabIndex={active?.id === tab.id ? 0 : -1} title={tab.definition ? `${tab.name} — DDL source (read-only)` : tab.path ?? `${tab.name}.sql — Query console`} onClick={() => selectTab(tab.id)} onDoubleClick={maximizeEditor} onKeyDown={event => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return; event.preventDefault(); const index = tabs.findIndex(item => item.id === tab.id); const next = tabs[event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]; selectTab(next.id, false, true); }} >{tabRunning(tab) ? <LoaderCircle size={14} className="spin" /> : tab.pinned ? <Pin size={13} aria-label="Pinned tab" /> : tab.dataSourceId ? <ConnectedDatabase size={16} /> : <FileCode2 size={16} />}{tab.name}<span className="tab-extension">{tab.definition ? ' DDL' : '.sql'}</span>{tab.sql !== tab.savedSql && <i className="unsaved-dot" title="Unsaved changes" />}</button><button className="tab-close" aria-label={`Close ${tab.name}`} disabled={tabRunning(tab)} onClick={event => event.altKey ? closeTabGroup('other', tab.id) : closeTab(tab.id)}><X size={12} /></button></div>)}</div><ActionMenu label="Editor tab options" entries={[{ id: 'file.newQuery', label: 'New Query Console' }, { id: 'file.newSession', label: 'New Console with Independent Session' }, { id: 'file.openSql', label: 'Open SQL File…' }, { id: 'file.saveSql', label: 'Save', disabled: !active || !!active.definition || fileBusy }, { id: 'file.closeTab', label: 'Close Tab', disabled: !active || running === active?.id }, { id: 'file.closeOtherTabs', label: 'Close Other Tabs', disabled: tabs.length < 2 }, { id: 'file.closeAllTabs', label: 'Close All Tabs', disabled: !tabs.length }, { id: 'file.closeUnpinnedTabs', label: 'Close All but Pinned', disabled: !tabs.some(tab => !tab.pinned) }, { id: 'file.pinTab', label: 'Pin Active Tab', checked: !!active?.pinned, disabled: !active }, { id: 'file.reopenTab', label: 'Reopen Closed Tab', shortcut: '⌘⇧T', disabled: !closedTabs.length }]} onAction={id => command(id, true)} /><button className="icon-button new-query" aria-label="New query" title="New query (⌘N)" onClick={() => addTab()}><Plus size={16} /><span>New query</span></button></div>
         {active ? <>
@@ -2590,34 +2045,35 @@ export function App() {
 
         </> : <section className="empty-editor-workspace" aria-label="No open query files"><h2>No query files open</h2><p>Open a SQL file or create a query to continue.</p><div><button className="subtle-button" onClick={() => void openSqlFile()}><FolderOpen size={16} />Open SQL File…</button><button className="subtle-button" onClick={() => addTab()}><Plus size={16} />New Query</button></div><p><kbd>⌘N</kbd> New query <kbd>⌘O</kbd> Open SQL file</p></section>}
       </main>
-      {rightPanel === 'ai' && <div className="ai-divider" role="separator" aria-label="Resize AI chat" aria-orientation="vertical" aria-valuemin={280} aria-valuemax={520} aria-valuenow={aiPanelWidth} tabIndex={0} onPointerDown={event => resize(event, 'ai')} onKeyDown={event => { if (['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); setAiPanelWidth(value => Math.max(280, Math.min(520, value + (event.key === 'ArrowLeft' ? 20 : -20)))); } }} />}
-      <div className={ai.choice === 'claude' ? 'ai-panel-slot claude-panel-slot' : 'ai-panel-slot'} id="workspace-ai-chat" hidden={rightPanel !== 'ai'} style={{ width: aiPanelWidth }}>
+      {rightPanel === 'ai' && <div className="ai-divider" {...layout.divider('ai')} />}
+      <div className={ai.choice === 'claude' ? 'ai-panel-slot claude-panel-slot' : 'ai-panel-slot'} id="workspace-ai-chat" hidden={rightPanel !== 'ai'} style={{ width: layout.sizes.ai }}>
         <AssistantPanel
           requestScopeKey={JSON.stringify([aiScopeKey, aiChatConnectionId, aiMetadataRevision, ai.ready, ai.choice === 'cloud' ? ai.cloud?.revision : null, closing, projects.switching])}
           context={aiChatContext} getContext={getAiChatContext} prepareContext={prepareAiChatContext}
           provider={ai.provider} providerLabel={ai.providerLabel} recipient={ai.recipient} ready={ai.ready} unavailableReason={ai.unavailableReason}
-          visible={!!ai.provider && rightPanel === 'ai'} onConfigure={() => setAiSettingsOpen(true)} onHide={hideRightPane}
+          visible={!!ai.provider && rightPanel === 'ai'} onConfigure={() => setAiSettingsOpen(true)} onHide={layout.hideRightPane}
           onApply={applyAiChat} onOpenConsole={openAiConsole} onRevealReference={revealAiReference}
           onBeforeSend={cancelInlineRequests} onBusyChange={setAiChatBusy}
         />
         {ai.choice === 'claude' && <ClaudeTerminal
-          key={JSON.stringify([currentProject?.id, ai.installed.status?.revision, ai.ready])}
-          revision={ai.installed.status?.revision ?? -1} ready={ai.ready} unavailableReason={ai.unavailableReason}
-          visible={rightPanel === 'ai'} onConfigure={() => setAiSettingsOpen(true)} onHide={hideRightPane}
+          key={JSON.stringify([currentProject?.id, ai.grantRevision, ai.ready])}
+          revision={ai.grantRevision} ready={ai.ready} unavailableReason={ai.unavailableReason}
+          visible={rightPanel === 'ai'} onConfigure={() => setAiSettingsOpen(true)} onHide={layout.hideRightPane}
         />}
       </div>
-      {rightPanel && rightPanel !== 'ai' && <aside className="right-tool-window" inert={gridBusy} aria-label={rightPanel === 'files' ? 'Files tool window' : 'Structure tool window'}><div className="sidebar-heading"><span>{rightPanel === 'files' ? 'Files' : 'Structure'}</span><button className="icon-button" aria-label="Hide right tool window" onClick={hideRightPane}><X size={14} /></button></div>{rightPanel === 'files' ? <><div className="files-toolbar"><button className="subtle-button" onClick={() => void openSqlFile()}><FolderOpen size={14} />Open SQL File…</button><button className="subtle-button" disabled={fileBusy} onClick={() => void changeProjectFolder()}><Plus size={14} />Add SQL Folder…</button><button className="subtle-button" disabled={projectFilesLoading} onClick={() => void refreshProjectFiles()}>Refresh SQL Folders</button></div><div className="file-tree"><div className="project-file-root"><ChevronRight size={13} className="rotate" /><FolderOpen size={14} />{projectName}</div>{projectFilesLoading && <p role="status">Loading project SQL files…</p>}{projectFilesError && <p role="alert">{projectFilesError}</p>}{!projectFiles?.roots.length && !projectFilesLoading && <p className="tree-empty">Add a SQL folder to include unopened project files.</p>}{projectFiles?.roots.map(root => <div className="sql-folder-root" key={root}><FolderOpen size={14} /><span title={root}>{root}</span><button className="icon-button" aria-label={`Remove SQL folder ${root}`} disabled={fileBusy} onClick={() => void changeProjectFolder(root)}><X size={13} /></button></div>)}{projectFiles?.files.map(file => <button className={active?.path && (projectFiles.aliases[active.path] ?? active.path) === file.path ? 'selected' : ''} key={file.path} title={file.path} aria-label={`Open project SQL file ${file.path}`} disabled={fileBusy} onClick={() => void openProjectFile(file.path)}><FileCode2 size={14} /><span>{file.path}</span></button>)}{(projectFiles?.warnings.length || projectFiles?.truncated) ? <details className="sql-folder-warnings"><summary>Project file scan details</summary>{projectFiles.truncated && <p>The folder scan reached its file or size limit.</p>}{projectFiles.warnings.map((warning, at) => <p key={at}>{warning}</p>)}</details> : null}<div className="tree-database"><FolderOpen size={14} />Open SQL documents</div>{tabs.map(tab => <button className={tab.id === active?.id ? 'selected' : ''} key={tab.id} title={tab.path ?? 'Unsaved query console'} onClick={() => selectTab(tab.id)}><FileCode2 size={14} /><span>{tab.name}.sql</span>{tab.sql !== tab.savedSql && <i className="unsaved-dot" />}</button>)}</div></> : <div className="sql-structure"><div className="tree-database"><FileCode2 size={14} />{active ? `${active.name}.sql` : 'No open file'}</div>{outline.map((item, index) => <button key={item.offset} onClick={() => editor.current?.focusError(item.offset)}><span>{index + 1}</span><code>{item.label}</code></button>)}{!outline.length && <p className="tree-empty">No SQL statements.</p>}</div>}</aside>}
+      {rightPanel && rightPanel !== 'ai' && <aside className="right-tool-window" inert={gridBusy} aria-label={rightPanel === 'files' ? 'Files tool window' : 'Structure tool window'}><div className="sidebar-heading"><span>{rightPanel === 'files' ? 'Files' : 'Structure'}</span><button className="icon-button" aria-label="Hide right tool window" onClick={layout.hideRightPane}><X size={14} /></button></div>{rightPanel === 'files' ? <><div className="files-toolbar"><button className="subtle-button" onClick={() => void openSqlFile()}><FolderOpen size={14} />Open SQL File…</button><button className="subtle-button" disabled={fileBusy} onClick={() => void changeProjectFolder()}><Plus size={14} />Add SQL Folder…</button><button className="subtle-button" disabled={projectFilesLoading} onClick={() => void refreshProjectFiles()}>Refresh SQL Folders</button></div><div className="file-tree"><div className="project-file-root"><ChevronRight size={13} className="rotate" /><FolderOpen size={14} />{projectName}</div>{projectFilesLoading && <p role="status">Loading project SQL files…</p>}{projectFilesError && <p role="alert">{projectFilesError}</p>}{!projectFiles?.roots.length && !projectFilesLoading && <p className="tree-empty">Add a SQL folder to include unopened project files.</p>}{projectFiles?.roots.map(root => <div className="sql-folder-root" key={root}><FolderOpen size={14} /><span title={root}>{root}</span><button className="icon-button" aria-label={`Remove SQL folder ${root}`} disabled={fileBusy} onClick={() => void changeProjectFolder(root)}><X size={13} /></button></div>)}{projectFiles?.files.map(file => <button className={active?.path && (projectFiles.aliases[active.path] ?? active.path) === file.path ? 'selected' : ''} key={file.path} title={file.path} aria-label={`Open project SQL file ${file.path}`} disabled={fileBusy} onClick={() => void openProjectFile(file.path)}><FileCode2 size={14} /><span>{file.path}</span></button>)}{(projectFiles?.warnings.length || projectFiles?.truncated) ? <details className="sql-folder-warnings"><summary>Project file scan details</summary>{projectFiles.truncated && <p>The folder scan reached its file or size limit.</p>}{projectFiles.warnings.map((warning, at) => <p key={at}>{warning}</p>)}</details> : null}<div className="tree-database"><FolderOpen size={14} />Open SQL documents</div>{tabs.map(tab => <button className={tab.id === active?.id ? 'selected' : ''} key={tab.id} title={tab.path ?? 'Unsaved query console'} onClick={() => selectTab(tab.id)}><FileCode2 size={14} /><span>{tab.name}.sql</span>{tab.sql !== tab.savedSql && <i className="unsaved-dot" />}</button>)}</div></> : <div className="sql-structure"><div className="tree-database"><FileCode2 size={14} />{active ? `${active.name}.sql` : 'No open file'}</div>{outline.map((item, index) => <button key={item.offset} onClick={() => editor.current?.focusError(item.offset)}><span>{index + 1}</span><code>{item.label}</code></button>)}{!outline.length && <p className="tree-empty">No SQL statements.</p>}</div>}</aside>}
 </div>
-      {(resultsVisible || serverMonitor) && <>{resultsVisible && <div className="panel-divider results-divider" inert={gridBusy} role="separator" aria-label="Resize query results" aria-orientation="horizontal" aria-valuemin={22} aria-valuemax={75} aria-valuenow={editorHeight} tabIndex={0} onPointerDown={event => resize(event, 'editor')} onKeyDown={event => { if (['ArrowUp', 'ArrowDown'].includes(event.key)) { event.preventDefault(); setEditorHeight(height => Math.max(22, Math.min(75, height + (event.key === 'ArrowDown' ? 5 : -5)))); } }} />}<section className="services-dock" hidden={!resultsVisible} inert={gridBusy} aria-label="Services" id="workspace-services"><div className="services-heading"><span><ServicesIcon size={15} />Services</span>{serverMonitor && <div className="monitor-view-switch" role="group" aria-label="Services view"><button aria-pressed={!showMonitor} onClick={() => setShowMonitor(false)}>Query results</button><button aria-pressed={showMonitor} onClick={() => setShowMonitor(true)}>Server activity</button></div>}<ActionMenu label="Services view options" entries={[{ id: 'view.toggleServiceTree', label: 'Show Services Tree', checked: servicesTreeVisible }, { id: 'view.autoResults', label: 'Show automatically for query results', checked: resultsOverride === null }, { id: 'view.toggleResults', label: 'Hide Services' }]} onAction={id => command(id, true)} /><button className="icon-button" aria-label="Hide Services" title="Hide Services" aria-expanded={true} aria-controls="workspace-services" onClick={() => { chooseServicesVisibility(false); focusPaneControl('.services-toggle'); }}><Minus size={16} /></button></div>
+      {(resultsVisible || serverMonitor) && <>{resultsVisible && <div className="panel-divider results-divider" inert={gridBusy} {...layout.divider('editor')} />}<section className="services-dock" hidden={!resultsVisible} inert={gridBusy} aria-label="Services" id="workspace-services"><div className="services-heading"><span><ServicesIcon size={15} />Services</span>{serverMonitor && <div className="monitor-view-switch" role="group" aria-label="Services view"><button aria-pressed={!showMonitor} onClick={() => setShowMonitor(false)}>Query results</button><button aria-pressed={showMonitor} onClick={() => setShowMonitor(true)}>Server activity</button></div>}<ActionMenu label="Services view options" entries={[{ id: 'view.toggleServiceTree', label: 'Show Services Tree', checked: servicesTreeVisible }, { id: 'view.autoResults', label: 'Show automatically for query results', checked: layout.resultsOverride === null }, { id: 'view.toggleResults', label: 'Hide Services' }]} onAction={id => command(id, true)} /><button className="icon-button" aria-label="Hide Services" title="Hide Services" aria-expanded={true} aria-controls="workspace-services" onClick={() => { chooseServicesVisibility(false); focusPaneControl('.services-toggle'); }}><Minus size={16} /></button></div>
         {serverMonitor && <ServerActivity key={JSON.stringify([serverMonitor.sourceId, serverMonitor.generation, serverMonitor.identity])} visible={resultsVisible && showMonitor} sourceName={serverMonitor.name} readOnly={serverMonitor.readOnly} onLoad={lifetime => withToolSource(serverMonitor.sourceId, config => api.serverActivity(config), serverMonitor, lifetime)} onSignal={(signal, lifetime) => withToolSource(serverMonitor.sourceId, config => api.signalServerBackend(config, signal), serverMonitor, lifetime)} onClose={closeServerMonitor} />}
-        <div className="services-body" hidden={!!serverMonitor && showMonitor}>{servicesTreeVisible && <><div className="services-tree-width" style={{ width: servicesWidth }}><ServicesTree activity={activity} activityViewRequest={activityViewRequest} key={currentProject?.id ?? 'default'} sessions={tabs.filter(tab => tab.result || tab.error || tabRunning(tab)).map(tab => ({ id: tab.id, name: tab.name, sourceId: tab.dataSourceId ?? null, sourceName: profiles.find(profile => profile.id === tab.dataSourceId)?.config.name ?? 'No data source', duration: tab.error || tabRunning(tab) ? null : tab.result?.durationMs ?? null, running: tabRunning(tab), error: !!tab.error }))} activeId={active?.id ?? null} running={!!running} onSelect={selectTab} onNew={() => addTab()} onStop={() => void cancel()} /></div><div className="panel-divider services-tree-divider" role="separator" aria-label="Resize Services tree" aria-orientation="vertical" aria-valuemin={160} aria-valuemax={400} aria-valuenow={servicesWidth} tabIndex={0} onPointerDown={event => resize(event, 'services')} onKeyDown={event => { if (['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); setServicesWidth(width => Math.max(160, Math.min(400, width + (event.key === 'ArrowRight' ? 20 : -20)))); } }} /></>}{active ? <>         <section className="results-panel">
+        <div className="services-body" hidden={!!serverMonitor && showMonitor}>{servicesTreeVisible && <><div className="services-tree-width" style={{ width: layout.sizes.services }}><ServicesTree activity={activity} activityViewRequest={activityViewRequest} key={currentProject?.id ?? 'default'} sessions={tabs.filter(tab => tab.result || tab.error || tabRunning(tab)).map(tab => ({ id: tab.id, name: tab.name, sourceId: tab.dataSourceId ?? null, sourceName: profiles.find(profile => profile.id === tab.dataSourceId)?.config.name ?? 'No data source', duration: tab.error || tabRunning(tab) ? null : tab.result?.durationMs ?? null, running: tabRunning(tab), error: !!tab.error }))} activeId={active?.id ?? null} running={!!running} onSelect={selectTab} onNew={() => addTab()} onStop={() => void cancel()} /></div><div className="panel-divider services-tree-divider" {...layout.divider('services')} /></>}{active ? <>         <section className="results-panel">
           <div className="results-toolbar"><ResultTabs consoleId={active.id} items={visibleResults} titles={{ ...active.resultCaptions, ...active.resultTitles }} pinned={active.pinnedResults} recipeIds={active.resultRecipeIds} resultIds={active.resultIds} selected={outputSelected ? null : selectedResult.index} busy={busy} onSelect={index => selectResult(active.id, index)} onClose={index => resultTabAction('result.close', active.id, index)} onContextMenu={(x, y, index) => setResultMenu({ x, y, tabId: active.id, index })} />{active.result && statement && !outputSelected && running !== active.id ? <div className="results-actions">{!active.error && !active.retainedResults?.includes(selectedResult.index) && <span className="query-duration"><Clock3 size={12} />{Math.round(active.result.durationMs)} ms</span>}<button className="subtle-button" disabled={!statement.columns.length} onClick={() => { void api.exportCsv(toCsv(statement)).then(response => { if (!response.ok) setStatusError(response.error.message); }); }}><Download size={14} />Export CSV</button></div> : null}</div>
           <div className="service-result-content" id={`query-result-${active.id}`} role="tabpanel" aria-labelledby={`result-tab-${active.id}-${selectedResult?.index ?? 0}`} hidden={outputSelected}>
-          {running === active.id && !outputSelected ? <div className="results-empty running-state"><LoaderCircle size={24} className="spin" /><h3>Running your query…</h3><p>You can cancel it from the editor toolbar.</p></div> : selectedColdRecipe ? <div className="results-empty pinned-result-placeholder"><Pin size={24} /><h3>Pinned result</h3><p>{active.restoreErrors?.[selectedColdRecipe.id] ?? selectedColdRecipe.restoreReason ?? 'Select Load Result to reconnect and restore this result from its original SQL.'}</p><pre>{pinnedOriginalSql(selectedColdRecipe)}</pre><div><button className="primary-button" disabled={busy || !selectedColdRecipe.spec} onClick={() => loadPinnedResult(active.id, selectedColdRecipe.id)}>Load Result</button><button className="subtle-button" disabled={busy} onClick={() => addTab(pinnedOriginalSql(selectedColdRecipe), selectedColdRecipe.sourceId, selectedColdRecipe.schemaName)}>Open Original SQL</button></div></div> : active.error && !!selectedResult && !outputSelected && !active.retainedResults?.includes(selectedResult.index) ? <div className="query-error" role="alert"><span className="error-tag">{active.error.code === '57014' ? 'Query canceled' : 'Query error'}{active.error.code ? ` / ${active.error.code}` : ''}</span><h3>{active.error.message}</h3>{active.error.detail && <p>{active.error.detail}</p>}{active.error.hint && <p>{active.error.hint}</p>}{active.error.code === '25P02' && <p>Run ROLLBACK; to end the failed transaction.</p>}</div> : statement ? statement.columns.length ? <>
+          {running === active.id && !outputSelected ? <QueryRunning /> : selectedColdRecipe ? <div className="results-empty pinned-result-placeholder"><Pin size={24} /><h3>Pinned result</h3><p>{active.restoreErrors?.[selectedColdRecipe.id] ?? selectedColdRecipe.restoreReason ?? 'Select Load Result to reconnect and restore this result from its original SQL.'}</p><pre>{pinnedOriginalSql(selectedColdRecipe)}</pre><div><button className="primary-button" disabled={busy || !selectedColdRecipe.spec} onClick={() => loadPinnedResult(active.id, selectedColdRecipe.id)}>Load Result</button><button className="subtle-button" disabled={busy} onClick={() => addTab(pinnedOriginalSql(selectedColdRecipe), selectedColdRecipe.sourceId, selectedColdRecipe.schemaName)}>Open Original SQL</button></div></div> : active.error && !!selectedResult && !outputSelected && !active.retainedResults?.includes(selectedResult.index) ? <QueryError error={active.error} /> : statement ? statement.columns.length ? <>
             {!statement.edit && parseQueryPlan(statement) ? <QueryPlanView key={`${active.id}:${active.resultIds?.[selectedResult?.index ?? 0] ?? selectedResult?.index}`} value={statement} query={active.resultSqls?.[selectedResult?.index ?? 0] ?? active.resultSql ?? active.sql} baseline={planBaseline} onBaselineChange={setPlanBaseline} /> : <EditableGrid key={`${active.id}:${active.resultIds?.[selectedResult?.index ?? 0] ?? statement.page?.token ?? statement.edit?.token ?? selectedResult?.index}`} sessionId={`${active.id}:${active.resultIds?.[selectedResult?.index ?? 0] ?? statement.page?.token ?? statement.edit?.token ?? selectedResult?.index}`} sessions={gridSessions.current} statement={statement} schema={selectedMetadata} onNavigateRelated={request => navigateRelated(active.id, statement, request)} defaultPageSize={preferences.defaultPageSize} rowHeight={preferences.density === 'comfortable' ? 32 : 27} onPageRequest={statement.page ? request => requestGridPage(active.id, statement, request) : undefined} drafts={gridDrafts.current} disabled={busy || !connection} transaction={transaction} hasPendingDrafts={hasGridDrafts} onDraftChange={(token, draft) => { if (draft) gridDrafts.current.set(token, draft); else gridDrafts.current.delete(token); setGridRevision(value => value + 1); }} onSubmit={draft => submitGridDraft(active.id, statement, draft)} onCommit={() => finishGridTransaction(true)} onRollback={() => finishGridTransaction(false)} onExport={exportResult} onExportBackground={backgroundResultExport} onCancelExport={cancelResultExport} exportProgress={exportProgress} onCopyText={text => void copyText(text)} onReadText={readText} onExportCsv={async csv => { const response = await api.exportCsv(csv); if (!response.ok) setStatusError(response.error.message); }} />}
-            </> : <div className="results-empty success-state"><Check size={25} /><h3>{statement.command} completed</h3><p>{statement.rowCount} row{statement.rowCount === 1 ? '' : 's'} affected.</p></div> : <div className="results-empty"><div className="result-illustration"><span /><span /><span /></div><h3>No results</h3><p>Run a query to explore the results here.</p><span className="shortcut-note">⌘ Return runs the statement at the cursor. Select SQL to run a selection.</span></div>}
+            </> : <div className="results-empty success-state"><Check size={25} /><h3>{statement.command}{statement.truncated ? '' : ' completed'}</h3><p>{statement.truncated ? <>PostgreSQL reported {statement.rowCount.toLocaleString()} row{statement.rowCount === 1 ? '' : 's'}. Some result data was not displayed.</> : <>{statement.rowCount} row{statement.rowCount === 1 ? '' : 's'} affected.</>}</p></div> : <div className="results-empty"><div className="result-illustration"><span /><span /><span /></div><h3>No results</h3><p>Run a query to explore the results here.</p><span className="shortcut-note">⌘ Return runs the statement at the cursor. Select SQL to run a selection.</span></div>}
           {!active.error && running !== active.id && active.result?.notices.length ? <details className="query-notices"><summary>{active.result.notices.length} database notice{active.result.notices.length === 1 ? '' : 's'}</summary>{active.result.notices.map((notice, index) => <p key={index}>{notice}</p>)}</details> : null}
-          </div><div className="services-output" id={`query-output-${active.id}`} role="tabpanel" aria-labelledby={`result-tab-${active.id}-output`} hidden={!outputSelected}><div role="log" aria-label="Query output log">{active.resultSql && <pre className="output-sql">{active.resultSql}</pre>}{running === active.id && outputSelected && <div className="results-empty running-state"><LoaderCircle size={24} className="spin" /><h3>Running your query…</h3><p>You can cancel it from the editor toolbar.</p></div>}{active.error && outputSelected && <div className="output-error query-error" role="alert"><span className="error-tag">{active.error.code === '57014' ? 'Query canceled' : 'Query error'}{active.error.code ? ` / ${active.error.code}` : ''}</span><strong>{active.error.message}</strong>{active.error.detail && <p>{active.error.detail}</p>}{active.error.hint && <p>{active.error.hint}</p>}{active.error.code === '25P02' && <p>Run ROLLBACK; to end the failed transaction.</p>}</div>}{!active.error && running !== active.id && active.result?.statements.map((result, index) => active.retainedResults?.includes(index) ? null : <p key={index}><Check size={14} />{result.command} · {result.rowCount.toLocaleString()} row{result.rowCount === 1 ? '' : 's'}{result.page ? ' in matching result' : ''}</p>)}{active.result && active.resultSql && !active.error && running !== active.id && <p>Completed in {Math.round(active.result.durationMs)} ms</p>}{!active.error && running !== active.id && active.result?.notices.map((notice, index) => <p key={`notice-${index}`}>{notice}</p>)}{!active.result && !active.error && running !== active.id && <div className="query-output-empty"><OutputIcon size={26} /><h3>Ready for your first query</h3><p>{selectedSourceId ? "Run SQL to see results, timing and database messages here." : "Connect a PostgreSQL database, then run SQL to see your results here."}</p><div>{selectedSourceId ? <button className="primary-button" disabled={busy || !!active.definition || !active.sql.trim()} onClick={() => void run()}><Play size={13} />Run first query</button> : <button className="primary-button" disabled={busy} onClick={() => command('file.newConnection')}><Plus size={14} />Add data source</button>}<span><kbd>⌘ Return</kbd> Run statement</span></div></div>}</div></div>
+          </div><QueryOutput tab={active} selected={outputSelected} running={running === active.id} busy={busy}
+            onRun={() => void run()} onAddSource={() => command('file.newConnection')} />
         </section> </> : <div className="services-no-console"><OutputIcon size={20} /><p>No query console selected.</p><button className="subtle-button" onClick={() => addTab()}>New Query Console</button></div>}</div></section></>}
       </div>
 
@@ -2651,13 +2107,10 @@ export function App() {
     }} />}
     {resultMenu && <ContextMenu x={resultMenu.x} y={resultMenu.y} label="Result tab actions" entries={resultTabContextEntries(tabs.find(tab => tab.id === resultMenu.tabId)?.result?.statements.filter((_, index) => !tabs.find(tab => tab.id === resultMenu.tabId)?.hiddenResults?.includes(index)).length ?? 0, busy, !!tabs.find(tab => tab.id === resultMenu.tabId)?.pinnedResults?.includes(resultMenu.index), tabs.find(tab => tab.id === resultMenu.tabId)?.result?.statements.filter((_, index) => !tabs.find(tab => tab.id === resultMenu.tabId)?.hiddenResults?.includes(index) && !tabs.find(tab => tab.id === resultMenu.tabId)?.pinnedResults?.includes(index)).length ?? 0)} onClose={() => setResultMenu(null)} onAction={id => resultTabAction(id as ResultTabAction, resultMenu.tabId, resultMenu.index)} />}
     {gotoPosition !== null && <div className="modal-backdrop"><form ref={gotoDialog} tabIndex={-1} className="confirm-dialog" role="dialog" aria-modal="true" aria-label="Go to Line:Column" onSubmit={event => { event.preventDefault(); const match = /^(\d+)(?::(\d+))?$/.exec(gotoPosition.trim()); if (!match) return; const line = Number(match[1]), column = Number(match[2] ?? '1'); if (!Number.isSafeInteger(line) || !Number.isSafeInteger(column) || line < 1 || column < 1) return; setGotoPosition(null); editor.current?.gotoPosition(line, column); requestAnimationFrame(() => editor.current?.focus()); }}><h2>Go to Line:Column</h2><label className="form-field">Line:Column<input aria-label="Line:Column" value={gotoPosition} pattern="[0-9]+(:[0-9]+)?" required onFocus={event => event.currentTarget.select()} onChange={event => setGotoPosition(event.target.value)} /></label><div className="dialog-actions"><button type="button" className="subtle-button" onClick={() => { setGotoPosition(null); requestAnimationFrame(() => editor.current?.focus()); }}>Cancel</button><button type="submit" className="primary-button">Go</button></div></form></div>}
-    {findAction && <div className="modal-backdrop action-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setFindAction(false); }}><section ref={actionDialog} tabIndex={-1} className="find-action-popup" role="dialog" aria-modal="true" aria-label="Find Action"><div className="find-action-heading"><Search size={17} /><input aria-label="Search actions" aria-controls="available-actions" aria-activedescendant={selectedAction ? `action-option-${selectedAction.id}` : undefined} autoComplete="off" spellCheck={false} placeholder="Type an action or menu name" value={actionQuery} onChange={event => { setActionQuery(event.target.value); setActionIndex(0); }} onKeyDown={event => {
-      if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setActionIndex(index => enabledActions.length ? (index + (event.key === 'ArrowDown' ? 1 : -1) + enabledActions.length) % enabledActions.length : 0); }
-      else if (event.key === 'Enter' && selectedAction) { event.preventDefault(); runFoundAction(selectedAction.id); }
-      else if (event.key === 'Escape') { event.preventDefault(); setFindAction(false); editor.current?.focus(); }
-    }} /><button className="icon-button" aria-label="Close Find Action" onClick={() => setFindAction(false)}><X size={15} /></button></div><div className="find-action-results" id="available-actions" role={actionResults.length ? 'listbox' : undefined} aria-label={actionResults.length ? 'Available actions' : undefined}>{actionResults.map(action => <button id={`action-option-${action.id}`} key={action.id} role="option" aria-selected={action.id === selectedAction?.id} disabled={action.disabled} className={action.id === selectedAction?.id ? 'selected' : ''} onClick={() => runFoundAction(action.id)}><span><strong>{action.label}</strong><small>{action.path}</small></span>{action.shortcut && <kbd>{action.shortcut}</kbd>}</button>)}{!actionResults.length && <div className="find-action-empty"><Search size={22} /><strong>No matching actions</strong><p>Try an action like Run, Format, or Data Sources.</p><button className="subtle-button" onClick={() => { setActionQuery(''); setActionIndex(0); actionDialog.current?.querySelector('input')?.focus(); }}>Clear search</button></div>}</div><footer className="find-action-footer"><span>{actionResults.length} action{actionResults.length === 1 ? '' : 's'}</span><span><kbd>↑ ↓</kbd> Navigate <kbd>↵</kbd> Run <kbd>esc</kbd> Close</span></footer></section></div>}
+    {findAction && <FindActionDialog groups={menuGroups} dialog={actionDialog} onRun={runFoundAction}
+      onClose={() => setFindAction(false)} onEscape={() => { setFindAction(false); editor.current?.focus(); }} />}
     {unsavedTab && <div className="modal-backdrop"><section ref={unsavedDialog} tabIndex={-1} className="confirm-dialog" role="dialog" aria-modal="true" aria-label="Unsaved SQL changes"><h2>Save changes to {tabs.find(tab => tab.id === unsavedTab)?.name}.sql?</h2><p>Your SQL has unsaved changes.</p><div className="dialog-actions"><button className="subtle-button" disabled={fileBusy} onClick={() => { setUnsavedTab(null); setPendingClose([]); }}>Cancel</button><button className="subtle-button" disabled={fileBusy} onClick={() => closeTabs(pendingClose, unsavedTab)}>Discard</button><button className="primary-button" disabled={fileBusy} onClick={() => { void saveSqlFile(unsavedTab).then(saved => { if (saved) closeTabs(pendingClose, unsavedTab, saved); }); }}>Save</button></div></section></div>}
-    {analyzeRequest && <AnalyzeConfirmation statement={analyzeRequest.execution.sql} sourceName={analyzeRequest.sourceName} onCancel={() => setAnalyzeRequest(null)} onConfirm={confirmAnalyze} />}
+    <QueryExecutionDialogs actions={queryActions} />
     {schemaTools?.kind === 'design' && <SchemaDesigner sourceName={schemaTools.sources.find(source => source.id === schemaTools.sourceId)?.config.name ?? 'Data source'} schema={schemaTools.schema} table={schemaTools.table} readOnly={schemaTools.sources.find(source => source.id === schemaTools.sourceId)?.config.readOnly} onLoad={schema => loadToolSchema(schemaTools.sourceId, schema)} onOpenSql={sql => openSchemaSql(sql, schemaTools.sourceId, schemaTools.schema)} onClose={() => setSchemaTools(null)} />}
     {schemaTools?.kind === 'compare' && <SchemaCompare sources={schemaTools.sources.map(source => ({ id: source.id, name: source.config.name, readOnly: source.config.readOnly, schemas: schemaCache[source.id]?.schema.schemas }))} initialSourceId={schemaTools.sourceId} onLoad={loadToolSchema} onOpenSql={openSchemaSql} onClose={() => setSchemaTools(null)} />}
     {aiSettingsOpen && <AiSettings ai={ai} onClose={() => { setAiSettingsOpen(false); void ai.refresh(); }} />}
@@ -2686,12 +2139,10 @@ export function App() {
       if (profileId === renameDialog.id) { setConnection(previous => previous ? { ...previous, name } : null); setConfig(previous => ({ ...previous, name })); }
       return true;
     }} />}
-    {executionChooser && <ExecutionChooser options={executionChooser.options} onPreview={range => editor.current?.previewExecution(range)} onClose={() => setExecutionChooser(null)} onExecute={chosen => { const { tabId, sourceId, schemaName, explain, analyze } = executionChooser; setExecutionChooser(null); withParameters(chosen, tabId, execution => { if (analyze) requestAnalyze(execution, tabId, sourceId, schemaName); else if (explain) void explainExecution(execution, sourceId, schemaName); else void runExecution({ execution, tabId, sourceId, schemaName }); }); }} />}
-    {parameterRequest && <QueryParameters sql={parameterRequest.execution.sql} names={parameterRequest.names} scope={parameterRequest.tabId} onCancel={() => setParameterRequest(null)} onRun={sql => { const { execution, proceed } = parameterRequest; setParameterRequest(null); proceed({ ...execution, sql }); }} />}
-    {sourceCredentials && <SourceCredentials key={`${sourceCredentials.sourceId}:${sourceCredentials.kind}`} name={profiles.find(profile => profile.id === sourceCredentials.sourceId)?.config.name ?? 'data source'} error={sourceCredentials.error} onClose={() => { setSourceCredentials(null); pendingExecution.current = null; pendingSourceRequest.current = null; pendingCatalogRequest.current = null; catalogSequence.current++; }} onConnect={async password => {
+    {sourceCredentials && <SourceCredentials key={`${sourceCredentials.sourceId}:${sourceCredentials.kind}`} name={profiles.find(profile => profile.id === sourceCredentials.sourceId)?.config.name ?? 'data source'} error={sourceCredentials.error} onClose={() => { setSourceCredentials(null); pendingExecution.current = null; pendingSourceRequest.current = null; cancelCatalogRequest(); }} onConnect={async password => {
       const source = profilesRef.current.find(profile => profile.id === sourceCredentials.sourceId);
       if (!source) return false;
-      if (!await storeCredentials(source, { password, sshPassword: sshSecrets.current.get(source.id)?.password ?? '', sshPassphrase: sshSecrets.current.get(source.id)?.passphrase ?? '' })) { setSourceCredentials(previous => previous ? { ...previous, error: 'The password could not be saved to macOS Keychain. Check the status message and retry.' } : null); return false; }
+      if (!await storeCredentials(source, { ...rememberedCredentials(source), password })) { setSourceCredentials(previous => previous ? { ...previous, error: 'The password could not be saved to macOS Keychain. Check the status message and retry.' } : null); return false; }
       if (sourceCredentials.kind === 'assistant') {
         const reply = await connectAssistantSource();
         if (reply.ok) setSourceCredentials(null);
@@ -2699,8 +2150,7 @@ export function App() {
       }
       if ((sourceCredentials.kind === 'definition' || sourceCredentials.kind === 'usages') && pendingCatalogRequest.current) {
         const request = pendingCatalogRequest.current;
-        if (request.kind === 'usages') findUsages(request.symbol, request.owner, false);
-        const success = await loadCatalog(request);
+        const success = await retryCatalog(request);
         if (success) setSourceCredentials(null);
         return success;
       }
@@ -2711,8 +2161,7 @@ export function App() {
     {pgTool && <PgToolsDialog sshEnabled={!!profiles.find(source => source.id === pgTool.sourceId)?.config.ssh?.enabled} mode={pgTool.mode} sourceName={profiles.find(source => source.id === pgTool.sourceId)?.config.name ?? 'Data source'} target={(() => { const config = profiles.find(source => source.id === pgTool.sourceId)?.config; return config ? `${config.database} @ ${config.host}:${config.port}` : ''; })()} initialScope={pgTool.scope} onBackup={backupDatabase} onRestore={restoreDatabase} onCancel={async id => { await activity.cancel(id); const job = activity.jobs.find(job => job.id === id); if (job?.state === 'running' && job.detail) throw new Error(job.detail); }} onBackground={() => { setPgTool(null); showActivity(); }} onClose={() => setPgTool(null)} />}
     {ddlExport && <DdlExportDialog sourceName={profiles.find(source => source.id === ddlExport.sourceId)?.config.name ?? 'Data source'} database={profiles.find(source => source.id === ddlExport.sourceId)?.config.database ?? ''} initialScope={ddlExport.scope} onExport={exportDdl} onBackground={() => { setDdlExport(null); showActivity(); }} onClose={() => setDdlExport(null)} />}
     {modal && <ConnectionManager initialTab={managerInitialTab} initialConfig={config} initialProfileId={managerId} profiles={profiles} connecting={connecting} error={connectError} sshHostKey={sshHostKey} onClearError={() => { setConnectError(''); setSshHostKey(null); }} onChoose={async id => { const source = profilesRef.current.find(profile => profile.id === id); return source && await ensureCredentials(source) ? sourceConfig(source) : null; }} onClose={() => { pendingExecution.current = null; pendingSourceRequest.current = null; setModal(false); }} onConnect={managerConnect} onSave={saveProfile} onImport={importProfiles} onImportCredentials={importDataGripCredentials} onRemove={removeProfile} />}
-    {symbolPopup && <SqlSymbolPopup symbols={symbolPopup.symbols} mode={symbolPopup.mode} metadata={selectedMetadata} onNavigate={symbol => symbolPopup.mode === 'usages' ? findUsages(symbol) : navigateSymbol(symbol, symbolPopup.selectIn)} onClose={() => { setSymbolPopup(null); requestAnimationFrame(() => editor.current?.focus()); }} />}
-    {usagesPopup && <FindUsages searchId={usagesPopup.searchId} projectScope={!usagesPopup.symbol.range} projectLoading={usagesPopup.diskLoading} projectProgress={usagesPopup.diskProgress} projectError={usagesPopup.diskError} projectWarnings={usagesPopup.diskWarnings} projectRoots={usagesPopup.roots} projectTruncated={usagesPopup.diskTruncated} sourceLabel={`${profiles.find(source => source.id === usagesPopup.owner.sourceId)?.config.name ?? 'Unbound SQL'} · schema ${usagesPopup.owner.schemaName ?? '<default>'}`} navigating={usagesPopup.navigating} onRefresh={() => findUsages(usagesPopup.symbol, usagesPopup.owner)} onAddFolder={() => void changeProjectFolder()} targetLabel={[usagesPopup.symbol.schema, usagesPopup.symbol.kind === 'column' ? usagesPopup.symbol.table : null, usagesPopup.symbol.columnInfo?.name ?? usagesPopup.symbol.name].filter(Boolean).join('.')} result={usagesPopup.result} catalog={usagesPopup.catalog} catalogLoading={usagesPopup.loading} catalogError={usagesPopup.error} onNavigate={navigateUsage} onCatalogNavigate={navigateCatalogUsage} onClose={() => { setUsagesPopup(null); invalidateCatalog(); requestAnimationFrame(() => editor.current?.focus()); }} />}
+    <WorkspaceNavigationDialogs navigation={navigation} sources={profiles} metadata={selectedMetadata} focusEditor={() => editor.current?.focus()} />
     {preferencesOpen && <PreferencesDialog preferences={preferences} preferencesError={preferencesError} onChange={updatePreferences} onReset={resetPreferences} completion={completionLearning} onClose={() => setPreferencesOpen(false)} />}
     {projectTransfer && <ProjectTransferDialog mode={projectTransfer.mode} project={projectTransfer.project} projects={projects.workspace?.projects ?? []} preferences={preferences} onPreferences={updatePreferences} onImport={projects.importProject} onClose={() => setProjectTransfer(null)} />}
     {completionSettingsOpen && <CompletionSettings store={completionLearning} onClose={() => setCompletionSettingsOpen(false)} />}

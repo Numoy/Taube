@@ -85,7 +85,6 @@ export function useAiWorkspace() {
     const onFocus = () => void refresh();
     const onStorage = (event: StorageEvent) => {
       if (event.storageArea && event.storageArea !== localStorage) return;
-      if (event.key === null || event.key === 'birdsql-ai-provider') setChoice(preferredProvider());
       if (event.key === null || event.key === 'birdsql-local-model') setModelId(localStatus.current ? preferredAiModel(localStatus.current, stored('birdsql-local-model')) : stored('birdsql-local-model') ?? '');
       if (event.key === null || event.key === 'birdsql-ai-inline') setInlineEnabled(stored('birdsql-ai-inline') !== 'false');
       if (event.key === null || event.key === 'birdsql-ai-cloud-revision') { revision.current.cloud++; void refresh(); }
@@ -101,7 +100,7 @@ export function useAiWorkspace() {
     inlineUnavailable = status ? 'Download a local model in AI settings for automatic suggestions.' : 'Loading local models…';
   }
   const grant = installed.status?.providers.find(item => item.id === choice);
-  const grantRevision = installed.status?.revision ?? -1;
+  const grantRevision = grant?.revision ?? -1;
   const provider = useMemo<AiProvider | null>(() => {
     if (choice === 'claude') return null;
     if (choice === 'codex' || choice === 'gemini') return { kind: 'installed', provider: choice, revision: grantRevision };
@@ -125,7 +124,7 @@ export function useAiWorkspace() {
   if (choice === 'cloud' && cloud && ready) recipient = new URL(cloud.config.baseUrl).origin;
   return {
     status, cloud, choice, provider, providerLabel, recipient, modelId, ready, inlineEnabled, inlineProvider, inlineReady, inlineUnavailable, error,
-    refresh: () => Promise.all([refresh(), installed.refresh()]), installed, setCloud, unavailableReason,
+    refresh: () => Promise.all([refresh(), installed.refresh()]), installed, grantRevision, setCloud, unavailableReason,
     setProvider: (value: AiProviderChoice) => { remember('birdsql-ai-provider', value); setChoice(value); },
     setModel: (value: string) => { remember('birdsql-local-model', value); setModelId(value); },
     setInlineEnabled: (value: boolean) => { remember('birdsql-ai-inline', String(value)); setInlineEnabled(value); },

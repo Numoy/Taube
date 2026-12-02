@@ -6,7 +6,7 @@ export type AiInlineProvider = { kind: 'local'; modelId: string } | { kind: 'clo
 export type AiProvider = AiInlineProvider | { kind: 'installed'; provider: Exclude<InstalledAssistantId, 'claude'>; revision: number };
 export interface InstalledAssistantStatus {
   revision: number;
-  providers: { id: InstalledAssistantId; installed: boolean; approved: boolean }[];
+  providers: { id: InstalledAssistantId; revision: number; installed: boolean; approved: boolean }[];
 }
 export interface AiSchemaContext {
   tables: TableInfo[];

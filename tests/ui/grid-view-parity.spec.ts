@@ -127,6 +127,33 @@ test('loaded-result page sizing and custom size never issue another SQL request'
   expect((await gridSnapshot(page)).executions).toHaveLength(2);
 });
 
+test('byte-limited results disclose omitted rows and metadata without claiming an empty query', async ({ page }) => {
+  await openEditableGrid(page, true);
+  await page.evaluate(() => {
+    const host = window as unknown as { __TAURI_INTERNALS__: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> } };
+    const original = host.__TAURI_INTERNALS__.invoke;
+    host.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      const result = await original(command, args);
+      if (command !== 'execute_query') return result;
+      return { statements: [
+        { command: 'Statement', columns: [{ name: 'payload', dataTypeId: 25 }], rows: [], rowCount: 2, truncated: true, readOnlyReason: 'The 32 MiB result display limit was reached. Select fewer rows or columns.' },
+        { command: '3 additional statement results omitted (32 MiB display limit)', columns: [], rows: [], rowCount: 7, truncated: true },
+      ], durationMs: 1, notices: [] };
+    };
+  });
+  await editorText(page, 'SELECT payload FROM public.customers;');
+  await page.getByRole('button', { name: 'Run query', exact: false }).click();
+  await expect(page.locator('.grid-readonly')).toContainText('32 MiB result display limit');
+  await expect(page.locator('.no-rows')).toHaveText('No rows fit within the result display limit. Select fewer columns or smaller values.');
+  await expect(page.locator('.grid-result-status')).toContainText('Showing first 0 of 2 rows');
+  await expect(page.getByRole('button', { name: 'Add row', exact: true })).toBeDisabled();
+  await page.getByRole('tab', { name: 'Query output', exact: true }).click();
+  await expect(page.getByRole('log', { name: 'Query output log' })).toContainText('3 additional statement results omitted (32 MiB display limit) · 7 rows');
+  await page.getByRole('tab', { name: '3 additional statement results omitted (32 MiB display limit)', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '3 additional statement results omitted (32 MiB display limit)', exact: true })).toBeVisible();
+  await expect(page.getByText('PostgreSQL reported 7 rows. Some result data was not displayed.', { exact: true })).toBeVisible();
+});
+
 for (const target of ['filter', 'cell'] as const) test(`delayed native Paste preserves newer ${target} input instead of applying its stale clipboard result`, async ({ page }) => {
   await openEditableGrid(page, true);
   if (target === 'cell') await gridCell(page, 0, 1).dblclick();

@@ -4,7 +4,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Use invented data for examples. Remove passwords, private hostnames and production SQL from logs or screenshots. For a security or credential disclosure, use the [private reporting channel](https://github.com/Numoy/BirdSQL-Desktop/blob/main/SECURITY.md).
+        Use invented data for examples. Remove passwords, private hostnames and production SQL from logs or screenshots. For a security or credential disclosure, use the [private reporting channel](https://github.com/Numoy/BirdSQL/blob/main/SECURITY.md).
   - type: input
     id: versions
     attributes:

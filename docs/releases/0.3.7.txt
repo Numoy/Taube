@@ -20,4 +20,4 @@ Changing the cloud AI endpoint clears the previous provider’s credential selec
 
 The macOS installer has a new BirdSQL design, a crisp Retina background, aligned app and Applications icons, a custom disk icon and clear drag-to-install instructions.
 
-Existing projects, credentials, query behavior and local AI models are preserved.
+Saving a SQL file keeps the previous copy intact if the write fails. Approving an installed assistant preserves its chat draft and earlier turns. Large query results share a 32 MiB display budget across statements, and the grid reports when only part of a result fits.

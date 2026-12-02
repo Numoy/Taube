@@ -58,6 +58,11 @@ test('terminal accepts explicit input, renders control sequences, resizes and su
   const starts = await page.evaluate(() => (window as unknown as Host).pty.starts);
   expect(starts).toHaveLength(1);
   expect(Object.keys(starts[0]).sort()).toEqual(['cols', 'expectedRevision', 'rows']);
+  await page.evaluate(async () => {
+    const host = window as unknown as Host;
+    const status = await host.__TAURI_INTERNALS__.invoke('installed_assistant_status') as InstalledAssistantStatus;
+    await host.__TAURI_INTERNALS__.invoke('configure_installed_assistant', { provider: 'codex', approved: true, expectedRevision: status.revision });
+  });
   await chat.locator('.xterm-helper-textarea').focus();
   await page.keyboard.type('manual input');
   await page.keyboard.press('Enter');

@@ -15,7 +15,7 @@ import { GridCellDialog } from './GridCellDialog';
 import { GridFilterDialog } from './GridFilterDialog';
 import { GridExportDialog } from './GridExportDialog';
 import { GridImportDialog, type GridImportPreview } from './GridImportDialog';
-import { gridImportByteLimit, parseGridImport } from './gridImport';
+import { gridImportByteLimit, gridImportRowLimit, gridPasteTarget, parseGridImport, stageGridImport } from './gridImport';
 import { relatedRecordChoices, type RelatedRecordChoice, type RelatedRecordRequest } from './relatedRecords';
 import { RecordInspector } from './RecordInspector';
 import { GridTransactionStatus } from './GridTransactionStatus';
@@ -309,14 +309,16 @@ export default function EditableGrid(props: EditableGridProps) {
       const startingRow = selectionMode === 'cells' ? rectangle.rows[0] ?? cell.row : cell.row;
       const startingColumn = selectionMode === 'cells' ? rectangle.columns[0] ?? cell.column : cell.column;
       const index = rows.findIndex(row => row.id === startingRow);
-      const mapping = matrix[0].map((_, offset) => visibleColumns[visibleColumns.indexOf(startingColumn) + offset] ?? -1);
+      const columnIndex = visibleColumns.indexOf(startingColumn);
+      if (index < 0 || columnIndex < 0) return;
+      const mapping = matrix[0].map((_, offset) => visibleColumns[columnIndex + offset] ?? -1);
       if (matrix.length === 1 && matrix[0].length === 1 && mapping[0] >= 0 && !editable.columns[mapping[0]].generated) {
         const value = { kind: 'value' as const, value: matrix[0][0].text };
         const failure = validateGridValue(editable.columns[mapping[0]], value);
         if (failure) { setError(failure); return; }
         changeDraft(setGridCell(draft, rows[index], mapping[0], value, statement.rows));
       } else {
-        setImportPreview({ text, delimiter: '\t', mapping: mapping.map(column => editable.columns[column]?.generated ? -1 : column), targetRows: rows.slice(index).map(row => row.id) });
+        setImportPreview({ statement, text, delimiter: '\t', mapping: mapping.map(column => editable.columns[column]?.generated ? -1 : column), target: gridPasteTarget(rows, index) });
       }
       setError(''); setEditor(null);
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
@@ -332,32 +334,16 @@ export default function EditableGrid(props: EditableGridProps) {
       const delimiter = /\.tsv$/i.test(file.name) ? '\t' : ',';
       const source = parseGridImport(text, delimiter);
       const mapping = source[0].map(cell => editable.columns.findIndex(column => !column.generated && column.name === cell.text));
-      setImportPreview({ text, delimiter, mapping, targetRows: [], fileName: file.name });
+      setImportPreview({ statement: owner, text, delimiter, mapping, fileName: file.name });
       setError('');
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
   }
 
   function applyImport(values: { column: number; value: GridValue }[][], append: boolean) {
     if (!editable || !importPreview || locked) return 'Finish the current operation before importing.';
-    const targets = importPreview.targetRows.map(id => allRows.find(row => row.id === id));
-    if (!append && values.some((_, index) => !targets[index] || targets[index]!.deleted)) return 'The destination rows changed or include a deleted row. Choose another selection.';
-    let next = draft;
-    if (append) {
-      const inserted = values.map((values, index) => {
-        const cells: GridValue[] = Array.from({ length: statement.columns.length }, () => ({ kind: 'default' }));
-        for (const { column, value } of values) cells[column] = value;
-        return { id: `new-${draft.nextId + index}`, cells };
-      });
-      next = { ...draft, nextId: draft.nextId + values.length, inserted: [...draft.inserted, ...inserted] };
-    }
-    else for (const [index, cells] of values.entries()) {
-      let row = targets[index];
-      for (const { column, value } of cells) {
-        if (row!.inserted) row = { ...row!, inserted: next.inserted.find(item => item.id === row!.id)! };
-        next = setGridCell(next, row!, column, value, statement.rows);
-      }
-    }
-    if (gridDraftCount(next) > 5000) return 'A submission supports at most 5,000 changed rows. Submit or revert existing edits, or split the import. No rows were imported.';
+    const next = stageGridImport(draft, values, importPreview.statement, pasteState.current.statement, append ? 'append' : importPreview.target);
+    if (typeof next === 'string') return next;
+    if (gridDraftCount(next) > gridImportRowLimit) return 'A submission supports at most 5,000 changed rows. Submit or revert existing edits, or split the import. No rows were imported.';
     changeDraft(next); setImportPreview(null); setEditor(null); setError('');
     if (append) setResultPage(Math.floor((allRows.length + values.length - 1) / loadedPageSize));
     return null;
@@ -949,7 +935,7 @@ export default function EditableGrid(props: EditableGridProps) {
           {editing && editable?.columns[columnIndex]?.enumValues?.length ? <select className="grid-cell-input" aria-label={`Edit ${column.name}`} autoFocus value={value.kind === 'value' ? value.value : ''} onChange={event => { if (writable) changeDraft(setGridCell(draft, row, columnIndex, { kind: 'value', value: event.target.value }, statement.rows)); }} onDoubleClick={event => event.stopPropagation()} onBlur={event => { if (!(event.relatedTarget instanceof Element) || event.relatedTarget.closest('[role="menu"], [role="menubar"], .action-menu')) return; setEditor(previous => previous?.row === row.id && previous.column === columnIndex ? null : previous); }}>{(value.kind !== 'value' || !editable.columns[columnIndex].enumValues?.includes(value.value)) && <option value="">{value.kind === 'value' ? 'Choose a value' : gridValueText(value)}</option>}{editable.columns[columnIndex].enumValues?.map(option => <option key={option}>{option}</option>)}</select> : editing ? <input className="grid-cell-input" aria-label={`Edit ${column.name}`} autoFocus value={value.kind === 'value' ? value.value : ''} placeholder={value.kind === 'value' ? undefined : gridValueText(value)} onFocus={event => event.currentTarget.select()} onChange={event => changeCell({ kind: 'value', value: event.target.value })} onBlur={event => { if (event.relatedTarget instanceof Element && event.relatedTarget.closest('[role="menu"], [role="menubar"], .action-menu')) return; setEditor(previous => previous?.row === row.id && previous.column === columnIndex ? null : previous); }} /> : gridValueText(value)}
         </td>;
       })}
-    </tr>; })}</tbody></table></div>{!rows.length && <div className="no-rows">{search ? 'No rows match this filter.' : 'The query returned no rows.'}{editable && <button className="grid-empty-add" disabled={locked} onClick={addRow}>Add a row</button>}</div>}</div>
+    </tr>; })}</tbody></table></div>{!rows.length && <div className="no-rows">{search ? 'No rows match this filter.' : statement.truncated && statement.rowCount > 0 ? 'No rows fit within the result display limit. Select fewer columns or smaller values.' : 'The query returned no rows.'}{editable && <button className="grid-empty-add" disabled={locked} onClick={addRow}>Add a row</button>}</div>}</div>
     {inspectorOpen && <RecordInspector statement={statement} row={selectedRow || null} draft={draft} rowNumber={selectedRow?.sourceIndex === null || selectedRow?.sourceIndex === undefined ? 0 : (serverPage?.offset ?? 0) + selectedRow.sourceIndex + 1} previous={inspectorRowIndex > 0} next={inspectorRowIndex >= 0 && inspectorRowIndex < rows.length - 1} readOnlyReason={inspectorReadOnly} related={availableRelated} relationshipReason={relationshipReason} partialCatalog={props.schema?.catalog?.complete === false} onMove={inspectRow} onEdit={editInspectedCell} onRelated={choice => void navigateRelated(choice)} onCopy={copyText} onClose={closeInspector} />}</div>
     {editable && anyWritable && cell && <div className="grid-cell-actions"><span>{cell ? statement.columns[cell.column]?.name : 'Select a cell'}{selectedValue && <small>{selectedValue.kind === 'value' ? ' · Value' : ` · ${gridValueText(selectedValue)}`}</small>}</span><button disabled={!selectedRow || selectedRow.deleted || locked || !selectedColumn || selectedColumn.generated || !selectedColumn.nullable} onMouseDown={event => event.preventDefault()} onClick={() => changeCell({ kind: 'null' })}>Set NULL</button><button disabled={!selectedRow || selectedRow.deleted || locked || !selectedColumn || selectedColumn.generated} onMouseDown={event => event.preventDefault()} onClick={() => changeCell({ kind: 'default' })}>Set DEFAULT</button>{editor && <><button aria-label="Accept cell edit" onMouseDown={event => event.preventDefault()} onClick={() => finishEditor()}><Check size={12} /></button><button aria-label="Cancel cell edit" onMouseDown={event => event.preventDefault()} onClick={() => finishEditor(true)}><X size={12} /></button></>}<small className="grid-key-hint">{editor && selectedColumn?.enumValues?.length ? 'Enter to choose · Tab or ✓ to accept · Esc to cancel' : 'Double-click or F2 to edit · Enter to accept · Esc to cancel'}</small></div>}
     <div className="pagination grid-server-pagination" role="toolbar" aria-label="Result pagination"><div className="grid-page-controls"><button className="icon-button" aria-label="First page" disabled={page === 0 || (!!serverPage && serverBlocked)} onClick={() => goToPage(0)}><ChevronsLeft size={15} /></button><button className="icon-button" aria-label="Previous page" disabled={page === 0 || (!!serverPage && serverBlocked)} onClick={() => goToPage(Math.max(0, page - 1))}><ChevronLeft size={15} /></button><label className="grid-page-size">Page size <select aria-label={serverPage ? 'Result page size' : 'Loaded result page size'} title={serverPage ? 'Fetch this many rows per page from PostgreSQL (maximum 5000).' : 'Display loaded rows per page without fetching more rows.'} disabled={!!serverPage && serverBlocked} value={serverPage?.limit ?? pageSize} onChange={event => changePageSize(event.target.value)}>{[10, 100, 500, 1000].map(size => <option key={size} value={size}>{size}</option>)}{(serverPage?.limit ?? pageSize) !== 'all' && ![10, 100, 500, 1000].includes(Number(serverPage?.limit ?? pageSize)) && <option value={serverPage?.limit ?? pageSize}>{serverPage?.limit ?? pageSize}</option>}{!serverPage && <option value="all">All loaded</option>}<option value="custom">Custom…</option></select></label><button className="icon-button" aria-label="Count rows" title={serverPage ? 'Recount all matching rows on PostgreSQL and refresh this page' : 'Counting all database rows requires a supported server result'} disabled={!serverPage || serverBlocked} onClick={() => { if (serverPage) void loadServerPage({ offset: serverPage.offset, limit: serverPage.limit, sort: serverPage.sort }); }}><Sigma size={14} /></button><button className="icon-button" aria-label="Next page" disabled={(serverPage ? !serverPage.hasNext : page >= pageCount - 1) || (!!serverPage && serverBlocked)} onClick={() => goToPage(page + 1)}><ChevronRight size={15} /></button><button className="icon-button" aria-label="Last page" disabled={page >= pageCount - 1 || (!!serverPage && serverBlocked)} onClick={() => goToPage(pageCount - 1)}><ChevronsRight size={15} /></button><span className="grid-toolbar-divider" /><button className="icon-button" aria-label="Reload result" title={serverPage ? 'Reload this result page from PostgreSQL' : 'This result cannot be reloaded safely; execute its console again'} disabled={!serverPage || serverBlocked} onClick={() => { if (serverPage) void loadServerPage({ offset: serverPage.offset, limit: serverPage.limit, sort: serverPage.sort }); }}><RefreshIcon size={16} className={busy && serverPage ? 'spin' : ''} /></button></div><div className="grid-result-status"><span className="grid-result-source">{editable ? `${editable.schema}.${editable.table}` : 'Read-only'}</span><span title={serverPage ? 'Sorting, paging and counting run on PostgreSQL. Text filtering only searches this loaded page.' : 'Filtering and sorting apply only to rows already loaded. Local edits retain their original sort positions until refreshed.'}>{serverPage ? `${serverPage.totalRows.toLocaleString()} rows · Server sorting/paging` : <>{sort.length > 0 && <span className="grid-local-sort">Sorted locally · </span>}{statement.truncated ? `Showing first ${statement.rows.length.toLocaleString()} of ${statement.rowCount.toLocaleString()} rows · Filter/sort loaded rows only` : `${statement.rowCount.toLocaleString()} row${statement.rowCount === 1 ? '' : 's'}`}</>}</span></div><span className="grid-page-range">{serverPage ? statement.rows.length ? `${serverPage.offset + 1}–${serverPage.offset + statement.rows.length} of ${serverPage.totalRows.toLocaleString()}` : `0 of ${serverPage.totalRows.toLocaleString()} rows` : filtered.length ? `${page * loadedPageSize + 1}–${Math.min((page + 1) * loadedPageSize, filtered.length)} of ${filtered.length.toLocaleString()}` : '0 rows'}{search ? serverPage ? ` · ${filtered.length} shown on this page` : ' matching rows' : ''}</span><span>{page + 1} / {pageCount}</span></div>

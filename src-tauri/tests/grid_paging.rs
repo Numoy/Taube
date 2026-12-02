@@ -1,3 +1,5 @@
+#[path = "grid_paging/result_limits.rs"]
+mod result_limits;
 mod support;
 
 use fieldwork_lib::database::{DatabaseService, QueryResult, TlsMode};

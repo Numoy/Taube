@@ -53,6 +53,7 @@ test('installed assistants require their own grant, use only their conversation 
   await expect(settings).toContainText('choose ChatGPT sign-in');
   await settings.getByRole('button', { name: 'Allow OpenAI Codex', exact: true }).click();
   await settings.getByRole('button', { name: 'Done' }).click();
+  await expect(composer).toHaveValue('Draft before approval.');
   const preview = chat.locator('.assistant-chat-context');
   await preview.getByText('What will be sent').click();
   await expect(preview).toContainText('Verification workspace');
@@ -91,6 +92,17 @@ test('installed assistants require their own grant, use only their conversation 
     request: { messages: [{ role: 'user', content: 'For Google.' }] },
   });
 
+  await (await select(page, 'codex')).getByRole('button', { name: 'Done' }).click();
+  await expect(chat.getByRole('log')).toContainText('Check this with Codex.');
+  await expect(chat.getByRole('log')).not.toContainText('For Google.');
+  await send(page, 'Back to Codex.');
+  await expect.poll(async () => (await requests(page)).length).toBe(5);
+  const resumed = (await requests(page))[4];
+  expect(resumed.provider).toMatchObject({ provider: 'codex', revision: 1 });
+  expect(resumed.request.messages.map(message => message.content)).toContain('Check this with Codex.');
+  expect(resumed.request.messages.map(message => message.content)).not.toContain('For Google.');
+  await expect(chat.getByRole('button', { name: 'New AI chat' })).toBeEnabled();
+
   await page.evaluate(() => (window as unknown as Host).__fieldworkTest.setAiInlineText('AS fixture'));
   await editorText(page, 'SELECT 42');
   await page.keyboard.type(' ');
@@ -98,6 +110,35 @@ test('installed assistants require their own grant, use only their conversation 
   const inlineRequests = await page.evaluate(() => (window as unknown as Host).__fieldworkTest.aiInlineRequests);
   expect(inlineRequests.at(-1)?.provider).toEqual({ kind: 'local', modelId: 'qwen-coder-7b' });
   expect(await page.evaluate(() => (window as unknown as Host).__fieldworkTest.executed)).toEqual([]);
+});
+
+test('another window can choose and approve Google while Codex completes this window’s request', async ({ page }) => {
+  const settings = await select(page, 'codex');
+  await settings.getByRole('button', { name: 'Allow OpenAI Codex', exact: true }).click();
+  await settings.getByRole('button', { name: 'Done' }).click();
+  await page.evaluate(() => (window as unknown as Host).__fieldworkTest.holdAiChat());
+  await send(page, 'Finish this Codex turn.');
+  await expect.poll(async () => (await requests(page)).length).toBe(1);
+
+  const sibling = await page.context().newPage();
+  await sibling.goto('/');
+  await expect(sibling.getByRole('button', { name: 'Projects', exact: true })).toBeEnabled();
+  const otherSettings = await select(sibling, 'gemini');
+  await otherSettings.getByRole('button', { name: 'Allow Google Antigravity' }).click();
+  await otherSettings.getByRole('button', { name: 'Done' }).click();
+  await page.evaluate(() => (window as unknown as Host).__fieldworkTest.releaseAiChat({ text: 'Finished in the original window.' }));
+  await expect(panel(page).getByRole('log')).toContainText('Finished in the original window.');
+  expect(await page.evaluate(() => (window as unknown as Host).__fieldworkTest.getAiChatCancels())).toBe(0);
+  await expect(panel(page)).toContainText('OpenAI Codex');
+
+  await page.evaluate(() => (window as unknown as Host).__fieldworkTest.holdAiChat());
+  await send(page, 'Revoke this Codex turn.');
+  await expect.poll(async () => (await requests(page)).length).toBe(2);
+  const revoke = await select(sibling, 'codex');
+  await revoke.getByRole('button', { name: 'Revoke OpenAI Codex access' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as Host).__fieldworkTest.getAiChatCancels())).toBe(1);
+  await expect(panel(page).getByRole('log')).toContainText('Stopped. This response was not applied.');
+  await sibling.close();
 });
 
 test('revoking an installed assistant during chat cancels the request and ignores late grants and results', async ({ page }) => {

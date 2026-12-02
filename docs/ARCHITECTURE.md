@@ -8,21 +8,24 @@ When a user runs a query, the renderer captures the SQL, source and session befo
 
 | Area | Main files and responsibility |
 | --- | --- |
-| UI orchestration | `src/renderer/App.tsx`, `sessionController.ts`, `consoleSessions.ts`, `databaseSessionApi.ts`: per-session operation state, explicit API ownership, captured execution requests, results and transaction guards. |
+| Workspace | `src/renderer/App.tsx` connects project, console and result state. `useWorkbenchLayout.ts` owns pane sizing and visibility. `useWorkspaceShortcuts.ts` dispatches keyboard shortcuts and native menu actions. |
+| Query execution | `useQueryActions.tsx` captures the target console and SQL for the execution chooser, parameters and plan dialogs. `sessionController.ts`, `consoleSessions.ts` and `databaseSessionApi.ts` own session selection, connection transitions, result lifetimes and transaction guards. |
 | Editor | `Editor.tsx`, `editorViewState.ts`, `sqlAnalysis.ts`, `sqlDiagnostics.ts`, `sqlStatements.ts`, `ExecutionChooser.tsx`: CodeMirror sessions, persisted selection/scroll, exact selections, statement ranges, chooser and error positions. |
-| Result views | `EditableGrid.tsx`, `ResultTabs.tsx`, `gridDrafts.ts`, `gridSelection.ts`, `gridView.ts`, `pinnedResults.ts`: drafts and view state by stable result identity. |
+| Result views | `EditableGrid.tsx`, `ResultTabs.tsx`, `gridDrafts.ts`, `gridSelection.ts`, `gridView.ts` and `pinnedResults.ts` keep drafts and view state by result identity. `gridImport.ts` stages imported cells against the captured row order. |
 | Recovery | `gridRecovery.ts`, `RecoveryDialog.tsx`, `src/shared/recovery.ts`; Rust `projects.rs`: bounded unsent-edit snapshots for review/copy, without live grid capabilities or automatic SQL execution. |
 | Explorer | `DatabaseExplorer.tsx`, `explorerTree.ts`, `catalogCache.ts`; Rust `catalog.rs`: summary/detail loading, metadata revision invalidation, catalog indexing and visible-row windowing. |
 | Completion | `completion.ts`, `completionScope.ts`, `completionContext.ts`, `completionJoins.ts`, `sqlTypeInference.ts`, `completionLearning.ts`: scope/type heuristics, candidates and local accepted-choice ranking. |
-| SQL navigation | `sqlNavigation.ts`, `definitionNavigation.ts`, `sqlUsages.ts`; Rust `definitions.rs` and `project_sql.rs`: server DDL, local declarations and project-folder usages. |
+| SQL navigation | `sqlNavigation.ts`, `definitionNavigation.ts`, `sqlUsages.ts`; Rust `definitions.rs` and `project_sql.rs`: server DDL, local declarations and project-folder usages. `useWorkspaceNavigation.ts` coordinates navigation history, target lookup and project-file navigation. |
 | Native API | `src/shared/types.ts`, renderer `api.ts`, `src-tauri/src/lib.rs`, `build.rs`, capabilities and generated permissions: keep command names/contracts in agreement. |
-| Database | `database.rs`, `grid.rs`, `result_export.rs`: query/control connections, cancellation, parameterized server filters/pages, streaming exports, editable results and real transactions. |
+| SQL files | [sql_files.rs](../src-tauri/src/sql_files.rs) handles reading scripts and atomically replacing saved files. The native open and save commands own the file choosers. |
+| Database | `database.rs`, `grid.rs` and `result_export.rs` handle connections, transactions, editable results and exports. [grid/results.rs](../src-tauri/src/grid/results.rs) streams query results and server pages within the display budget. |
 | SSH | `ssh.rs`: forwarded connections, authentication and host-key verification. |
-| Projects | renderer `useWorkspace.ts`; Rust `projects.rs`, `windows.rs`: atomic project storage, multiwindow ownership, merged saves and all-session transition guards. |
+| Projects | renderer `useWorkspace.ts`; Rust `projects.rs`, `windows.rs`: atomic project storage, multiwindow ownership, merged saves and all-session transition guards. Project creation returns the saved workspace and an optional window warning so opening can be retried independently. |
 | External credentials | `secret_sources.rs`, renderer `SecretInput.tsx`: typed secret references, signed 1Password CLI calls, bounded metadata/secret resolution and environment sources. |
 | Credentials | `credentials.rs`, `credential_broker.rs`, `broker/BirdSQLCredentials.swift`: target-bound Keychain entries and verified helper IPC. |
 | Updates | renderer `useUpdates.ts`, `UpdateDialog.tsx`; Rust `updates.rs`, `shutdown.rs`: signed packages, exact helper/signature checks and coordinated save/restart; `scripts/updater.mjs`: post-stapling archive/feed generation. |
 | AI workspace | `AssistantPanel.tsx`, `inlineCompletion.ts`, `aiContext.ts`, `AiSettings.tsx`, `useAiWorkspace.ts`; Rust `ai.rs`, `ai_cloud.rs`, `assistant.rs`, `local_inference.rs`: automatic completion, captured contextual chat, provider consent, warm local inference and scoped cancellation. `QueryAssistant.tsx` retains the explicit Build Query workflow. |
+| Installed assistants | `ai_grants.rs` stores per-provider consent. `ai_installed.rs` routes SQL chat to Codex or Google Antigravity. `ClaudeTerminal.tsx` and `ai_claude.rs` manage the interactive Claude Code terminal. |
 | DataGrip import | `datagrip.rs`, `datagrip_batch.rs`, `datagrip_credentials.rs`: XML/ZIP/project discovery, SSH references and bounded Keychain migration. |
 | Project MCP | `mcp.rs`, `ProjectWindows::with_open_projects`, `main.rs --mcp`: stdio tools for creating and editing projects, routed through the running application; see [Project MCP server](MCP.md). |
 | Build | `scripts/tauri.mjs`, `signing.mjs`, `credential-broker.mjs`, `toolchain.mjs`: persistent local signing, frozen helper and optional local Rust caches. |

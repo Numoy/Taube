@@ -95,7 +95,13 @@ pub(super) fn result(mut result: QueryResult) -> QueryResult {
             descriptor.read_only = true;
         }
         if !statement.columns.is_empty() {
-            statement.read_only_reason = Some("This data source is configured as read only. Sorting, filtering and paging remain available.".into());
+            statement.read_only_reason.get_or_insert_with(|| {
+                if statement.page.is_some() {
+                    "This data source is configured as read only. Sorting, filtering and paging remain available."
+                } else {
+                    "This data source is configured as read only."
+                }.into()
+            });
         }
     }
     result

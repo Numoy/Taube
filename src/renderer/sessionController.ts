@@ -1,5 +1,6 @@
 import { relatedRecordFilters, type RelatedRecordRequest } from './relatedRecords';
-import type { AppError, ConnectionInfo, QueryResult, Reply, SchemaInfo, TransactionStatus } from '../shared/types';
+import { serverIdentity, sessionIdentity } from './connectionIdentity';
+import type { AppError, ConnectionConfig, ConnectionInfo, QueryResult, Reply, SchemaInfo, TransactionStatus } from '../shared/types';
 import type { DatabaseSessionApi } from './databaseSessionApi';
 import type { GridDraft } from './gridDrafts';
 
@@ -49,6 +50,28 @@ export class SessionController {
     if (field === 'profileId') this.profileIdRef.current = this.profileId;
     if (field === 'transaction') this.transactionRef.current = this.transaction;
     this.changed();
+  }
+
+  async prepareQueryTarget(profileId: string, config: ConnectionConfig, qualifiedTable: boolean): Promise<Reply<'ready' | 'connect' | 'stale'>> {
+    const connection = this.connection;
+    const previousTarget = this.target.current;
+    const target = sessionIdentity(config);
+    if (connection && this.profileId === profileId && previousTarget) {
+      if (previousTarget === target) return { ok: true, value: 'ready' };
+      const currentConfig = JSON.parse(previousTarget) as ConnectionConfig;
+      if (serverIdentity(currentConfig) === serverIdentity(config)) {
+        if (qualifiedTable) return { ok: true, value: 'ready' };
+        if (this.transactionRef.current.state !== 'idle') return { ok: false, error: { message: 'Commit or roll back the current transaction before changing schemas.' } };
+        const response = await this.api.setSearchPath(config.searchPath ?? null);
+        if (this.target.current !== previousTarget || this.connection?.sessionId !== connection.sessionId) return { ok: true, value: 'stale' };
+        if (!response.ok) return response;
+        this.target.current = target;
+        this.set('metadata', previous => previous ? { ...previous, searchPath: response.value } : previous);
+        return { ok: true, value: 'ready' };
+      }
+    }
+    if (this.transactionRef.current.state !== 'idle') return { ok: false, error: { message: 'Commit or roll back the current transaction before changing connections.' } };
+    return { ok: true, value: 'connect' };
   }
 
   manageResults(retain: string[], isCurrent: () => boolean): Promise<Reply<void>> {

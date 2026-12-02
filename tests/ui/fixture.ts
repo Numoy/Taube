@@ -72,6 +72,7 @@ const test = base.extend({ page: async ({ page }, use) => {
     const credentialWaiters: (() => void)[] = [];
     let changedHost = false;
     let failWorkspaceSave = false;
+    let failProjectWindow = false;
     let failDisconnect = false;
     let disconnects = 0;
     let destroyed = 0;
@@ -124,20 +125,26 @@ const test = base.extend({ page: async ({ page }, use) => {
     let lateAiChatCancel = false;
     let aiChatPending: { id: string; request: AiChatRequest; resolve(value: AiChatResponse): void; reject(message: string): void } | null = null;
     let aiChatResponse: AiChatResponse = { text: 'This query selects the customer display names.', sql: 'SELECT display_name FROM public.customers;', validated: false, validationError: null, elapsedMs: 32, contextTables: [], schemaInspected: false, catalogTableCount: null };
-    const installedAssistants: InstalledAssistantStatus = {
+    const installedKey = 'test-installed-assistants';
+    const defaultAssistants: InstalledAssistantStatus = {
       revision: 0,
       providers: [
-        { id: 'codex', installed: true, approved: false },
-        { id: 'gemini', installed: true, approved: false },
-        { id: 'claude', installed: true, approved: false },
+        { id: 'codex', revision: 0, installed: true, approved: false },
+        { id: 'gemini', revision: 0, installed: true, approved: false },
+        { id: 'claude', revision: 0, installed: true, approved: false },
       ],
     };
+    function readInstalledAssistants(): InstalledAssistantStatus {
+      const saved = localStorage.getItem(installedKey);
+      return saved ? JSON.parse(saved) : structuredClone(defaultAssistants);
+    }
     let aiCloud: AiCloudStatus = { config: JSON.parse(localStorage.getItem('test-ai-cloud-config') ?? '{"enabled":false,"baseUrl":"https://api.openai.com/v1","model":"","inlineModel":"","approvedForSqlSchema":false,"secretSource":null}'), sessionKeyPresent: false, revision: 0 };
     Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', { value: { unregisterListener: (event: string, id: number) => eventCallbacks.get(event)?.delete(id) } });
     const savedFiles: Record<string, unknown>[] = [];
     const copied: string[] = [];
     Object.defineProperty(window, '__fieldworkTest', { value: { credentialSaves, credentialLoads, credentialDeletes, setFailCredentials: (value: boolean) => { failCredentials = value; }, holdCredentialLoads: () => { holdCredentialLoads = true; }, releaseCredentialLoads: () => { holdCredentialLoads = false; credentialWaiters.splice(0).forEach(resolve => resolve()); }, executed, openedTables, connected, introspected, introspectedObjects, testedConnections, savedFiles, copied, emitEvent, openedWindows, getDestroyed: () => destroyed, holdWorkspaceSaves: () => { holdSaves = true; }, pendingSaves: () => saveWaiters.length, releaseWorkspaceSaves: () => { holdSaves = false; saveWaiters.splice(0).forEach(resolve => resolve()); }, emitClose: () => callbacks.get(closeCallback)?.({ event: 'tauri://close-requested', id: 1 }), getDisconnects: () => disconnects, setFailWorkspaceSave: (value: boolean) => { failWorkspaceSave = value; }, setFailDisconnect: (value: boolean) => { failDisconnect = value; }, emitMenuAction: (payload: string) => callbacks.get(menuCallback)?.({ event: 'menu-action', id: 1, payload }), setChangedHost: () => { changedHost = true; } } });
     Object.assign((window as unknown as { __fieldworkTest: object }).__fieldworkTest, { dataGripCredentialImports, setDataGripCredentialMode: (value: typeof dataGripCredentialMode) => { dataGripCredentialMode = value; }, setImportPreview: (value: ImportResult | null) => { importPreview = value; } });
+    Object.assign((window as unknown as { __fieldworkTest: object }).__fieldworkTest, { setFailProjectWindow: (value: boolean) => { failProjectWindow = value; } });
     Object.assign((window as unknown as { __fieldworkTest: object }).__fieldworkTest, { shutdownCalls, setUpdate, getUpdateChecks: () => updateChecks, getUpdateDownloads: () => updateDownloads, getUpdateInstalls: () => Number(localStorage.getItem('test-update-installs') ?? 0), setFailUpdateCheck: (value: boolean) => { failUpdateCheck = value; }, setFailUpdateDownload: (value: boolean) => { failUpdateDownload = value; }, holdUpdateDownload: () => { holdUpdateDownload = true; }, releaseUpdateDownload: () => { holdUpdateDownload = false; updateWaiters.splice(0).forEach(resolve => resolve()); } });
     Object.assign((window as unknown as { __fieldworkTest: object }).__fieldworkTest, { assistantRequests, getAssistantDownloads: () => assistantDownloads, getAssistantCancels: () => assistantCancels, setAssistantReady: () => { assistant.models.forEach(model => { model.ready = true; model.present = true; model.phase = 'ready'; model.downloaded = model.bytes; }); emitEvent('assistant-status', assistant); }, holdAssistant: () => { holdAssistant = true; }, releaseAssistant: (sql = 'SELECT display_name FROM public.customers;') => { holdAssistant = false; assistantPending?.resolve(sql); }, setLateAssistantCancel: (value: boolean) => { lateAssistantCancel = value; }, setFailAssistantDownload: (value: boolean) => { failAssistantDownload = value; } });
     Object.assign((window as unknown as { __fieldworkTest: object }).__fieldworkTest, {
@@ -188,6 +195,7 @@ const test = base.extend({ page: async ({ page }, use) => {
       if (event.key?.startsWith('test-quit-ack-')) completeShutdown();
       if (event.key === 'test-update-request') emitEvent('workspace-update', JSON.parse(event.newValue ?? '{}'));
       if (event.key === 'test-update-status') emitEvent('update-status', readUpdate());
+      if (event.key === installedKey && event.newValue) emitEvent('installed-assistants-changed', JSON.parse(event.newValue));
       if (event.key === 'test-workspace') emitEvent('projects-changed');
     });
     let rejectRunning: ((error: unknown) => void) | null = null;
@@ -202,16 +210,19 @@ const test = base.extend({ page: async ({ page }, use) => {
           if (aiChatPending?.id === args?.requestId) { aiChatCancels++; if (!lateAiChatCancel) aiChatPending?.reject('Operation canceled.'); return undefined; }
           assistantCancels++; if (assistantPending && assistantPending.id === args?.requestId && !lateAssistantCancel) assistantPending.reject('Operation canceled.'); return undefined;
         }
-        if (command === 'installed_assistant_status') return structuredClone(installedAssistants);
-        if (command === 'configure_installed_assistant') {
+        if (command === 'installed_assistant_status') return readInstalledAssistants();
+        if (command === 'configure_installed_assistant') return navigator.locks.request(installedKey, () => {
+          const installedAssistants = readInstalledAssistants();
           if (args?.expectedRevision !== installedAssistants.revision) throw 'Assistant settings changed in another window.';
           const grant = installedAssistants.providers.find(item => item.id === args?.provider);
           if (!grant || typeof args?.approved !== 'boolean') throw 'Invalid provider or grant.';
+          if (grant.approved === args.approved) return installedAssistants;
           grant.approved = args.approved;
-          installedAssistants.revision++;
+          grant.revision = ++installedAssistants.revision;
+          localStorage.setItem(installedKey, JSON.stringify(installedAssistants));
           emitEvent('installed-assistants-changed', structuredClone(installedAssistants));
-          return structuredClone(installedAssistants);
-        }
+          return installedAssistants;
+        });
         if (command === 'ai_cloud_status') return structuredClone(aiCloud);
         if (command === 'configure_ai_cloud') {
           const config = args?.config as AiCloudConfig;
@@ -321,7 +332,9 @@ const test = base.extend({ page: async ({ page }, use) => {
           if (holdSaves) await new Promise<void>(resolve => saveWaiters.push(resolve));
           const incoming = args?.workspace as WorkspaceState;
           const workspace = readWorkspace();
-          const project = incoming.projects.find(project => project.id === currentProjectId)!;
+          const project = incoming.projects.find(project => project.id === incoming.activeProjectId);
+          if (!project) throw 'No active project was supplied.';
+          if (project.id !== currentProjectId) throw 'This project belongs to a different window.';
           const current = workspace.projects.find(project => project.id === currentProjectId)!;
           const clean = JSON.parse(JSON.stringify(project)) as ProjectWorkspace;
           clean.name = current.name;
@@ -338,11 +351,13 @@ const test = base.extend({ page: async ({ page }, use) => {
           const workspace = readWorkspace();
           const project = args?.project as ProjectWorkspace;
           workspace.projects.push(project);
-          if (args?.separateWindow) { openedWindows.push(project.id); const owners = readOwners(); owners[`project-${project.id}`] = project.id; localStorage.setItem('test-window-owners', JSON.stringify(owners)); }
-          else { disconnects++; currentProjectId = project.id; workspace.activeProjectId = project.id; }
-          saveStore(workspace); return boundWorkspace();
+          if (!args?.separateWindow) { disconnects++; currentProjectId = project.id; workspace.activeProjectId = project.id; }
+          saveStore(workspace);
+          if (args?.separateWindow && !failProjectWindow) { openedWindows.push(project.id); const owners = readOwners(); owners[`project-${project.id}`] = project.id; localStorage.setItem('test-window-owners', JSON.stringify(owners)); }
+          return { workspace: boundWorkspace(), windowWarning: args?.separateWindow && failProjectWindow ? 'The project window could not be opened: window service unavailable.' : null };
         }
         if (command === 'open_project_window') {
+          if (failProjectWindow) throw 'The project window could not be opened: window service unavailable.';
           openedWindows.push(String(args?.id));
           const owners = readOwners();
           if (!Object.values(owners).includes(String(args?.id))) { owners[`project-${args?.id}`] = String(args?.id); localStorage.setItem('test-window-owners', JSON.stringify(owners)); }
