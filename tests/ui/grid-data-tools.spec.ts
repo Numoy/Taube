@@ -97,9 +97,38 @@ test('bulk paste previews excess rows instead of dropping them and can append al
   await dialog.getByLabel('Import destination', { exact: true }).selectOption('append');
   await dialog.getByRole('button', { name: 'Stage 3 rows', exact: true }).click();
   await expect(page.locator('.grid-row-added')).toHaveCount(3);
+  await expect(gridCell(page, 0, 1)).toHaveText('Ada Lovelace');
+  await expect(gridCell(page, 'new-3', 1)).toHaveText('Three');
   expect((await gridSnapshot(page)).working).toHaveLength(2);
   await page.getByRole('button', { name: 'Rollback transaction', exact: true }).click();
   await expect(page.locator('.grid-row-added')).toHaveCount(0);
+});
+
+test('reparsing a paste with a header replaces only the selected sorted and filtered rows', async ({ page }) => {
+  await openEditableGrid(page, true, 8);
+  const sort = page.getByRole('button', { name: 'Sort by id', exact: true });
+  await sort.click();
+  await sort.click();
+  await page.getByLabel('Filter result rows', { exact: true }).fill('Person');
+  const start = gridCell(page, 3, 1);
+  await start.click();
+  await start.evaluate(element => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', 'display_name;email\nFour updated;four@example.test\nThree updated;three@example.test');
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  });
+  const dialog = page.getByRole('dialog', { name: 'Import rows preview' });
+  await expect(dialog.getByRole('alert')).toContainText('Only 2 loaded rows');
+  await dialog.getByLabel('Import delimiter', { exact: true }).selectOption(';');
+  await dialog.getByLabel('First row contains column names').check();
+  await dialog.getByRole('button', { name: 'Map matching column names' }).click();
+  await dialog.getByRole('button', { name: 'Stage 2 rows', exact: true }).click();
+  await expect(gridCell(page, 3, 1)).toHaveText('Four updated');
+  await expect(gridCell(page, 2, 2)).toHaveText('three@example.test');
+  await page.getByRole('button', { name: 'Submit changes', exact: true }).click();
+  const snapshot = await gridSnapshot(page);
+  expect(snapshot.submits[0]).toHaveLength(2);
+  expect(snapshot.working.slice(2, 5)).toEqual([['3', 'Three updated', 'three@example.test'], ['4', 'Four updated', 'four@example.test'], ['5', 'Person 5', null]]);
 });
 
 test('JSON, enum, arrays and multiline editors validate values and preserve canceled drafts', async ({ page }) => {

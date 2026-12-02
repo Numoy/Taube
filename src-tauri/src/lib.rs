@@ -18,10 +18,14 @@ pub mod ddl_export;
 pub mod definitions;
 mod diagnostics;
 pub mod grid;
+#[cfg(test)]
+mod ipc_tests;
 mod local_inference;
 mod mcp;
 pub mod pg_tools;
 pub mod portable_project;
+#[cfg(test)]
+mod project_creation_tests;
 pub mod project_sql;
 pub mod projects;
 pub mod result_export;
@@ -254,9 +258,9 @@ async fn introspect_table(
 }
 
 #[tauri::command]
-async fn close_database_session(
+async fn close_database_session<R: Runtime>(
     state: State<'_, ProjectWindows>,
-    window: WebviewWindow,
+    window: WebviewWindow<R>,
     session_id: String,
 ) -> Result<(), AppError> {
     state
@@ -265,9 +269,9 @@ async fn close_database_session(
 }
 
 #[tauri::command]
-async fn database_session_statuses(
+async fn database_session_statuses<R: Runtime>(
     state: State<'_, ProjectWindows>,
-    window: WebviewWindow,
+    window: WebviewWindow<R>,
 ) -> Result<Vec<windows::DatabaseSessionStatus>, String> {
     state.database_session_statuses(window.label()).await
 }
@@ -717,7 +721,7 @@ async fn export_csv(app: tauri::AppHandle, csv: String) -> Result<bool, String> 
     .map_err(|error| error.to_string())?
 }
 
-fn profiles_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+fn profiles_path<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<std::path::PathBuf, String> {
     app.path()
         .app_data_dir()
         .map(|path| path.join("connections.json"))
@@ -743,7 +747,7 @@ async fn save_profiles(
         .map_err(|error| error.to_string())?
 }
 
-fn workspace_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+fn workspace_path<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<std::path::PathBuf, String> {
     app.path()
         .app_data_dir()
         .map(|path| path.join("projects.json"))
@@ -797,7 +801,7 @@ fn configure_completion_learning(
     Ok(value)
 }
 
-fn workspace_title(window: &WebviewWindow, workspace: &WorkspaceState) {
+fn workspace_title<R: Runtime>(window: &WebviewWindow<R>, workspace: &WorkspaceState) {
     if let Some(project) = workspace
         .projects
         .iter()
@@ -931,7 +935,11 @@ async fn delete_credentials(
     .map_err(|_| "The Keychain operation could not complete.".to_string())?
 }
 
-fn project_window(app: &tauri::AppHandle, caller: &str, id: &str) -> Result<(), String> {
+fn project_window<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    caller: &str,
+    id: &str,
+) -> Result<(), String> {
     let state = app.state::<ProjectWindows>();
     if let Some(label) = state.owner(id)
         && let Some(window) = app.get_webview_window(&label)
@@ -967,9 +975,9 @@ fn project_window(app: &tauri::AppHandle, caller: &str, id: &str) -> Result<(), 
 }
 
 #[tauri::command]
-async fn open_project_window(
-    app: tauri::AppHandle,
-    window: WebviewWindow,
+async fn open_project_window<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    window: WebviewWindow<R>,
     state: State<'_, ProjectWindows>,
     id: String,
 ) -> Result<WorkspaceState, String> {
@@ -1022,19 +1030,33 @@ async fn switch_project(
 }
 
 #[tauri::command]
-async fn create_project(
-    app: tauri::AppHandle,
-    window: WebviewWindow,
+async fn create_project<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    window: WebviewWindow<R>,
     state: State<'_, ProjectWindows>,
     project: ProjectWorkspace,
     separate_window: bool,
-) -> Result<WorkspaceState, String> {
+) -> Result<projects::ProjectCreation, String> {
+    create_project_with_window(&app, &window, &state, project, separate_window, |id| {
+        project_window(&app, window.label(), id)
+    })
+    .await
+}
+
+async fn create_project_with_window<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    window: &WebviewWindow<R>,
+    state: &ProjectWindows,
+    project: ProjectWorkspace,
+    separate_window: bool,
+    open_window: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<projects::ProjectCreation, String> {
     let _operation = state.operations.lock().await;
     let id = project.id.clone();
     let mutate = || {
         state.add(
-            &workspace_path(&app)?,
-            &profiles_path(&app)?,
+            &workspace_path(app)?,
+            &profiles_path(app)?,
             window.label(),
             project,
             !separate_window,
@@ -1045,12 +1067,17 @@ async fn create_project(
     } else {
         state.disconnect_after(window.label(), mutate).await?
     };
-    if separate_window {
-        project_window(&app, window.label(), &id)?;
-    }
-    workspace_title(&window, &workspace);
+    let window_warning = if separate_window {
+        open_window(&id).err()
+    } else {
+        None
+    };
+    workspace_title(window, &workspace);
     let _ = app.emit("projects-changed", ());
-    Ok(workspace)
+    Ok(projects::ProjectCreation {
+        workspace,
+        window_warning,
+    })
 }
 
 #[tauri::command]
@@ -1292,7 +1319,7 @@ pub fn migrate_datagrip_passwords(
 ) -> Result<Vec<datagrip_credentials::CredentialImportResult>, String> {
     #[cfg(target_os = "macos")]
     {
-        let context = application_context();
+        let context = application_context::<tauri::Wry>();
         let identity = context.config().identifier.clone();
         let home = std::env::var_os("HOME")
             .ok_or_else(|| "The application data directory is unavailable.".to_string())?;
@@ -1340,7 +1367,10 @@ fn home_and_identity() -> Result<(std::path::PathBuf, String), String> {
         .ok_or_else(|| "The application data directory is unavailable.".to_string())?;
     Ok((
         std::path::PathBuf::from(home),
-        application_context().config().identifier.clone(),
+        application_context::<tauri::Wry>()
+            .config()
+            .identifier
+            .clone(),
     ))
 }
 
@@ -1393,7 +1423,7 @@ fn read_shared_database(
     tauri::async_runtime::block_on(mcp::read_database(config, tool, arguments))
 }
 
-fn application_context() -> tauri::Context<tauri::Wry> {
+fn application_context<R: Runtime>() -> tauri::Context<R> {
     tauri::generate_context!()
 }
 
@@ -1604,30 +1634,55 @@ async fn import_project_package(
     .map_err(|_| "Project import could not finish.".to_string())?
 }
 
+#[derive(Debug, PartialEq)]
+enum SqlFileDialog {
+    Open,
+    Save,
+}
+
+fn choose_sql_file<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    dialog: SqlFileDialog,
+) -> Result<Option<std::path::PathBuf>, String> {
+    #[cfg(test)]
+    if let Some(choices) = app.try_state::<ipc_tests::SqlFileChoices>() {
+        return Ok(choices.take(dialog));
+    }
+    let picker = app.dialog().file().add_filter("SQL", &["sql"]);
+    let (selected, unavailable) = match dialog {
+        SqlFileDialog::Open => (
+            picker.set_title("Open SQL file").blocking_pick_file(),
+            "The selected SQL file is unavailable.",
+        ),
+        SqlFileDialog::Save => (
+            picker
+                .set_title("Save SQL file")
+                .set_file_name("query.sql")
+                .blocking_save_file(),
+            "The selected SQL destination is unavailable.",
+        ),
+    };
+    selected
+        .map(|file| file.into_path().map_err(|_| unavailable.to_string()))
+        .transpose()
+}
+
 #[tauri::command]
-async fn open_sql_file(app: tauri::AppHandle) -> Result<Option<sql_files::SqlFile>, String> {
+async fn open_sql_file<R: Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Option<sql_files::SqlFile>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let selected = app
-            .dialog()
-            .file()
-            .set_title("Open SQL file")
-            .add_filter("SQL", &["sql"])
-            .blocking_pick_file();
-        let Some(selected) = selected else {
-            return Ok(None);
-        };
-        let path = selected
-            .into_path()
-            .map_err(|_| "The selected SQL file is unavailable.".to_string())?;
-        sql_files::read(&path).map(Some)
+        choose_sql_file(&app, SqlFileDialog::Open)?
+            .map(|path| sql_files::read(&path))
+            .transpose()
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-async fn save_sql_file(
-    app: tauri::AppHandle,
+async fn save_sql_file<R: Runtime>(
+    app: tauri::AppHandle<R>,
     path: Option<String>,
     sql: String,
 ) -> Result<Option<sql_files::SavedSqlFile>, String> {
@@ -1635,25 +1690,13 @@ async fn save_sql_file(
         return Err("SQL files must be 2 MiB or smaller.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let path = match path {
-            Some(path) => std::path::PathBuf::from(path),
-            None => {
-                let selected = app
-                    .dialog()
-                    .file()
-                    .set_title("Save SQL file")
-                    .set_file_name("query.sql")
-                    .add_filter("SQL", &["sql"])
-                    .blocking_save_file();
-                let Some(selected) = selected else {
-                    return Ok(None);
-                };
-                selected
-                    .into_path()
-                    .map_err(|_| "The selected SQL destination is unavailable.".to_string())?
-            }
+        let selected = match path {
+            Some(path) => Some(std::path::PathBuf::from(path)),
+            None => choose_sql_file(&app, SqlFileDialog::Save)?,
         };
-        sql_files::write(&path, &sql).map(Some)
+        selected
+            .map(|path| sql_files::write(&path, &sql))
+            .transpose()
     })
     .await
     .map_err(|error| error.to_string())?

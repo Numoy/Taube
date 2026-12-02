@@ -15,7 +15,7 @@ import { GridCellDialog } from './GridCellDialog';
 import { GridFilterDialog } from './GridFilterDialog';
 import { GridExportDialog } from './GridExportDialog';
 import { GridImportDialog, type GridImportPreview } from './GridImportDialog';
-import { gridImportByteLimit, parseGridImport } from './gridImport';
+import { gridImportByteLimit, gridImportRowLimit, gridPasteTarget, parseGridImport, stageGridImport } from './gridImport';
 import { relatedRecordChoices, type RelatedRecordChoice, type RelatedRecordRequest } from './relatedRecords';
 import { RecordInspector } from './RecordInspector';
 import { GridTransactionStatus } from './GridTransactionStatus';
@@ -309,14 +309,16 @@ export default function EditableGrid(props: EditableGridProps) {
       const startingRow = selectionMode === 'cells' ? rectangle.rows[0] ?? cell.row : cell.row;
       const startingColumn = selectionMode === 'cells' ? rectangle.columns[0] ?? cell.column : cell.column;
       const index = rows.findIndex(row => row.id === startingRow);
-      const mapping = matrix[0].map((_, offset) => visibleColumns[visibleColumns.indexOf(startingColumn) + offset] ?? -1);
+      const columnIndex = visibleColumns.indexOf(startingColumn);
+      if (index < 0 || columnIndex < 0) return;
+      const mapping = matrix[0].map((_, offset) => visibleColumns[columnIndex + offset] ?? -1);
       if (matrix.length === 1 && matrix[0].length === 1 && mapping[0] >= 0 && !editable.columns[mapping[0]].generated) {
         const value = { kind: 'value' as const, value: matrix[0][0].text };
         const failure = validateGridValue(editable.columns[mapping[0]], value);
         if (failure) { setError(failure); return; }
         changeDraft(setGridCell(draft, rows[index], mapping[0], value, statement.rows));
       } else {
-        setImportPreview({ text, delimiter: '\t', mapping: mapping.map(column => editable.columns[column]?.generated ? -1 : column), targetRows: rows.slice(index).map(row => row.id) });
+        setImportPreview({ statement, text, delimiter: '\t', mapping: mapping.map(column => editable.columns[column]?.generated ? -1 : column), target: gridPasteTarget(rows, index) });
       }
       setError(''); setEditor(null);
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
@@ -332,32 +334,16 @@ export default function EditableGrid(props: EditableGridProps) {
       const delimiter = /\.tsv$/i.test(file.name) ? '\t' : ',';
       const source = parseGridImport(text, delimiter);
       const mapping = source[0].map(cell => editable.columns.findIndex(column => !column.generated && column.name === cell.text));
-      setImportPreview({ text, delimiter, mapping, targetRows: [], fileName: file.name });
+      setImportPreview({ statement: owner, text, delimiter, mapping, fileName: file.name });
       setError('');
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
   }
 
   function applyImport(values: { column: number; value: GridValue }[][], append: boolean) {
     if (!editable || !importPreview || locked) return 'Finish the current operation before importing.';
-    const targets = importPreview.targetRows.map(id => allRows.find(row => row.id === id));
-    if (!append && values.some((_, index) => !targets[index] || targets[index]!.deleted)) return 'The destination rows changed or include a deleted row. Choose another selection.';
-    let next = draft;
-    if (append) {
-      const inserted = values.map((values, index) => {
-        const cells: GridValue[] = Array.from({ length: statement.columns.length }, () => ({ kind: 'default' }));
-        for (const { column, value } of values) cells[column] = value;
-        return { id: `new-${draft.nextId + index}`, cells };
-      });
-      next = { ...draft, nextId: draft.nextId + values.length, inserted: [...draft.inserted, ...inserted] };
-    }
-    else for (const [index, cells] of values.entries()) {
-      let row = targets[index];
-      for (const { column, value } of cells) {
-        if (row!.inserted) row = { ...row!, inserted: next.inserted.find(item => item.id === row!.id)! };
-        next = setGridCell(next, row!, column, value, statement.rows);
-      }
-    }
-    if (gridDraftCount(next) > 5000) return 'A submission supports at most 5,000 changed rows. Submit or revert existing edits, or split the import. No rows were imported.';
+    const next = stageGridImport(draft, values, importPreview.statement, pasteState.current.statement, append ? 'append' : importPreview.target);
+    if (typeof next === 'string') return next;
+    if (gridDraftCount(next) > gridImportRowLimit) return 'A submission supports at most 5,000 changed rows. Submit or revert existing edits, or split the import. No rows were imported.';
     changeDraft(next); setImportPreview(null); setEditor(null); setError('');
     if (append) setResultPage(Math.floor((allRows.length + values.length - 1) / loadedPageSize));
     return null;

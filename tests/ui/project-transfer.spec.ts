@@ -99,6 +99,28 @@ test('imported preferences require opt-in and a separate project window preserve
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
+test('a persisted import closes successfully when its new window fails and opens the saved drafts on recovery', async ({ page }) => {
+  await installTransferMock(page, packageFixture());
+  await page.evaluate(() => (window as unknown as { __fieldworkTest: { setFailProjectWindow(value: boolean): void } }).__fieldworkTest.setFailProjectWindow(true));
+  const dialog = await openTransfer(page, 'Import');
+  await dialog.getByLabel('Open in a new window').check();
+  await dialog.getByLabel('Apply included application preferences on this Mac').check();
+  await dialog.getByRole('button', { name: 'Import as new project', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  const warning = page.getByRole('status', { name: 'Project saved', exact: true });
+  await expect(warning).toContainText('“Default (2)” was saved.');
+  await warning.getByRole('button', { name: 'Open saved project', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Projects', exact: true })).toContainText('Default (2)');
+  await expect(page.getByRole('textbox', { name: 'SQL editor' })).toContainText('SELECT 42;');
+  await expect(warning).not.toBeVisible();
+  const result = await page.evaluate(() => { const host = window as unknown as TransferHost; return { creates: host.projectTransfers.filter(call => call.command === 'create_project').length, workspace: JSON.parse(localStorage.getItem('test-workspace')!) as WorkspaceState, executed: host.__fieldworkTest.executed }; });
+  expect(result.creates).toBe(1);
+  expect(result.workspace.projects).toHaveLength(2);
+  expect(result.workspace.projects[1].tabs.map(tab => tab.sql)).toEqual(['SELECT 41;', 'SELECT 42;']);
+  expect(result.executed).toEqual([]);
+});
+
 test('export captures unsaved SQL and attached files while excluding private state and optional preferences', async ({ page }) => {
   const value = packageFixture();
   value.project.tabs.forEach(tab => { tab.transactionInterrupted = false; tab.selectedPinnedResultId = null; });

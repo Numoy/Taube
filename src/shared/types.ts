@@ -281,6 +281,14 @@ export interface WorkspaceState {
   activeProjectId: string;
   projects: ProjectWorkspace[];
 }
+export interface ProjectCreation {
+  workspace: WorkspaceState;
+  windowWarning: string | null;
+}
+export interface ProjectWindowWarning {
+  projectId: string;
+  message: string;
+}
 export interface CompletionSelectionContext {
   scope: string;
   context: string;
@@ -417,7 +425,7 @@ export interface BirdSQLApi {
   saveWorkspace(workspace: WorkspaceState): Promise<Reply<WorkspaceState>>;
   openProjectWindow(id: string): Promise<Reply<WorkspaceState>>;
   switchProject(id: string): Promise<Reply<WorkspaceState | null>>;
-  createProject(project: ProjectWorkspace, separateWindow: boolean): Promise<Reply<WorkspaceState>>;
+  createProject(project: ProjectWorkspace, separateWindow: boolean): Promise<Reply<ProjectCreation>>;
   exportProjectPackage(packageValue: PortableProject): Promise<Reply<boolean>>;
   importProjectPackage(): Promise<Reply<PortableProject | null>>;
   renameProject(name: string): Promise<Reply<WorkspaceState>>;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ImportedSource, ProjectWorkspace, Reply, WorkspaceState } from '../shared/types';
+import type { ImportedSource, ProjectWindowWarning, ProjectWorkspace, Reply, WorkspaceState } from '../shared/types';
 import { api } from './api';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
@@ -22,12 +22,14 @@ export function useWorkspace(snapshot: ProjectSnapshot, restore: (project: Proje
   const [ready, setReady] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState('');
+  const [windowWarning, setWindowWarning] = useState<ProjectWindowWarning | null>(null);
   const workspaceRef = useRef<WorkspaceState | null>(null);
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
   const callbacks = useRef({ restore });
   callbacks.current = { restore };
   const transitionRef = useRef(false);
+  const reloadSequence = useRef(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -73,8 +75,9 @@ export function useWorkspace(snapshot: ProjectSnapshot, restore: (project: Proje
     let unlisten: (() => void) | undefined;
     void listen('projects-changed', () => {
       if (transitionRef.current) return;
+      const sequence = ++reloadSequence.current;
       void api.loadWorkspace().then(response => {
-        if (disposed || !response.ok || transitionRef.current || !workspaceRef.current) return;
+        if (disposed || !response.ok || sequence !== reloadSequence.current || transitionRef.current || !workspaceRef.current) return;
         const current = capture();
         if (!current) return;
         publish({ ...response.value, projects: response.value.projects.map(project => project.id === current.activeProjectId ? { ...project, ...snapshotRef.current, profiles: cleanProfiles(snapshotRef.current.profiles) } : project) });
@@ -103,14 +106,15 @@ export function useWorkspace(snapshot: ProjectSnapshot, restore: (project: Proje
     return { ok: true, value: response.value.projects.find(project => project.id === next.activeProjectId)!.profiles };
   }, [capture, enqueue, publish]);
 
-  const transition = useCallback(async (mutate: () => Promise<Reply<WorkspaceState | null>>, closeIfRemoved = false) => {
+  const transition = useCallback(async (mutate: () => Promise<Reply<WorkspaceState | null>>, closeIfRemoved = false, onFailure: (message: string) => void = setError) => {
     if (!workspaceRef.current || transitionRef.current) return false;
+    reloadSequence.current++;
     transitionRef.current = true; setSwitching(true);
     try {
       if (!await flush()) return false;
       const previousId = workspaceRef.current!.activeProjectId;
       const response = await mutate();
-      if (!response.ok) { setError(response.error.message); return false; }
+      if (!response.ok) { onFailure(response.error.message); return false; }
       if (!response.value) { if (closeIfRemoved) await getCurrentWindow().destroy(); return true; }
       const next = response.value;
       setError('');
@@ -121,10 +125,27 @@ export function useWorkspace(snapshot: ProjectSnapshot, restore: (project: Proje
     } finally { transitionRef.current = false; setSwitching(false); }
   }, [flush, publish]);
 
-  const select = useCallback((id: string) => id === workspaceRef.current?.activeProjectId ? Promise.resolve(true) : transition(() => api.switchProject(id)), [transition]);
-  const add = useCallback((name: string, separateWindow = false) => transition(() => api.createProject(createProject(name), separateWindow)), [transition]);
-  const importProject = useCallback((project: ProjectWorkspace, separateWindow = false) => transition(() => api.createProject(project, separateWindow)), [transition]);
-  const openWindow = useCallback((id: string) => transition(() => api.openProjectWindow(id)), [transition]);
+  const clearWindowWarning = useCallback((id?: string) => setWindowWarning(current => !id || current?.projectId === id ? null : current), []);
+  const select = useCallback(async (id: string) => {
+    const opened = id === workspaceRef.current?.activeProjectId || await transition(() => api.switchProject(id));
+    if (opened) clearWindowWarning(id);
+    return opened;
+  }, [transition, clearWindowWarning]);
+  const importProject = useCallback((project: ProjectWorkspace, separateWindow = false) => transition(async () => {
+    const response = await api.createProject(project, separateWindow);
+    if (!response.ok) return response;
+    setWindowWarning(response.value.windowWarning ? { projectId: project.id, message: response.value.windowWarning } : null);
+    return { ok: true, value: response.value.workspace };
+  }), [transition]);
+  const add = useCallback((name: string, separateWindow = false) => importProject(createProject(name), separateWindow), [importProject]);
+  const openWindow = useCallback(async (id: string) => {
+    const opened = await transition(() => api.openProjectWindow(id), false, message => {
+      if (windowWarning?.projectId === id) setWindowWarning({ projectId: id, message });
+      else setError(message);
+    });
+    if (opened) clearWindowWarning(id);
+    return opened;
+  }, [transition, clearWindowWarning, windowWarning]);
   const rename = useCallback(async (name: string) => {
     if (transitionRef.current) return false;
     if (!await flush()) return false;
@@ -135,5 +156,5 @@ export function useWorkspace(snapshot: ProjectSnapshot, restore: (project: Proje
   }, [flush, publish]);
   const remove = useCallback(() => transition(() => api.removeProject(), true), [transition]);
 
-  return { workspace, ready, switching, lockedRef: transitionRef, error, flush, saveProfiles, select, add, importProject, rename, remove, openWindow };
+  return { workspace, ready, switching, lockedRef: transitionRef, error, windowWarning, clearWindowWarning, flush, saveProfiles, select, add, importProject, rename, remove, openWindow };
 }

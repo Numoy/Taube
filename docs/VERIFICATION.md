@@ -6,7 +6,7 @@ Pull requests targeting `main` and pushes to `main` run **Verify BirdSQL** on ma
 
 Changes to `main` go through a pull request. The branch must be up to date, review conversations must be resolved, and both `verify` and `New dependency vulnerabilities / osv-scan` must pass. A single maintainer can merge when these requirements are met. The ruleset also blocks force-pushes and deletion of the default branch. The [security policy](../SECURITY.md) describes the separate inventory scan and private reporting channel.
 
-The frontend, Rust backend and WebKit suites use synthetic projects and connections. The backend integration tests exercise real PostgreSQL and SSH paths. WebKit supplies controlled responses through the Tauri command interface.
+The frontend, Rust backend and WebKit suites use synthetic projects and connections. The backend integration tests exercise real PostgreSQL and SSH paths. WebKit supplies controlled responses through the Tauri command interface. Rust tests in `ipc_tests.rs` and `project_creation_tests.rs` also invoke native command handlers with the production capability manifest and isolated files. They cover SQL file choices, window permissions, per-window database sessions and recovery after a project saves but its window fails to open.
 
 ## Run the gates
 

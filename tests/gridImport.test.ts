@@ -1,9 +1,90 @@
 import { describe, expect, it } from 'vitest';
-import type { GridColumn } from '../src/shared/types';
-import { parseGridImport, validateGridImport } from '../src/renderer/gridImport';
+import type { GridColumn, StatementResult } from '../src/shared/types';
+import { gridPasteTarget, parseGridImport, stageGridImport, validateGridImport } from '../src/renderer/gridImport';
+import { addGridRow, deleteGridRows, emptyGridDraft, gridDisplayRows, setGridCell } from '../src/renderer/gridDrafts';
 import { gridArrayLiteral, normalizeGridInput, parseGridArray, validateGridValue } from '../src/renderer/gridCellTypes';
 
 const column = (dataType: string, extra: Partial<GridColumn> = {}): GridColumn => ({ name: 'value', nullable: true, generated: false, hasDefault: false, primaryKey: false, dataType, ...extra });
+
+describe('staging grid imports', () => {
+  const field = (column: number, value: string) => ({ column, value: { kind: 'value' as const, value } });
+
+  function statement(rows: unknown[][], width: number): StatementResult {
+    return { command: 'SELECT', columns: Array.from({ length: width }, (_, index) => ({ name: String(index), dataTypeId: 25 })), rows, rowCount: rows.length, truncated: false };
+  }
+
+  it('rejects replace and append when another statement occupies the same result slot', () => {
+    const owner = statement([['original']], 1);
+    const replacement = { ...owner, rows: [['replacement']] };
+    const draft = emptyGridDraft();
+    const target = gridPasteTarget(gridDisplayRows(owner.rows, draft), 0);
+    for (const destination of [target, 'append' as const]) {
+      expect(stageGridImport(draft, [[field(0, 'pasted')]], owner, replacement, destination)).toContain('result changed');
+    }
+    expect(draft).toEqual(emptyGridDraft());
+  });
+
+  it('reads no destination rows to preview and visits each pasted row once on a large page', () => {
+    const draft = emptyGridDraft();
+    const rows = Array.from({ length: 20000 }, (_, index) => [index, 'original']);
+    function trackRowReads<T>(items: T[]) {
+      let reads = 0;
+      const observed = new Proxy(items, {
+        get(array, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+          return Reflect.get(array, key, receiver);
+        },
+      });
+      return { observed, reads: () => reads };
+    }
+    const visible = trackRowReads(gridDisplayRows(rows, draft).reverse());
+    const originals = trackRowReads(rows);
+    const source = statement(originals.observed, 2);
+    const target = gridPasteTarget(visible.observed, 10);
+    expect(target.available).toBe(19990);
+    expect(visible.reads()).toBe(0);
+    for (const count of [2, 5000]) {
+      const readsBefore = visible.reads();
+      const values = Array.from({ length: count }, (_, index) => [field(1, String(index))]);
+      const result = stageGridImport(draft, values, source, source, target);
+      if (typeof result === 'string') throw new Error(result);
+      expect(visible.reads() - readsBefore).toBe(count);
+      expect(originals.reads() - readsBefore).toBe(count);
+      expect(Object.keys(result.updated)).toHaveLength(count);
+      expect(result.updated[19989][1]).toEqual(field(1, '0').value);
+      expect(result.updated[19990 - count][1]).toEqual(field(1, String(count - 1)).value);
+    }
+  });
+
+  it('merges pasted cells with the latest draft, reverts originals and keeps the prior draft intact', () => {
+    const rows = [[null, 'old', 'untouched']];
+    const source = statement(rows, 3);
+    let draft = addGridRow(emptyGridDraft(), 3);
+    const page = gridDisplayRows(rows, draft);
+    const target = gridPasteTarget(page, 0);
+    draft = setGridCell(draft, page[0], 0, field(0, 'before').value, rows);
+    draft = setGridCell(draft, page[1], 2, field(2, 'keep').value, rows);
+    const before = structuredClone(draft);
+    const values = [[{ column: 0, value: { kind: 'null' as const } }, field(1, 'after')], [field(0, 'first'), field(1, 'second')]];
+    const result = stageGridImport(draft, values, source, source, target);
+    expect(result).toEqual({ ...draft, updated: { 0: { 1: field(1, 'after').value } }, inserted: [{ id: 'new-1', cells: ['first', 'second', 'keep'].map(value => field(0, value).value) }] });
+    expect(draft).toEqual(before);
+  });
+
+  it('rejects the whole rectangle when a later target disappears or is marked for deletion', () => {
+    const rows = [['first'], ['second']];
+    const source = statement(rows, 1);
+    const captured = addGridRow(emptyGridDraft(), 1);
+    const page = gridDisplayRows(rows, captured);
+    for (const id of ['row-1', 'new-1']) {
+      const draft = deleteGridRows(captured, new Set([id]));
+      const before = structuredClone(draft);
+      const values = page.map(() => [field(0, 'replacement')]);
+      expect(stageGridImport(draft, values, source, source, gridPasteTarget(page, 0))).toContain('destination rows changed');
+      expect(draft).toEqual(before);
+    }
+  });
+});
 
 describe('grid import validation', () => {
   it('preserves embedded newlines, escaped quotes, empty strings and quoted sentinels', () => {

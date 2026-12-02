@@ -1,4 +1,4 @@
-import type { AppError, ChannelBindingMode, ConnectionConfig, TlsMode } from '../shared/types';
+import type { AppError, ChannelBindingMode, ConnectionConfig, ImportedSource, TlsMode } from '../shared/types';
 export function parseConnectionUrl(value: string): ConnectionConfig {
   const url = new URL(value.trim());
   if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error('Use a postgres:// or postgresql:// connection URL.');
@@ -26,4 +26,8 @@ export function parseConnectionUrl(value: string): ConnectionConfig {
 export function connectionErrorText(error: AppError, config: ConnectionConfig): string {
   const credentials = error.code === '28P01' ? config.credentialSources?.databasePassword ? 'The linked credential source supplied this connection’s database password. Check its reference and current value, or change Password source in Data Sources.' : config.password ? 'A database password was supplied for this attempt. Check Host, Port, Database and User against your database settings, and confirm the current database password. An SSH password is separate.' : 'No database password was supplied for this attempt. Enter the database password in General, choose a linked password source, or use Import saved passwords from DataGrip for an imported data source. An SSH password is separate.' : null;
   return [error.message, error.code ? (/^[A-Z0-9]{5}$/.test(error.code) ? `SQLSTATE ${error.code}` : error.code) : null, error.detail, error.hint, credentials].filter(Boolean).join(' ');
+}
+
+export function sourceSettingsBlocked(source: ImportedSource) {
+  return source.sshImportState === 'unresolved' || source.warnings.some(warning => warning.startsWith('Blocking:'));
 }

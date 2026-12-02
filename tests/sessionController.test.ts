@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ConnectionInfo, QueryResult, Reply, TransactionStatus } from '../src/shared/types';
+import { sessionIdentity } from '../src/renderer/connectionIdentity';
+import type { ConnectionConfig, ConnectionInfo, QueryResult, Reply, TransactionStatus } from '../src/shared/types';
 import type { DatabaseSessionApi } from '../src/renderer/databaseSessionApi';
 import { SessionController, type SessionQueryRequest } from '../src/renderer/sessionController';
 
@@ -19,6 +20,65 @@ const setup = (id = 'owner') => {
   const request: SessionQueryRequest = { tabId: `${id}-tab`, sql: 'SELECT 1', retain: ['pinned'], release: ['old'], isCurrent: () => true, isSessionCurrent: () => true, onStart: vi.fn(), onResult: vi.fn(), onError: vi.fn(), onSettled: vi.fn().mockResolvedValue(undefined) };
   return { api, session, request };
 };
+
+describe('preparing a captured query target', () => {
+  const config: ConnectionConfig = { name: 'Source', host: 'localhost', port: 5432, database: 'test', user: 'owner', password: '', tls: 'prefer', searchPath: 'public' };
+  const nextSchema = { ...config, searchPath: 'archive' };
+  function connected() {
+    const setSearchPath = vi.fn<DatabaseSessionApi['setSearchPath']>().mockResolvedValue({ ok: true, value: ['archive'] });
+    const session = new SessionController('console', { setSearchPath } as unknown as DatabaseSessionApi);
+    session.set('connection', { sessionId: 'first' } as ConnectionInfo);
+    session.set('profileId', 'source');
+    session.target.current = sessionIdentity(config);
+    session.set('metadata', { schemas: ['public', 'archive'], searchPath: ['public'], tables: [], routines: [] });
+    return { session, setSearchPath };
+  }
+
+  it('reuses the same target and lets qualified table reads keep the existing search path', async () => {
+    const { session, setSearchPath } = connected();
+    session.set('transaction', { state: 'transaction', gridPending: false });
+    expect(await session.prepareQueryTarget('source', config, false)).toEqual({ ok: true, value: 'ready' });
+    expect(await session.prepareQueryTarget('source', nextSchema, true)).toEqual({ ok: true, value: 'ready' });
+    expect(setSearchPath).not.toHaveBeenCalled();
+    expect(session.target.current).toBe(sessionIdentity(config));
+  });
+
+  it('changes the search path once and keeps the connection and published metadata in sync', async () => {
+    const { session, setSearchPath } = connected();
+    expect(await session.prepareQueryTarget('source', nextSchema, false)).toEqual({ ok: true, value: 'ready' });
+    expect(await session.prepareQueryTarget('source', nextSchema, false)).toEqual({ ok: true, value: 'ready' });
+    expect(setSearchPath).toHaveBeenCalledExactlyOnceWith('archive');
+    expect(session.target.current).toBe(sessionIdentity(nextSchema));
+    expect(session.metadata?.searchPath).toEqual(['archive']);
+    expect(session.connection?.sessionId).toBe('first');
+  });
+
+  it('requires reconnect for another saved source or server and protects a pending transaction', async () => {
+    const { session, setSearchPath } = connected();
+    for (const [source, target] of [['other', config], ['source', { ...config, database: 'other' }]] as const) {
+      expect(await session.prepareQueryTarget(source, target, true)).toEqual({ ok: true, value: 'connect' });
+    }
+    session.set('transaction', { state: 'transaction', gridPending: false });
+    expect(await session.prepareQueryTarget('other', config, false)).toMatchObject({ ok: false, error: { message: expect.stringContaining('before changing connections') } });
+    expect(await session.prepareQueryTarget('source', nextSchema, false)).toMatchObject({ ok: false, error: { message: expect.stringContaining('before changing schemas') } });
+    expect(setSearchPath).not.toHaveBeenCalled();
+  });
+
+  it('preserves native schema errors and discards late replies from a replaced connection', async () => {
+    const { session, setSearchPath } = connected();
+    const failure = { ok: false as const, error: { code: '3F000', message: 'schema missing' } };
+    setSearchPath.mockResolvedValueOnce(failure);
+    expect(await session.prepareQueryTarget('source', nextSchema, false)).toEqual(failure);
+    const held = deferred<Reply<string[]>>();
+    setSearchPath.mockReturnValueOnce(held.promise);
+    const pending = session.prepareQueryTarget('source', nextSchema, false);
+    session.set('connection', { sessionId: 'replacement' } as ConnectionInfo);
+    held.resolve({ ok: true, value: ['archive'] });
+    expect(await pending).toEqual({ ok: true, value: 'stale' });
+    expect(session.target.current).toBe(sessionIdentity(config));
+    expect(session.metadata?.searchPath).toEqual(['public']);
+  });
+});
 
 describe('session-owned queries', () => {
   it('allows different sessions to execute concurrently and settle in either order', async () => {

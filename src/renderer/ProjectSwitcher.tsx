@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ExternalLink, FolderOpen, FolderPlus, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
-import type { ProjectWorkspace, WorkspaceState } from '../shared/types';
+import type { ProjectWindowWarning, ProjectWorkspace, WorkspaceState } from '../shared/types';
 import './projects.css';
 
 type ProjectDialog = 'new' | 'rename' | 'remove' | 'open' | 'manage' | null;
 
-export function ProjectSwitcher({ workspace, disabled, open, setOpen, dialog, setDialog, onSelect, onAdd, onRename, onRemove, onOpenWindow, windowMode, error, onTransfer }: {
+export function ProjectSwitcher({ workspace, disabled, open, setOpen, dialog, setDialog, onSelect, onAdd, onRename, onRemove, onOpenWindow, windowMode, error, onTransfer, windowWarning, onDismissWindowWarning }: {
   onTransfer?(mode: 'import' | 'export'): void;
   workspace: WorkspaceState | null;
   disabled: boolean;
@@ -20,6 +20,8 @@ export function ProjectSwitcher({ workspace, disabled, open, setOpen, dialog, se
   onRename(name: string): Promise<boolean>;
   onRemove(): Promise<boolean>;
   error?: string;
+  windowWarning: ProjectWindowWarning | null;
+  onDismissWindowWarning(): void;
 }) {
   const current = workspace?.projects.find(project => project.id === workspace.activeProjectId);
   const [search, setSearch] = useState('');
@@ -40,6 +42,7 @@ export function ProjectSwitcher({ workspace, disabled, open, setOpen, dialog, se
   const matching = projects.filter(project => project.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
   const browsing = dialog === 'open' || dialog === 'manage';
   const selected = projects.find(project => project.id === selectedId);
+  const savedProject = projects.find(project => project.id === windowWarning?.projectId);
   const locked = disabled || saving;
   function changeSearch(value: string) {
     setSearch(value);
@@ -96,6 +99,7 @@ export function ProjectSwitcher({ workspace, disabled, open, setOpen, dialog, se
   }
   return <div className="project-widget" ref={root}>
     <button className="project-trigger" aria-label="Projects" aria-haspopup="menu" aria-expanded={open} title={`Project: ${projectName}`} disabled={locked} onClick={() => setOpen(!open)}><span className="project-monogram">{projectName.slice(0, 2).toUpperCase()}</span><span>{projectName}</span><ChevronDown size={13} /></button>
+    {windowWarning && savedProject && !open && !dialog && <div className="project-window-warning" role="status" aria-label="Project saved"><strong>“{savedProject.name}” was saved.</strong><p>Its new window could not open. You can open the saved project here or retry opening its window.</p><p>{windowWarning.message}</p><div><button className="subtle-button" disabled={locked} onClick={() => void onSelect(savedProject.id)}>Open saved project</button><button className="subtle-button" disabled={locked} onClick={() => void onOpenWindow(savedProject.id)}>Retry new window</button><button className="icon-button" aria-label="Dismiss project window warning" onClick={() => onDismissWindowWarning()}><X size={15} /></button></div></div>}
     {open && <div className="project-popup" role="menu" aria-label="Projects" onKeyDown={event => {
       if (event.target instanceof HTMLInputElement && event.key === 'Enter') { event.preventDefault(); if (matching[0]) choose(matching[0]); return; }
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || (event.target instanceof HTMLInputElement && ['Home', 'End'].includes(event.key))) return;

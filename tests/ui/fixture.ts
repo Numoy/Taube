@@ -72,6 +72,7 @@ const test = base.extend({ page: async ({ page }, use) => {
     const credentialWaiters: (() => void)[] = [];
     let changedHost = false;
     let failWorkspaceSave = false;
+    let failProjectWindow = false;
     let failDisconnect = false;
     let disconnects = 0;
     let destroyed = 0;
@@ -143,6 +144,7 @@ const test = base.extend({ page: async ({ page }, use) => {
     const copied: string[] = [];
     Object.defineProperty(window, '__fieldworkTest', { value: { credentialSaves, credentialLoads, credentialDeletes, setFailCredentials: (value: boolean) => { failCredentials = value; }, holdCredentialLoads: () => { holdCredentialLoads = true; }, releaseCredentialLoads: () => { holdCredentialLoads = false; credentialWaiters.splice(0).forEach(resolve => resolve()); }, executed, openedTables, connected, introspected, introspectedObjects, testedConnections, savedFiles, copied, emitEvent, openedWindows, getDestroyed: () => destroyed, holdWorkspaceSaves: () => { holdSaves = true; }, pendingSaves: () => saveWaiters.length, releaseWorkspaceSaves: () => { holdSaves = false; saveWaiters.splice(0).forEach(resolve => resolve()); }, emitClose: () => callbacks.get(closeCallback)?.({ event: 'tauri://close-requested', id: 1 }), getDisconnects: () => disconnects, setFailWorkspaceSave: (value: boolean) => { failWorkspaceSave = value; }, setFailDisconnect: (value: boolean) => { failDisconnect = value; }, emitMenuAction: (payload: string) => callbacks.get(menuCallback)?.({ event: 'menu-action', id: 1, payload }), setChangedHost: () => { changedHost = true; } } });
     Object.assign((window as unknown as { __fieldworkTest: object }).__fieldworkTest, { dataGripCredentialImports, setDataGripCredentialMode: (value: typeof dataGripCredentialMode) => { dataGripCredentialMode = value; }, setImportPreview: (value: ImportResult | null) => { importPreview = value; } });
+    Object.assign((window as unknown as { __fieldworkTest: object }).__fieldworkTest, { setFailProjectWindow: (value: boolean) => { failProjectWindow = value; } });
     Object.assign((window as unknown as { __fieldworkTest: object }).__fieldworkTest, { shutdownCalls, setUpdate, getUpdateChecks: () => updateChecks, getUpdateDownloads: () => updateDownloads, getUpdateInstalls: () => Number(localStorage.getItem('test-update-installs') ?? 0), setFailUpdateCheck: (value: boolean) => { failUpdateCheck = value; }, setFailUpdateDownload: (value: boolean) => { failUpdateDownload = value; }, holdUpdateDownload: () => { holdUpdateDownload = true; }, releaseUpdateDownload: () => { holdUpdateDownload = false; updateWaiters.splice(0).forEach(resolve => resolve()); } });
     Object.assign((window as unknown as { __fieldworkTest: object }).__fieldworkTest, { assistantRequests, getAssistantDownloads: () => assistantDownloads, getAssistantCancels: () => assistantCancels, setAssistantReady: () => { assistant.models.forEach(model => { model.ready = true; model.present = true; model.phase = 'ready'; model.downloaded = model.bytes; }); emitEvent('assistant-status', assistant); }, holdAssistant: () => { holdAssistant = true; }, releaseAssistant: (sql = 'SELECT display_name FROM public.customers;') => { holdAssistant = false; assistantPending?.resolve(sql); }, setLateAssistantCancel: (value: boolean) => { lateAssistantCancel = value; }, setFailAssistantDownload: (value: boolean) => { failAssistantDownload = value; } });
     Object.assign((window as unknown as { __fieldworkTest: object }).__fieldworkTest, {
@@ -330,7 +332,9 @@ const test = base.extend({ page: async ({ page }, use) => {
           if (holdSaves) await new Promise<void>(resolve => saveWaiters.push(resolve));
           const incoming = args?.workspace as WorkspaceState;
           const workspace = readWorkspace();
-          const project = incoming.projects.find(project => project.id === currentProjectId)!;
+          const project = incoming.projects.find(project => project.id === incoming.activeProjectId);
+          if (!project) throw 'No active project was supplied.';
+          if (project.id !== currentProjectId) throw 'This project belongs to a different window.';
           const current = workspace.projects.find(project => project.id === currentProjectId)!;
           const clean = JSON.parse(JSON.stringify(project)) as ProjectWorkspace;
           clean.name = current.name;
@@ -347,11 +351,13 @@ const test = base.extend({ page: async ({ page }, use) => {
           const workspace = readWorkspace();
           const project = args?.project as ProjectWorkspace;
           workspace.projects.push(project);
-          if (args?.separateWindow) { openedWindows.push(project.id); const owners = readOwners(); owners[`project-${project.id}`] = project.id; localStorage.setItem('test-window-owners', JSON.stringify(owners)); }
-          else { disconnects++; currentProjectId = project.id; workspace.activeProjectId = project.id; }
-          saveStore(workspace); return boundWorkspace();
+          if (!args?.separateWindow) { disconnects++; currentProjectId = project.id; workspace.activeProjectId = project.id; }
+          saveStore(workspace);
+          if (args?.separateWindow && !failProjectWindow) { openedWindows.push(project.id); const owners = readOwners(); owners[`project-${project.id}`] = project.id; localStorage.setItem('test-window-owners', JSON.stringify(owners)); }
+          return { workspace: boundWorkspace(), windowWarning: args?.separateWindow && failProjectWindow ? 'The project window could not be opened: window service unavailable.' : null };
         }
         if (command === 'open_project_window') {
+          if (failProjectWindow) throw 'The project window could not be opened: window service unavailable.';
           openedWindows.push(String(args?.id));
           const owners = readOwners();
           if (!Object.values(owners).includes(String(args?.id))) { owners[`project-${args?.id}`] = String(args?.id); localStorage.setItem('test-window-owners', JSON.stringify(owners)); }

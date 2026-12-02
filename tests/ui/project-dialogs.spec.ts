@@ -1,4 +1,5 @@
 import { editorText, expect, newProject, test } from './fixture';
+import type { WorkspaceState } from '../../src/shared/types';
 
 const projects = (page: import('@playwright/test').Page) => page.getByRole('button', { name: 'Projects', exact: true });
 
@@ -123,6 +124,85 @@ test('a failed project save remains inside its dialog and pending saves prevent 
   await page.evaluate(() => (window as unknown as { __fieldworkTest: { releaseWorkspaceSaves(): void } }).__fieldworkTest.releaseWorkspaceSaves());
   await expect(dialog).not.toBeVisible();
   await expect(projects(page)).toContainText('Recovery');
+});
+
+test('a saved project with a failed new window is visible in both windows and can open without being recreated', async ({ page, context }) => {
+  await newProject(page, 'Analytics');
+  const otherId = await page.evaluate(() => (JSON.parse(localStorage.getItem('test-workspace')!) as WorkspaceState).activeProjectId);
+  await projects(page).click();
+  await page.getByRole('menuitem', { name: 'Open project Default', exact: true }).click();
+  await editorText(page, "SELECT 'keep original draft';");
+  const second = await context.newPage();
+  await second.goto(`/?project=${encodeURIComponent(otherId)}`);
+  await expect(projects(second)).toContainText('Analytics');
+  await editorText(second, "SELECT 'keep other draft';");
+  await page.evaluate(() => (window as unknown as { __fieldworkTest: { setFailProjectWindow(value: boolean): void } }).__fieldworkTest.setFailProjectWindow(true));
+  await projects(page).click();
+  await page.getByRole('menuitem', { name: 'New Project…', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'New Project', exact: true });
+  await dialog.getByLabel('Project name', { exact: true }).fill('Recovery');
+  await dialog.getByLabel('Open in a new window').check();
+  await dialog.getByRole('button', { name: 'Create Project', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  const warning = page.getByRole('status', { name: 'Project saved', exact: true });
+  await expect(warning).toContainText('“Recovery” was saved.');
+  await expect(warning).toContainText('window service unavailable');
+  await expect(projects(page)).toContainText('Default');
+  await expect(page.getByRole('textbox', { name: 'SQL editor' })).toContainText('keep original draft');
+  await projects(second).click();
+  await expect(second.getByRole('menuitem', { name: 'Open project Recovery', exact: true })).toBeVisible();
+  await expect(second.getByRole('textbox', { name: 'SQL editor' })).toContainText('keep other draft');
+  await warning.getByRole('button', { name: 'Dismiss project window warning', exact: true }).click();
+  await expect(warning).not.toBeVisible();
+  await page.evaluate(() => {
+    const host = window as unknown as { __TAURI_INTERNALS__: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> }; __fieldworkTest: { emitEvent(name: string): void }; projectReload: { pending: boolean; release(): void } };
+    const invoke = host.__TAURI_INTERNALS__.invoke;
+    let hold = true;
+    host.projectReload = { pending: false, release: () => undefined };
+    host.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      const response = await invoke(command, args);
+      if (command === 'load_workspace' && hold) {
+        hold = false;
+        await new Promise<void>(resolve => { host.projectReload = { pending: true, release: resolve }; });
+      }
+      return response;
+    };
+    host.__fieldworkTest.emitEvent('projects-changed');
+  });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { projectReload: { pending: boolean } }).projectReload.pending)).toBe(true);
+  await projects(page).click();
+  await page.getByRole('menuitem', { name: 'Open project Recovery', exact: true }).click();
+  await expect(projects(page)).toContainText('Recovery');
+  await page.evaluate(async () => { (window as unknown as { projectReload: { release(): void } }).projectReload.release(); await new Promise(requestAnimationFrame); });
+  await expect(projects(page)).toContainText('Recovery');
+  await expect(warning).not.toBeVisible();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('test-workspace')!) as WorkspaceState);
+  expect(saved.projects.map(project => project.name)).toEqual(['Default', 'Analytics', 'Recovery']);
+  expect(saved.projects.map(project => project.tabs[0].sql)).toEqual(["SELECT 'keep original draft';", "SELECT 'keep other draft';", 'SELECT current_database(), current_user;\n']);
+  await second.close();
+});
+
+test('retrying a saved project window reuses its identity and clears the warning only after opening', async ({ page }) => {
+  await page.evaluate(() => (window as unknown as { __fieldworkTest: { setFailProjectWindow(value: boolean): void } }).__fieldworkTest.setFailProjectWindow(true));
+  await projects(page).click();
+  await page.getByRole('menuitem', { name: 'New Project…', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'New Project', exact: true });
+  await dialog.getByLabel('Project name', { exact: true }).fill('Recovery');
+  await dialog.getByLabel('Open in a new window').check();
+  await dialog.getByRole('button', { name: 'Create Project', exact: true }).click();
+  const warning = page.getByRole('status', { name: 'Project saved', exact: true });
+  await expect(warning).toBeVisible();
+  await warning.getByRole('button', { name: 'Retry new window', exact: true }).click();
+  await expect(warning).toBeVisible();
+  await expect(warning.getByRole('button', { name: 'Retry new window', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Retry saving project', exact: true })).not.toBeVisible();
+  await page.evaluate(() => (window as unknown as { __fieldworkTest: { setFailProjectWindow(value: boolean): void } }).__fieldworkTest.setFailProjectWindow(false));
+  await warning.getByRole('button', { name: 'Retry new window', exact: true }).click();
+  await expect(warning).not.toBeVisible();
+  const saved = await page.evaluate(() => ({ workspace: JSON.parse(localStorage.getItem('test-workspace')!) as WorkspaceState, opened: (window as unknown as { __fieldworkTest: { openedWindows: string[] } }).__fieldworkTest.openedWindows }));
+  expect(saved.workspace.projects).toHaveLength(2);
+  expect(saved.workspace.activeProjectId).toBe('default');
+  expect(saved.opened).toEqual([saved.workspace.projects[1].id]);
 });
 
 test('project input and project manager dialogs fit the minimum window in both themes', async ({ page }) => {
