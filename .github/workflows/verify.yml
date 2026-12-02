@@ -1,6 +1,7 @@
 name: Verify BirdSQL
 
 on:
+  public:
   push:
     branches: [main]
   pull_request:

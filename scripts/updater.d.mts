@@ -14,7 +14,7 @@ export interface FinalizedUpdaterRelease extends UpdaterRelease {
   updateEndpoint: string;
 }
 export function verifyReleaseChecksums(output: string, release: FinalizedUpdaterRelease): void;
-export function verifyUpdaterAssets(output: string, release: FinalizedUpdaterRelease, publicKey: string): void;
+export function verifyUpdaterAssets(output: string, release: FinalizedUpdaterRelease, publicKey: string): ReturnType<typeof updateManifest>;
 export function createUpdaterAssets(root: string, output: string, release: UpdaterRelease, config: {
   plugins?: { updater?: { endpoints?: string[]; pubkey?: string; requireSignedVersion?: boolean } };
 }, args: string[]): asserts release is FinalizedUpdaterRelease;

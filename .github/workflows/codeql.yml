@@ -1,6 +1,7 @@
 name: Source security
 
 on:
+  public:
   pull_request:
     branches: [main]
   push:

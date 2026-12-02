@@ -4,6 +4,8 @@ BirdSQL is a PostgreSQL desktop client for macOS. Write SQL against a live catal
 
 [Download for Apple Silicon](https://marvinmaerz.com/projects/birdsql/) · [Run your first query](docs/GETTING_STARTED.md) · [Build from source](docs/NEW_MAC.md) · [Contribute](CONTRIBUTING.md)
 
+The signed installer is for Apple Silicon Macs running macOS 12 or later. Open the disk image, drag BirdSQL to Applications and launch it. The download page lists the published version and its checksum. This README describes the source on `main`, which can include changes for the next release.
+
 ![BirdSQL displaying a customer query, its table definition in the sidebar, an AI explanation, and two result rows with an edit awaiting commit](docs/images/workspace.png)
 
 The screenshot uses a sample database. The selected query has run, and the edited customer name has been submitted to PostgreSQL. **Commit** saves the change. **Roll back** restores the previous value.
@@ -18,7 +20,7 @@ The screenshot uses a sample database. The selected query has run, and the edite
 
 ## Development
 
-In BirdSQL 0.3.7, you can use installed Codex or Google Antigravity in SQL chat after reviewing what will be shared. You can also open an interactive Claude Code terminal. [0.3.7 release notes](docs/releases/0.3.7.txt)
+The 0.3.7 source adds installed Codex and Google Antigravity as SQL chat providers. You can review which SQL and schema information will go to the selected provider before sending. Claude Code opens an interactive terminal in the chat panel. [0.3.7 release notes](docs/releases/0.3.7.txt) · [Assistant sharing settings](docs/AI_WORKSPACE.md#chat-with-an-installed-assistant)
 
 The desktop shell and PostgreSQL backend use Rust and Tauri. The editor uses React and CodeMirror. Follow the macOS setup guide to select Node 24, the pinned Yarn and Rust toolchains, and PostgreSQL 17. Then run these commands from the checkout. [macOS setup](docs/NEW_MAC.md)
 

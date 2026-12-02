@@ -1,11 +1,26 @@
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { isUtf8 } from 'node:buffer';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const generated = new Set(['yarn.lock', 'src-tauri/Cargo.lock']);
-const paths = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' });
+
+function listSourceFiles() {
+  const git = args => execFileSync('git', args, { encoding: 'utf8' });
+  if (existsSync('.git')) return git(['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
+
+  const indexDirectory = mkdtempSync(join(tmpdir(), 'birdsql-size-check-'));
+  try {
+    git(['init', '--bare', '--quiet', '--template=', indexDirectory]);
+    return git([`--git-dir=${indexDirectory}`, `--work-tree=${process.cwd()}`, 'ls-files', '-z', '--others', '--exclude-per-directory=.gitignore']);
+  } finally {
+    rmSync(indexDirectory, { recursive: true, force: true });
+  }
+}
+
 const oversized = [];
-for (const path of new Set(paths.split('\0'))) {
+for (const path of new Set(listSourceFiles().split('\0'))) {
   if (!path || generated.has(path) || !lstatSync(path, { throwIfNoEntry: false })?.isFile()) continue;
   const bytes = readFileSync(path);
   if (bytes.includes(0) || !isUtf8(bytes)) continue;

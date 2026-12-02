@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { capture, run, sha256 } from './distribution.mjs';
 
 export function verifyUpdaterSignature(bytes, signature, publicKey, version) {
@@ -17,10 +18,15 @@ export function verifyUpdaterSignature(bytes, signature, publicKey, version) {
   if (versions.length !== 1 || versions[0].replace(/^v/, '') !== version.replace(/^v/, '')) throw new Error('The updater signature is not bound to the expected application version.');
 }
 
+function validateReleaseNotes(notes) {
+  if (typeof notes !== 'string' || Buffer.byteLength(notes) > 16_384) throw new Error('Release notes must be text of at most 16 KiB.');
+}
+
 export function updateManifest(version, url, signature, notes, date) {
   const parsed = new URL(url);
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash) throw new Error('Updater downloads require a public HTTPS address.');
-  if (!/^\d+\.\d+\.\d+$/.test(version) || !signature.trim() || Buffer.byteLength(notes) > 16_384) throw new Error('Invalid update version, signature or release notes.');
+  if (!/^\d+\.\d+\.\d+$/.test(version) || !signature.trim()) throw new Error('Invalid update version or signature.');
+  validateReleaseNotes(notes);
   return { version, notes, pub_date: date, platforms: { 'darwin-aarch64': { url: parsed.href, signature: signature.trim() } } };
 }
 
@@ -61,13 +67,13 @@ export function verifyUpdaterAssets(output, release, publicKey) {
   const files = uploadFiles(release, release.updateFilename);
   const archive = join(output, release.updateFilename);
   const signature = readFileSync(archive + '.sig', 'utf8').trim();
+  if (sha256(join(output, release.filename)) !== release.sha256) throw new Error('The finalized installer changed.');
   if (sha256(archive) !== release.updateSHA256) throw new Error('The finalized updater archive changed.');
   verifyUpdaterSignature(readFileSync(archive), signature, publicKey, release.version);
   verifyReleaseChecksums(output, release);
   const manifest = JSON.parse(readFileSync(join(output, 'latest.json'), 'utf8'));
-  const platform = manifest.platforms?.['darwin-aarch64'];
-  if (manifest.version !== release.version || platform?.signature !== signature || platform?.url !== release.updateURL) throw new Error('The update feed does not match its signed release.');
-  updateManifest(manifest.version, platform.url, signature, manifest.notes, manifest.pub_date);
+  const expected = updateManifest(release.version, release.updateURL, signature, manifest.notes ?? '', release.notarizedAt);
+  if (!isDeepStrictEqual(manifest, expected)) throw new Error('The update feed does not match its signed release.');
   const directory = join(output, 'public');
   if (checkUploadDirectory(directory, files)) {
     for (const name of files) {
@@ -75,6 +81,7 @@ export function verifyUpdaterAssets(output, release, publicKey) {
     }
     if (readFileSync(join(directory, 'RELEASE-NOTES.txt'), 'utf8') !== manifest.notes + '\n') throw new Error('Upload release notes differ from the update feed.');
   }
+  return manifest;
 }
 
 export function createUpdaterAssets(root, output, release, tauri, args) {
@@ -86,16 +93,22 @@ export function createUpdaterAssets(root, output, release, tauri, args) {
   const endpoint = tauri.plugins?.updater?.endpoints?.[0];
   const publicKey = readFileSync(resolve(root, 'src-tauri/updater-public-key.txt'), 'utf8').trim();
   if (!endpoint || tauri.plugins.updater.pubkey !== publicKey || !tauri.plugins.updater.requireSignedVersion) throw new Error('The updater public key, endpoint and signed-version policy must be configured before building.');
-  const base = new URL(options['--base-url'] || '.', endpoint);
+  const base = options['--base-url']
+    ? new URL(options['--base-url'], endpoint)
+    : new URL('.', release.updateURL ?? endpoint);
   if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || !base.pathname.endsWith('/')) throw new Error('Use a public HTTPS download directory ending in /.');
   const filename = `BirdSQL-${release.version}-macos-arm64.app.tar.gz`;
   const archive = join(output, filename);
   const directory = join(output, 'public');
   const files = uploadFiles(release, filename);
   checkUploadDirectory(directory, files);
-  if (release.updateFilename) {
-    verifyUpdaterAssets(output, release, publicKey);
-  } else {
+  const previous = release.updateFilename ? verifyUpdaterAssets(output, release, publicKey) : undefined;
+  const versionNotes = join(root, 'docs/releases', release.version + '.txt');
+  const notes = options['--notes'] ? readFileSync(resolve(root, options['--notes']), 'utf8')
+    : previous?.notes ?? (existsSync(versionNotes) ? readFileSync(versionNotes, 'utf8') : `BirdSQL ${release.version}`);
+  validateReleaseNotes(notes);
+  if (!previous) {
+    if (sha256(join(output, release.filename)) !== release.sha256) throw new Error('The finalized installer changed.');
     const pin = JSON.parse(readFileSync(resolve(root, '.birdsql-updater.json'), 'utf8'));
     if (pin.publicKey !== publicKey || !existsSync(pin.privateKey) || pin.service !== 'local.fieldwork.postgres.build.updater-signing' || pin.account !== 'stable') throw new Error('Restore the original private updater signing key and Keychain password.');
     run('/usr/bin/tar', ['--format', 'ustar', '-czf', archive, '-C', output, 'BirdSQL.app'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
@@ -106,7 +119,6 @@ export function createUpdaterAssets(root, output, release, tauri, args) {
     verifyUpdaterSignature(readFileSync(archive), readFileSync(archive + '.sig', 'utf8').trim(), publicKey, release.version);
   }
   const signature = readFileSync(archive + '.sig', 'utf8').trim();
-  const notes = options['--notes'] ? readFileSync(resolve(root, options['--notes']), 'utf8') : `BirdSQL ${release.version}`;
   const url = new URL(filename, base).href;
   const manifest = updateManifest(release.version, url, signature, notes, release.notarizedAt);
   writeFileSync(join(output, 'latest.json'), JSON.stringify(manifest, null, 2) + '\n');
