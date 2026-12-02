@@ -154,6 +154,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn staging_waits_for_activation_and_reports_profiles_without_an_original_credential_identity() {
+        let home = tempfile::tempdir().unwrap();
+        let origin = home
+            .path()
+            .join(".config/JetBrains/DataGrip2025.3/options/dataSources.xml");
+        std::fs::create_dir_all(origin.parent().unwrap()).unwrap();
+        std::fs::write(&origin, r#"<data-sources><data-source name="Reporting"><driver-ref>postgresql</driver-ref><jdbc-url>jdbc:postgresql://db.example.test/report</jdbc-url></data-source></data-sources>"#).unwrap();
+        let path = home.path().join("projects.json");
+        let legacy = home.path().join("connections.json");
+        let original = projects::load_workspace(&path, &legacy).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let staged = stage_all("owned.batch.fixture", home.path(), &path).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(staged.projects.len(), 1);
+        let project = &staged.projects[0];
+        assert_eq!(project.sources, 1);
+        let credentials = &project.credentials[0];
+        assert_eq!(credentials.name, "Reporting");
+        assert!(
+            !credentials.database_password
+                && !credentials.ssh_password
+                && !credentials.ssh_passphrase
+        );
+        assert!(!credentials.warnings.is_empty());
+        let workspace = projects::activate_staged_projects(&path, &legacy).unwrap();
+        assert_eq!(workspace.active_project_id, original.active_project_id);
+        assert_eq!(workspace.projects.len(), original.projects.len() + 1);
+        let imported = workspace
+            .projects
+            .iter()
+            .find(|entry| entry.id == project.project_id)
+            .unwrap();
+        assert_eq!(imported.profiles[0].config.database, "report");
+        assert!(
+            stage_all("owned.batch.fixture", home.path(), &path)
+                .unwrap()
+                .projects
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn repeated_discovery_preserves_existing_project_sources_and_unsaved_sql() {
         let home = tempfile::tempdir().unwrap();
         let origin = home

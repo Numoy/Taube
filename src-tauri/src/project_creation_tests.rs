@@ -1,9 +1,12 @@
 use super::*;
+use crate::ipc::workspace::create_project_with_window;
 use crate::ipc_tests::{app, invoke, window};
+use crate::projects::ProjectWorkspace;
 use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use tauri::Listener;
+use tauri::WebviewWindow;
 use tauri::test::MockRuntime;
 
 fn setup() -> (

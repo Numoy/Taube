@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
@@ -36,17 +36,38 @@ jobs:
           mkdir -p "$RUNNER_TEMP/corepack-bin"
           corepack enable --install-directory "$RUNNER_TEMP/corepack-bin" yarn
           echo "$RUNNER_TEMP/corepack-bin" >> "$GITHUB_PATH"
-          rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy --component llvm-tools-preview
           rustup override set 1.99.1
+          cargo install cargo-llvm-cov --version 0.9.2 --locked
           echo "FIELDWORK_POSTGRES_BIN=$(brew --prefix postgresql@17)/bin" >> "$GITHUB_ENV"
       - name: Install locked dependencies
         run: yarn install --immutable
-      - name: Version, frontend, Rust and synthetic database gates
-        run: yarn verify
+      - name: File size, version, type, build and lint gates
+        run: yarn verify:static
+      - name: Rust coverage with isolated PostgreSQL fixtures
+        run: yarn test:coverage:rust
+      - name: Rust documentation tests
+        run: yarn rust test --manifest-path src-tauri/Cargo.toml --locked --doc
       - name: Install WebKit
         run: yarn exec playwright install webkit
-      - name: Complete WebKit regression suite
-        run: yarn test:ui
+      - name: Unit and WebKit coverage
+        run: yarn test:coverage
+      - name: Changed application lines
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_COMMIT: ${{ github.event.pull_request.base.sha }}
+        run: yarn coverage:changed "$BASE_COMMIT"
+      - name: Publish line coverage
+        if: '!cancelled()'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: coverage-${{ github.run_id }}
+          path: |
+            coverage/frontend/
+            coverage/native.lcov
+            coverage/native-summary.json
+          retention-days: 14
+          if-no-files-found: ignore
       - name: Preserve synthetic failure evidence
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

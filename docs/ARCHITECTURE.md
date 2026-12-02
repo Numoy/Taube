@@ -8,7 +8,7 @@ When a user runs a query, the renderer captures the SQL, source and session befo
 
 | Area | Main files and responsibility |
 | --- | --- |
-| Workspace | `src/renderer/App.tsx` connects project, console and result state. `useWorkbenchLayout.ts` owns pane sizing and visibility. `useWorkspaceShortcuts.ts` dispatches keyboard shortcuts and native menu actions. |
+| Workspace | `src/renderer/App.tsx` assembles the editor and panes. `useWorkbenchState.ts` groups their shared state. `useWorkbenchProject.ts`, `useDataSourceActions.ts` and `useConsoleExecution.ts` coordinate project changes, connection requests and execution. `useWorkbenchLayout.ts` owns pane sizing and visibility. `useWorkspaceShortcuts.ts` dispatches keyboard shortcuts and native menu actions. |
 | Query execution | `useQueryActions.tsx` captures the target console and SQL for the execution chooser, parameters and plan dialogs. `sessionController.ts`, `consoleSessions.ts` and `databaseSessionApi.ts` own session selection, connection transitions, result lifetimes and transaction guards. |
 | Editor | `Editor.tsx`, `editorViewState.ts`, `sqlAnalysis.ts`, `sqlDiagnostics.ts`, `sqlStatements.ts`, `ExecutionChooser.tsx`: CodeMirror sessions, persisted selection/scroll, exact selections, statement ranges, chooser and error positions. |
 | Result views | `EditableGrid.tsx`, `ResultTabs.tsx`, `gridDrafts.ts`, `gridSelection.ts`, `gridView.ts` and `pinnedResults.ts` keep drafts and view state by result identity. `gridImport.ts` stages imported cells against the captured row order. |
@@ -16,9 +16,9 @@ When a user runs a query, the renderer captures the SQL, source and session befo
 | Explorer | `DatabaseExplorer.tsx`, `explorerTree.ts`, `catalogCache.ts`; Rust `catalog.rs`: summary/detail loading, metadata revision invalidation, catalog indexing and visible-row windowing. |
 | Completion | `completion.ts`, `completionScope.ts`, `completionContext.ts`, `completionJoins.ts`, `sqlTypeInference.ts`, `completionLearning.ts`: scope/type heuristics, candidates and local accepted-choice ranking. |
 | SQL navigation | `sqlNavigation.ts`, `definitionNavigation.ts`, `sqlUsages.ts`; Rust `definitions.rs` and `project_sql.rs`: server DDL, local declarations and project-folder usages. `useWorkspaceNavigation.ts` coordinates navigation history, target lookup and project-file navigation. |
-| Native API | `src/shared/types.ts`, renderer `api.ts`, `src-tauri/src/lib.rs`, `build.rs`, capabilities and generated permissions: keep command names/contracts in agreement. |
+| Native API | `src/shared/types.ts`, renderer `api.ts`, native command registration in `src-tauri/src/lib.rs` and handlers under `src-tauri/src/ipc/`. `build.rs` and the capability manifest declare which commands each window may invoke. |
 | SQL files | [sql_files.rs](../src-tauri/src/sql_files.rs) reads scripts and atomically replaces saved files. The native commands own the file choosers. Saving compares the on-disk text with the version the editor opened or last saved. If another writer changed the file, **Save As** keeps the draft in a separate file. |
-| Database | `database.rs`, `grid.rs` and `result_export.rs` handle connections, transactions, editable results and exports. [grid/results.rs](../src-tauri/src/grid/results.rs) streams query results and server pages within the display budget. |
+| Database | The `database/` and `grid/` modules and `result_export.rs` handle connections, transactions, editable results and exports. [grid/results.rs](../src-tauri/src/grid/results.rs) streams query results and server pages within the display budget. |
 | SSH | `ssh.rs`: forwarded connections, authentication and host-key verification. |
 | Projects | renderer `useWorkspace.ts`; Rust `projects.rs`, `windows.rs`: atomic project storage, multiwindow ownership, merged saves and all-session transition guards. Project creation returns the saved workspace and an optional window warning so opening can be retried independently. |
 | External credentials | `secret_sources.rs`, renderer `SecretInput.tsx`: typed secret references, signed 1Password CLI calls, bounded metadata/secret resolution and environment sources. |

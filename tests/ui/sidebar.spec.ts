@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './coverage';
 import type { ConnectionConfig, CredentialSecrets } from '../../src/shared/types';
 
 test.beforeEach(async ({ page }) => {

@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint src tests scripts",
-    "verify": "yarn version:check && yarn typecheck && yarn lint && yarn test && yarn build && yarn rust fmt --manifest-path src-tauri/Cargo.toml -- --check && yarn rust clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && yarn rust test --manifest-path src-tauri/Cargo.toml",
+    "verify": "yarn verify:static && yarn test && yarn rust test --manifest-path src-tauri/Cargo.toml --locked",
     "package": "node scripts/tauri.mjs build --bundles app",
     "signing:setup": "node scripts/setup-signing.mjs",
     "distribution:setup": "node scripts/setup-distribution.mjs",
@@ -27,7 +27,15 @@
     "version:check": "node scripts/version.mjs check",
     "version:set": "node scripts/version.mjs set",
     "test:native": "node scripts/native-smoke.mjs",
-    "installer:preview": "node scripts/preview-installer.mjs"
+    "installer:preview": "node scripts/preview-installer.mjs",
+    "check:file-sizes": "node scripts/check-file-sizes.mjs",
+    "test:coverage:unit": "vitest run --coverage",
+    "test:coverage:ui": "BIRDSQL_COVERAGE=1 playwright test",
+    "coverage:report": "node scripts/coverage-report.mjs",
+    "test:coverage": "yarn test:coverage:unit && yarn test:coverage:ui && yarn coverage:report",
+    "test:coverage:rust": "node scripts/native-coverage.mjs",
+    "verify:static": "yarn check:file-sizes && yarn version:check && yarn typecheck && yarn lint && yarn build && yarn rust fmt --manifest-path src-tauri/Cargo.toml -- --check && yarn rust clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings",
+    "coverage:changed": "node scripts/changed-coverage.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",
@@ -52,17 +60,25 @@
     "@playwright/test": "^1.64.0",
     "@tauri-apps/cli": "^2.13.0",
     "@types/appdmg": "^0",
+    "@types/istanbul-lib-report": "^3",
+    "@types/istanbul-reports": "^3",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@typescript/native": "npm:typescript@~7.0.2",
     "@vitejs/plugin-react": "^6.1.2",
+    "@vitest/coverage-istanbul": "5.1.2",
     "appdmg": "patch:appdmg@npm:0.6.6#./patches/appdmg-image-size.patch",
     "eslint": "^10.12.0",
     "globals": "^17.13.0",
+    "istanbul-lib-coverage": "^3.2.2",
+    "istanbul-lib-report": "^3.0.1",
+    "istanbul-lib-source-maps": "^5.0.6",
+    "istanbul-reports": "^3.2.0",
     "typescript": "npm:@typescript/typescript6@~6.0.2",
     "typescript-eslint": "^8.71.1",
     "vite": "^8.3.4",
+    "vite-plugin-istanbul": "^9.0.1",
     "vitest": "^5.0.3"
   },
   "dependenciesMeta": {
@@ -78,6 +94,7 @@
     "node-gyp/tar": "8.0.4",
     "minimatch@npm:^10.2.2": "^11.0.1",
     "minimatch@npm:^10.2.4": "^11.0.1",
-    "minimatch@npm:^10.2.5": "^11.0.1"
+    "minimatch@npm:^10.2.5": "^11.0.1",
+    "test-exclude/glob": "^14.0.6"
   }
 }

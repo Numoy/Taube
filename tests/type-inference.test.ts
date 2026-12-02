@@ -96,6 +96,21 @@ describe('PostgreSQL expression and query type inference', () => {
     expect(expression("CASE WHEN o.id THEN 'invalid' ELSE 'other' END")).toBe('expression');
     expect(expression('o.id + o.label')).toBe('expression');
   });
+  it.each([
+    ['o.created::date + o.id', 'date'],
+    ['o.id + o.created::date', 'date'],
+    ['o.created::date - o.created::date', 'integer'],
+    ["o.created + '2 days'::interval", 'timestamp without time zone'],
+    ['o.created - o.created', 'interval'],
+    ["'2 days'::interval / 2", 'interval'],
+    ['o.ids || ARRAY[2, 3]', 'integer[]'],
+    ['o.doc || o.doc', 'jsonb'],
+    ['o.ids && ARRAY[1, 2]', 'boolean'],
+    ["o.label ILIKE 'bird%'", 'boolean'],
+    ["o.id ILIKE 'bird%'", 'expression'],
+  ])('infers the PostgreSQL result type of %s', (sql, expected) => {
+    expect(expression(sql)).toBe(expected);
+  });
   it('resolves function overloads, unknown literals, defaults, named args and polymorphic bindings', () => {
     expect(expression('overloaded(o.id)')).toBe('integer');
     expect(expression("overloaded('literal')")).toBe('text');

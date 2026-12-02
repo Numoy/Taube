@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './coverage';
 
 for (const message of ['Owned startup failure', '']) test(`a rendering failure shows a recoverable workspace error (${message || 'empty message'})`, async ({ page }) => {
   await page.addInitScript(message => {

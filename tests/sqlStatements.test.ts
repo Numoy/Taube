@@ -8,6 +8,19 @@ function state(doc: string, anchor = 0, head = anchor, parser = true) {
 }
 
 describe('SQL execution scope', () => {
+  it('describes a nested execution choice and keeps the outer statement available while the parser loads', () => {
+    const outer = 'SELECT *\nFROM (SELECT 1 AS id) birds;';
+    const cursor = outer.indexOf('AS id');
+    const parsed = state(outer, cursor);
+    const hint = runTargetHint(parsed);
+    expect(describeRunAction(hint, false, 'ask')).toMatchObject({ label: 'Choose SQL…', runnable: true });
+    expect(describeRunAction(hint, false, 'statement')).toMatchObject({ label: 'Run statement', lines: 'L1–2' });
+
+    const plain = sqlExecutionOptions(state(outer, cursor, cursor, false));
+    expect(plain.current).toEqual({ sql: outer, offset: 0 });
+    expect(plain.candidates).toEqual([plain.current]);
+    expect(describeRunAction(runTargetHint(state('SELECT 1;')), false, 'ask')).toMatchObject({ label: 'Run statement', lines: 'L1' });
+  });
   it('shows the same chooser and statement bounds used by the execution shortcut', () => {
     const nested = 'SELECT *\nFROM (SELECT id FROM customers) c;';
     for (const value of [state(nested, nested.indexOf('id')), state(nested), state('SELECT 1; SELECT 2;', 13), state(nested, 0, 9)]) {

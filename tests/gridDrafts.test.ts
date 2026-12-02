@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { addGridRow, deleteGridRows, emptyGridDraft, gridCellValue, gridChanges, gridDisplayRows, gridDraftCount, pendingGridRows, revertGridRows, setGridCell } from '../src/renderer/gridDrafts';
+import { addGridRow, deleteGridRows, emptyGridDraft, gridCellValue, gridChanges, gridDisplayRows, gridDraftCount, gridValueText, pendingGridRows, revertGridRows, setGridCell } from '../src/renderer/gridDrafts';
 
 describe('result grid drafts', () => {
   const rows = [[1, 'NULL', null, ''], [2, 'other', false, 'x']];
+  it('renders the pending insert independently of fetched rows and preserves SQL NULL versus text', () => {
+    let draft = addGridRow(emptyGridDraft(), 3);
+    const row = gridDisplayRows([], draft)[0];
+    draft = setGridCell(draft, row, 0, { kind: 'value', value: 'NULL' }, []);
+    draft = setGridCell(draft, row, 1, { kind: 'null' }, []);
+    const inserted = gridDisplayRows([], draft)[0];
+    const cells = [0, 1, 2].map(index => gridCellValue(draft, inserted, index, []));
+    expect(cells).toEqual([{ kind: 'value', value: 'NULL' }, { kind: 'null' }, { kind: 'default' }]);
+    expect(cells.map(gridValueText)).toEqual(['NULL', 'NULL', 'DEFAULT']);
+  });
   it('distinguishes literal NULL, SQL NULL, an empty string and DEFAULT', () => {
     let draft = emptyGridDraft();
     const row = gridDisplayRows(rows, draft)[0];

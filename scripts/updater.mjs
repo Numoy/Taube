@@ -1,5 +1,5 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { capture, run, sha256 } from './distribution.mjs';
 
@@ -39,7 +39,26 @@ export function verifyReleaseChecksums(output, release) {
   }
 }
 
+function uploadFiles(release, archive) {
+  if (!/^\d+\.\d+\.\d+$/.test(release.version) || release.filename !== `BirdSQL-${release.version}-macos-arm64.dmg` || archive !== `BirdSQL-${release.version}-macos-arm64.app.tar.gz`) {
+    throw new Error('Invalid public release filenames.');
+  }
+  return [release.filename, archive, archive + '.sig', 'latest.json', 'SHA256SUMS.txt', 'THIRD-PARTY-NOTICES.txt'];
+}
+
+function checkUploadDirectory(directory, files) {
+  const entry = lstatSync(directory, { throwIfNoEntry: false });
+  if (!entry) return false;
+  if (!entry.isDirectory()) throw new Error('The upload destination must be a regular directory.');
+  const allowed = new Set([...files, 'RELEASE-NOTES.txt']);
+  if (readdirSync(directory, { withFileTypes: true }).some(file => !allowed.has(file.name) || !file.isFile())) {
+    throw new Error('The upload directory contains unexpected files. Move them before preparing the release.');
+  }
+  return true;
+}
+
 export function verifyUpdaterAssets(output, release, publicKey) {
+  const files = uploadFiles(release, release.updateFilename);
   const archive = join(output, release.updateFilename);
   const signature = readFileSync(archive + '.sig', 'utf8').trim();
   if (sha256(archive) !== release.updateSHA256) throw new Error('The finalized updater archive changed.');
@@ -50,8 +69,11 @@ export function verifyUpdaterAssets(output, release, publicKey) {
   if (manifest.version !== release.version || platform?.signature !== signature || platform?.url !== release.updateURL) throw new Error('The update feed does not match its signed release.');
   updateManifest(manifest.version, platform.url, signature, manifest.notes, manifest.pub_date);
   const directory = join(output, 'public');
-  if (existsSync(directory)) for (const name of [release.filename, release.updateFilename, release.updateFilename + '.sig', 'latest.json', 'SHA256SUMS.txt', 'THIRD-PARTY-NOTICES.txt']) {
-    if (sha256(join(directory, name)) !== sha256(join(output, name))) throw new Error(`Upload asset differs from the finalized release: ${name}`);
+  if (checkUploadDirectory(directory, files)) {
+    for (const name of files) {
+      if (sha256(join(directory, name)) !== sha256(join(output, name))) throw new Error(`Upload asset differs from the finalized release: ${name}`);
+    }
+    if (readFileSync(join(directory, 'RELEASE-NOTES.txt'), 'utf8') !== manifest.notes + '\n') throw new Error('Upload release notes differ from the update feed.');
   }
 }
 
@@ -68,6 +90,9 @@ export function createUpdaterAssets(root, output, release, tauri, args) {
   if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || !base.pathname.endsWith('/')) throw new Error('Use a public HTTPS download directory ending in /.');
   const filename = `BirdSQL-${release.version}-macos-arm64.app.tar.gz`;
   const archive = join(output, filename);
+  const directory = join(output, 'public');
+  const files = uploadFiles(release, filename);
+  checkUploadDirectory(directory, files);
   if (release.updateFilename) {
     verifyUpdaterAssets(output, release, publicKey);
   } else {
@@ -92,9 +117,8 @@ export function createUpdaterAssets(root, output, release, tauri, args) {
   writeFileSync(join(output, 'release.json'), JSON.stringify(release, null, 2) + '\n');
   writeFileSync(join(output, 'SHA256SUMS.txt'), releaseChecksums(output, release));
   writeFileSync(join(output, 'UPDATE-HOSTING.txt'), `BirdSQL ${release.version} update hosting\n\nNo files have been uploaded.\n\nServe latest.json at:\n${endpoint}\nUse application/json and Cache-Control: no-cache.\n\nServe ${filename} at:\n${url}\nKeep this versioned file immutable and publicly readable over HTTPS.\n\nThe .sig signature is embedded in latest.json; keep a copy beside the archive.\nUpload the archive before publishing latest.json.\n\nUsers of 0.1.0 must install 0.1.1 or later manually once to obtain the updater.\nNever upload .birdsql-updater.json, the private signing key, Keychain password, helper cache or local verification logs.\n`);
-  const directory = join(output, 'public');
   mkdirSync(directory, { recursive: true });
-  for (const name of [release.filename, filename, filename + '.sig', 'latest.json', 'SHA256SUMS.txt', 'THIRD-PARTY-NOTICES.txt']) copyFileSync(join(output, name), join(directory, name));
+  for (const name of files) copyFileSync(join(output, name), join(directory, name));
   writeFileSync(join(directory, 'RELEASE-NOTES.txt'), notes + '\n');
   verifyUpdaterAssets(output, release, publicKey);
 }
