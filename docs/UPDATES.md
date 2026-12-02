@@ -34,11 +34,11 @@ Keep all four application version entries in agreement with `yarn version:check`
 yarn updater:setup
 CARGO_BUILD_JOBS=2 yarn distribution build
 yarn distribution notarize
-yarn distribution updater --notes "docs/releases/$(node scripts/version.mjs check).txt"
+yarn distribution updater
 yarn distribution verify
 ```
 
-Use release notes appropriate to the version. `--base-url https://example.com/releases/` optionally changes the archive download directory; it does not change the feed URL embedded in the application. Changing that feed URL requires rebuilding before distribution.
+On the first run, the updater reads `docs/releases/VERSION.txt` when present. Pass `--notes` to use a different file. Use `--base-url https://example.com/releases/` to change the archive download directory. Running the command again preserves the verified notes and archive URL unless you override them. Changing the feed URL embedded in the application requires a new build.
 
 The updater archive is created only after the final helper, notices, Developer ID signature, notarization and stapled ticket are present. Automatic Tauri updater artifacts are deliberately unused because they would precede those steps. The release command cryptographically verifies the resulting signature and version and writes:
 

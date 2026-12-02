@@ -9,7 +9,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: Include the BirdSQL version from About BirdSQL, your macOS version, and the PostgreSQL version if relevant.
+      description: Include the BirdSQL version from Help → About BirdSQL, your macOS version, and the PostgreSQL version if relevant. For a source build, also include the Build value from that dialog.
   - type: textarea
     id: reproduce
     attributes:

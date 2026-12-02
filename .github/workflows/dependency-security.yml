@@ -1,6 +1,7 @@
 name: Dependency security
 
 on:
+  public:
   pull_request:
     branches: [main]
   push:

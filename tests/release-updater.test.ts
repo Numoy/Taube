@@ -89,8 +89,49 @@ describe('updater release preparation', () => {
     expect(release.updateSHA256).toBe(firstHash);
     expect(release.updateURL).toBe(new URL(archive, base).href);
     expect(release.updateEndpoint).toBe(endpoint);
+    const feed = readFileSync(join(output, 'latest.json'), 'utf8');
+    expect(JSON.parse(feed).notes).toBe('Unicode release notes 🦆');
+    createUpdaterAssets(root, output, release, config, []);
+    expect(readFileSync(join(output, 'latest.json'), 'utf8')).toBe(feed);
+    createUpdaterAssets(root, output, release, config, ['--base-url', 'mirror/']);
+    expect(release.updateURL).toBe(new URL('mirror/' + archive, endpoint).href);
     verifyUpdaterAssets(output, release, publicKey);
     expect(run.mock.calls.length + capture.mock.calls.length).toBe(0);
+  });
+
+  it('uses the versioned release notes when first preparing an update', () => {
+    const { root, output, release, config } = fixture();
+    mkdirSync(join(root, 'docs/releases'), { recursive: true });
+    writeFileSync(join(root, 'docs/releases', version + '.txt'), 'The published release notes');
+    createUpdaterAssets(root, output, release, config, []);
+    expect(JSON.parse(readFileSync(join(output, 'latest.json'), 'utf8')).notes).toBe('The published release notes');
+  });
+
+  it('refuses oversized UTF-8 notes before creating or signing an archive', () => {
+    const { root, output, release, config } = fixture();
+    mkdirSync(join(root, 'docs/releases'), { recursive: true });
+    writeFileSync(join(root, 'docs/releases', version + '.txt'), '🦆'.repeat(4096) + 'x');
+    expect(() => createUpdaterAssets(root, output, release, config, [])).toThrow('16 KiB');
+    expect(run.mock.calls.length + capture.mock.calls.length).toBe(0);
+    expect(existsSync(join(output, archive))).toBe(false);
+  });
+
+  it('refuses a changed installer before invoking the signer', () => {
+    const { root, output, release, config } = fixture();
+    writeFileSync(join(output, filename), 'different installer');
+    expect(() => createUpdaterAssets(root, output, release, config, [])).toThrow('finalized installer changed');
+    expect(run.mock.calls.length + capture.mock.calls.length).toBe(0);
+    expect(existsSync(join(output, 'latest.json'))).toBe(false);
+  });
+
+  it('rejects a changed publication date or unexpected platform even with matching upload copies', () => {
+    const { root, output, release, config, publicKey } = fixture();
+    createUpdaterAssets(root, output, release, config, []);
+    const original = JSON.parse(readFileSync(join(output, 'latest.json'), 'utf8'));
+    for (const change of [{ pub_date: 'invalid' }, { platforms: { ...original.platforms, 'darwin-x86_64': original.platforms['darwin-aarch64'] } }]) {
+      for (const file of ['latest.json', 'public/latest.json']) writeFileSync(join(output, file), JSON.stringify({ ...original, ...change }));
+      expect(() => verifyUpdaterAssets(output, release, publicKey)).toThrow('feed does not match');
+    }
   });
 
   it.each([
