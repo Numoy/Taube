@@ -1375,6 +1375,8 @@ dependencies = [
  "llama-cpp-2",
  "native-tls",
  "nix 0.31.3",
+ "objc2",
+ "objc2-app-kit",
  "portable-pty",
  "postgres-native-tls",
  "reqwest",

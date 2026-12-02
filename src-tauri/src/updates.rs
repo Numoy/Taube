@@ -57,7 +57,7 @@ pub struct Updates {
     pub installing: AtomicBool,
 }
 
-pub fn status(app: &tauri::AppHandle) -> UpdateStatus {
+pub fn status(app: &tauri::AppHandle<impl tauri::Runtime>) -> UpdateStatus {
     app.state::<Updates>()
         .status
         .lock()
@@ -65,7 +65,7 @@ pub fn status(app: &tauri::AppHandle) -> UpdateStatus {
         .unwrap_or_default()
 }
 
-fn publish(app: &tauri::AppHandle, change: impl FnOnce(&mut UpdateStatus)) {
+fn publish(app: &tauri::AppHandle<impl tauri::Runtime>, change: impl FnOnce(&mut UpdateStatus)) {
     let state = app.state::<Updates>();
     if let Ok(mut value) = state.status.lock() {
         change(&mut value);
@@ -76,7 +76,7 @@ fn publish(app: &tauri::AppHandle, change: impl FnOnce(&mut UpdateStatus)) {
     }
 }
 
-fn failure(app: &tauri::AppHandle, message: &str, ready: bool) -> String {
+fn failure(app: &tauri::AppHandle<impl tauri::Runtime>, message: &str, ready: bool) -> String {
     publish(app, |s| {
         s.phase = if ready { "ready" } else { "error" };
         s.error = Some(message.into());
@@ -85,48 +85,55 @@ fn failure(app: &tauri::AppHandle, message: &str, ready: bool) -> String {
 }
 
 pub async fn check(app: tauri::AppHandle, automatic: bool) -> Result<UpdateStatus, String> {
-    if !status(&app).enabled {
-        return Ok(status(&app));
-    }
-    let state = app.state::<Updates>();
-    let Ok(mut package) = state.package.try_lock() else {
-        return Ok(status(&app));
-    };
-    if matches!(status(&app).phase, "ready" | "preparing" | "installing") {
-        return Ok(status(&app));
-    }
-    if let Ok(mut previous) = state.last_check.lock() {
-        if automatic
-            && previous.is_some_and(|time| time.elapsed() < Duration::from_secs(6 * 60 * 60))
-        {
-            return Ok(status(&app));
-        }
-        *previous = Some(Instant::now());
-    }
-    publish(&app, |s| {
-        s.phase = "checking";
-        s.error = None;
-    });
-    let result = async {
+    check_for_release(&app, automatic, async {
         app.updater_builder()
             .timeout(Duration::from_secs(30))
             .configure_client(|client| client.https_only(true))
             .build()?
             .check()
             .await
+    })
+    .await
+}
+
+async fn check_for_release(
+    app: &tauri::AppHandle<impl tauri::Runtime>,
+    automatic: bool,
+    lookup: impl Future<Output = tauri_plugin_updater::Result<Option<Update>>>,
+) -> Result<UpdateStatus, String> {
+    if !status(app).enabled {
+        return Ok(status(app));
     }
-    .await;
-    match result {
+    let state = app.state::<Updates>();
+    let Ok(mut package) = state.package.try_lock() else {
+        return Ok(status(app));
+    };
+    if matches!(status(app).phase, "ready" | "preparing" | "installing") {
+        return Ok(status(app));
+    }
+    if let Ok(mut previous) = state.last_check.lock() {
+        if automatic
+            && previous.is_some_and(|time| time.elapsed() < Duration::from_secs(6 * 60 * 60))
+        {
+            return Ok(status(app));
+        }
+        *previous = Some(Instant::now());
+    }
+    publish(app, |s| {
+        s.phase = "checking";
+        s.error = None;
+    });
+    match lookup.await {
         Ok(Some(mut update)) => {
             if !secure_url(&update.download_url) {
                 return Err(failure(
-                    &app,
+                    app,
                     "The update service returned an unsafe download address.",
                     false,
                 ));
             }
             update.timeout = Some(Duration::from_secs(5 * 60));
-            publish(&app, |s| {
+            publish(app, |s| {
                 s.phase = "available";
                 s.available_version = Some(update.version.clone());
                 s.notes = update
@@ -143,7 +150,7 @@ pub async fn check(app: tauri::AppHandle, automatic: bool) -> Result<UpdateStatu
         }
         Ok(None) => {
             *package = None;
-            publish(&app, |s| {
+            publish(app, |s| {
                 s.phase = "current";
                 s.available_version = None;
                 s.notes = None;
@@ -152,13 +159,13 @@ pub async fn check(app: tauri::AppHandle, automatic: bool) -> Result<UpdateStatu
         Err(error) => {
             eprintln!("BirdSQL update check failed: {error}");
             return Err(failure(
-                &app,
+                app,
                 "Could not check for updates. Try again later.",
                 false,
             ));
         }
     }
-    Ok(status(&app))
+    Ok(status(app))
 }
 
 fn secure_url(url: &url::Url) -> bool {
@@ -169,7 +176,7 @@ fn secure_url(url: &url::Url) -> bool {
         && url.fragment().is_none()
 }
 
-pub async fn download(app: tauri::AppHandle) -> Result<UpdateStatus, String> {
+pub async fn download(app: tauri::AppHandle<impl tauri::Runtime>) -> Result<UpdateStatus, String> {
     let state = app.state::<Updates>();
     let mut guard = state
         .package
@@ -233,7 +240,7 @@ pub async fn download(app: tauri::AppHandle) -> Result<UpdateStatus, String> {
     Ok(status(&app))
 }
 
-pub fn prepare(app: &tauri::AppHandle) -> Result<(), String> {
+pub fn prepare(app: &tauri::AppHandle<impl tauri::Runtime>) -> Result<(), String> {
     if status(app).phase != "ready" {
         return Err("Download and verify the update before installing it.".into());
     }
@@ -249,7 +256,7 @@ pub fn prepare(app: &tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-pub fn cancel(app: &tauri::AppHandle) {
+pub fn cancel(app: &tauri::AppHandle<impl tauri::Runtime>) {
     failure(
         app,
         "Installation canceled. Finish open operations, commit or roll back transactions, then try Restart and Install again.",
@@ -439,6 +446,9 @@ pub fn verify_archive(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod offline_tests;
 
 #[cfg(test)]
 mod tests {

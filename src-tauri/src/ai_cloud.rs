@@ -224,7 +224,9 @@ impl CloudState {
     }
 }
 
-fn settings_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+fn settings_path(
+    app: &tauri::AppHandle<impl tauri::Runtime>,
+) -> Result<std::path::PathBuf, String> {
     Ok(app
         .path()
         .app_data_dir()
@@ -232,12 +234,12 @@ fn settings_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
         .join("ai-cloud.json"))
 }
 
-pub fn status(app: &tauri::AppHandle) -> Result<CloudStatus, String> {
+pub fn status(app: &tauri::AppHandle<impl tauri::Runtime>) -> Result<CloudStatus, String> {
     app.state::<CloudState>().status_at(&settings_path(app)?)
 }
 
 pub fn configure(
-    app: &tauri::AppHandle,
+    app: &tauri::AppHandle<impl tauri::Runtime>,
     config: CloudConfig,
     key: Option<String>,
     expected_revision: u64,

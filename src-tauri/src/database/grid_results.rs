@@ -1,0 +1,463 @@
+use super::ensure_grid_finished;
+use super::{
+    AppError, Connected, DatabaseService, Operation, OperationGuard, QueryResult, StatementResult,
+    clear_dead_connection, read_only,
+};
+use crate::grid;
+use crate::grid::{GridChange, GridFilter, GridRestoreSpec, GridSort, TransactionStatus};
+use std::time::Duration;
+use tokio::time::timeout;
+
+impl DatabaseService {
+    pub(super) async fn inspect_grid(
+        &self,
+        connection: &Connected,
+        sql: &str,
+        result: &mut StatementResult,
+    ) {
+        let state =
+            match grid::transaction_state(&connection.control.client, connection.backend_pid).await
+            {
+                Ok(state) => state,
+                Err(_) => return,
+            };
+        if state == "failed" {
+            return;
+        }
+        let protected = state == "transaction";
+        if protected
+            && connection
+                .query
+                .client
+                .batch_execute("SAVEPOINT birdsql_inspect")
+                .await
+                .is_err()
+        {
+            return;
+        }
+        let inspected = grid::inspect(&connection.query.client, sql, result).await;
+        if protected {
+            if inspected.is_err() {
+                let _ = connection
+                    .query
+                    .client
+                    .batch_execute("ROLLBACK TO SAVEPOINT birdsql_inspect")
+                    .await;
+            }
+            if connection
+                .query
+                .client
+                .batch_execute("RELEASE SAVEPOINT birdsql_inspect")
+                .await
+                .is_err()
+            {
+                return;
+            }
+        }
+        match inspected {
+            Ok(Some(snapshot)) => {
+                if let Ok(mut state) = self.lock() {
+                    if let Err(error) = state.grid.check_insert(&snapshot) {
+                        result.edit = None;
+                        result.read_only_reason = Some(error.message);
+                    } else {
+                        state.grid.insert(snapshot);
+                    }
+                }
+            }
+            Ok(None) => {}
+            Err(_) => {
+                result.edit = None;
+                result.read_only_reason = Some("Table editing metadata is unavailable. Refresh the result or open the table again.".into());
+            }
+        }
+    }
+
+    pub async fn open_table(&self, schema: String, table: String) -> Result<QueryResult, AppError> {
+        if schema.is_empty()
+            || table.is_empty()
+            || schema.contains('\0')
+            || table.contains('\0')
+            || schema.len() > 1024
+            || table.len() > 1024
+        {
+            return Err(AppError::message(
+                "Select a valid table from the database explorer.",
+            ));
+        }
+        self.execute(format!(
+            "SELECT * FROM {}.{}",
+            grid::quote(&schema),
+            grid::quote(&table)
+        ))
+        .await
+    }
+
+    pub async fn grid_page(
+        &self,
+        token: String,
+        offset: u64,
+        limit: u32,
+        sort: Vec<GridSort>,
+    ) -> Result<QueryResult, AppError> {
+        self.grid_page_filtered(token, offset, limit, sort, None)
+            .await
+    }
+
+    pub async fn grid_page_filtered(
+        &self,
+        token: String,
+        offset: u64,
+        limit: u32,
+        sort: Vec<GridSort>,
+        filters: Option<Vec<GridFilter>>,
+    ) -> Result<QueryResult, AppError> {
+        let (_operation, connection) = self.begin(Operation::Query)?;
+        let connection = connection
+            .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
+        let snapshot = self.lock()?.grid.page(&token)?;
+        ensure_grid_finished(&self.lock()?.grid)?;
+        if grid::transaction_state(&connection.control.client, connection.backend_pid).await?
+            != "idle"
+        {
+            return Err(AppError::message(
+                "Commit or roll back the active transaction before sorting or paging this result.",
+            ));
+        }
+        let page = grid::requested_page(&snapshot, offset, limit, sort, filters)?;
+        if let Err(error) = connection.query.client.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = '60s'").await {
+            let _ = connection.query.client.batch_execute("ROLLBACK").await;
+            return Err(error.into());
+        }
+        let loaded = timeout(
+            Duration::from_secs(65),
+            grid::read_page(&connection.query.client, &snapshot, page),
+        )
+        .await
+        .map_err(|_| AppError::message("Loading the result page timed out."));
+        let (result, refreshed) = match loaded {
+            Ok(Ok(result)) => result,
+            Ok(Err(error)) | Err(error) => {
+                let _ = connection.query.client.batch_execute("ROLLBACK").await;
+                return Err(error);
+            }
+        };
+        let capacity = self.lock()?.grid.check_insert(&refreshed);
+        if let Err(error) = capacity {
+            let _ = connection.query.client.batch_execute("ROLLBACK").await;
+            return Err(error);
+        }
+        if let Err(error) = connection.query.client.batch_execute("COMMIT").await {
+            let _ = connection.query.client.batch_execute("ROLLBACK").await;
+            return Err(error.into());
+        }
+        let mut state = self.lock()?;
+        state.grid.remove_edit_for_page(&token);
+        state.grid.insert(refreshed);
+        Ok(if connection.read_only {
+            read_only::result(result)
+        } else {
+            result
+        })
+    }
+
+    pub fn manage_grid_results(
+        &self,
+        retain: Vec<String>,
+        release: Vec<String>,
+    ) -> Result<(), AppError> {
+        let mut state = self.lock()?;
+        Self::idle(&state)?;
+        state.grid.manage(retain, release)
+    }
+
+    pub fn describe_grid_result(&self, result_id: String) -> Result<GridRestoreSpec, AppError> {
+        let state = self.lock()?;
+        Self::idle(&state)?;
+        grid::restoration_spec(&state.grid.result(&result_id)?)
+    }
+
+    pub async fn restore_grid_result(
+        &self,
+        spec: GridRestoreSpec,
+    ) -> Result<QueryResult, AppError> {
+        spec.validate()?;
+        let (_operation, connection) = self.begin(Operation::Query)?;
+        let connection = connection
+            .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
+        ensure_grid_finished(&self.lock()?.grid)?;
+        if grid::transaction_state(&connection.control.client, connection.backend_pid).await?
+            != "idle"
+        {
+            return Err(AppError::message(
+                "Commit or roll back the active transaction before restoring a result.",
+            ));
+        }
+        if let Err(error) = connection.query.client.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = '60s'").await {
+            let _ = connection.query.client.batch_execute("ROLLBACK").await;
+            return Err(error.into());
+        }
+        let loaded = timeout(
+            Duration::from_secs(65),
+            grid::restore_page(&connection.query.client, &spec),
+        )
+        .await
+        .map_err(|_| AppError::message("Restoring the result timed out."));
+        let (result, snapshot) = match loaded {
+            Ok(Ok(value)) => value,
+            Ok(Err(error)) | Err(error) => {
+                let _ = connection.query.client.batch_execute("ROLLBACK").await;
+                return Err(error);
+            }
+        };
+        let capacity = self.lock()?.grid.check_insert(&snapshot);
+        if let Err(error) = capacity {
+            let _ = connection.query.client.batch_execute("ROLLBACK").await;
+            return Err(error);
+        }
+        if let Err(error) = connection.query.client.batch_execute("COMMIT").await {
+            let _ = connection.query.client.batch_execute("ROLLBACK").await;
+            return Err(error.into());
+        }
+        self.lock()?.grid.insert(snapshot);
+        Ok(if connection.read_only {
+            read_only::result(result)
+        } else {
+            result
+        })
+    }
+
+    pub async fn refresh_grid_result(&self, result_id: String) -> Result<QueryResult, AppError> {
+        let (_operation, connection) = self.begin(Operation::Query)?;
+        let connection = connection
+            .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
+        let snapshot = self.lock()?.grid.result(&result_id)?;
+        ensure_grid_finished(&self.lock()?.grid)?;
+        if grid::transaction_state(&connection.control.client, connection.backend_pid).await?
+            != "idle"
+        {
+            return Err(AppError::message(
+                "Commit or roll back the active transaction before refreshing this result.",
+            ));
+        }
+        if let Err(error) = connection.query.client.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = '60s'").await {
+            let _ = connection.query.client.batch_execute("ROLLBACK").await;
+            return Err(error.into());
+        }
+        let loaded = timeout(
+            Duration::from_secs(65),
+            grid::reload(&connection.query.client, &snapshot),
+        )
+        .await
+        .map_err(|_| AppError::message("Refreshing the result timed out."));
+        let (result, refreshed) = match loaded {
+            Ok(Ok(value)) => value,
+            Ok(Err(error)) | Err(error) => {
+                let _ = connection.query.client.batch_execute("ROLLBACK").await;
+                return Err(error);
+            }
+        };
+        let capacity = self.lock()?.grid.check_insert(&refreshed);
+        if let Err(error) = capacity {
+            let _ = connection.query.client.batch_execute("ROLLBACK").await;
+            return Err(error);
+        }
+        if let Err(error) = connection.query.client.batch_execute("COMMIT").await {
+            let _ = connection.query.client.batch_execute("ROLLBACK").await;
+            return Err(error.into());
+        }
+        self.lock()?.grid.insert(refreshed);
+        Ok(if connection.read_only {
+            read_only::result(result)
+        } else {
+            result
+        })
+    }
+
+    pub async fn transaction_status(&self) -> Result<TransactionStatus, AppError> {
+        self.session_transaction_status()
+            .await?
+            .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))
+    }
+
+    pub async fn session_transaction_status(&self) -> Result<Option<TransactionStatus>, AppError> {
+        {
+            let mut service = self.lock()?;
+            Self::idle(&service)?;
+            if clear_dead_connection(&mut service) {
+                return Ok(Some(TransactionStatus {
+                    state: "idle".into(),
+                    grid_pending: false,
+                    connection_lost: true,
+                }));
+            }
+            if service.connection.is_none() {
+                return Ok(None);
+            }
+        }
+        let (_operation, connection) = self.begin(Operation::Query)?;
+        let connection = connection
+            .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
+        let state =
+            grid::transaction_state(&connection.control.client, connection.backend_pid).await?;
+        let mut service = self.lock()?;
+        if state == "idle" && service.grid.pending {
+            service.grid.clear_edits();
+        }
+        Ok(Some(TransactionStatus {
+            state,
+            grid_pending: service.grid.pending,
+            connection_lost: false,
+        }))
+    }
+
+    pub async fn submit_grid(
+        &self,
+        token: String,
+        changes: Vec<GridChange>,
+    ) -> Result<QueryResult, AppError> {
+        let (_operation, connection) = self.begin(Operation::Query)?;
+        let connection = connection
+            .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
+        if connection.read_only {
+            return Err(read_only::denied());
+        }
+        let snapshot = self.lock()?.grid.get(&token)?;
+        grid::validate_changes(&snapshot, &changes)?;
+        let state =
+            grid::transaction_state(&connection.control.client, connection.backend_pid).await?;
+        if state == "failed" {
+            return Err(AppError::message(
+                "The transaction has failed. Roll it back before submitting grid changes.",
+            ));
+        }
+        let started = state == "idle";
+        if started {
+            connection.query.client.batch_execute("BEGIN").await?;
+        }
+        if let Err(error) = connection
+            .query
+            .client
+            .batch_execute("SAVEPOINT birdsql_grid_submit")
+            .await
+        {
+            if started {
+                let _ = connection.query.client.batch_execute("ROLLBACK").await;
+            }
+            return Err(error.into());
+        }
+        let applied = grid::apply_changes(&connection.query.client, &snapshot, &changes).await;
+        match applied {
+            Ok((mut result, refreshed)) => {
+                let capacity = self.lock()?.grid.check_insert(&refreshed);
+                if let Err(error) = capacity {
+                    let _ = connection.query.client.batch_execute("ROLLBACK TO SAVEPOINT birdsql_grid_submit; RELEASE SAVEPOINT birdsql_grid_submit").await;
+                    if started {
+                        let _ = connection.query.client.batch_execute("ROLLBACK").await;
+                    }
+                    return Err(error);
+                }
+                if let Err(error) = connection
+                    .query
+                    .client
+                    .batch_execute("RELEASE SAVEPOINT birdsql_grid_submit")
+                    .await
+                {
+                    let _ = connection
+                        .query
+                        .client
+                        .batch_execute("ROLLBACK TO SAVEPOINT birdsql_grid_submit")
+                        .await;
+                    if started {
+                        let _ = connection.query.client.batch_execute("ROLLBACK").await;
+                    }
+                    return Err(error.into());
+                }
+                let mut state = self.lock()?;
+                state.grid.remove(&token);
+                state.grid.insert(refreshed);
+                state.grid.pending = true;
+                result.notices = connection
+                    .query
+                    .notices
+                    .lock()
+                    .map(|notices| notices.clone())
+                    .unwrap_or_default();
+                Ok(result)
+            }
+            Err(error) => {
+                let rolled_back = connection.query.client.batch_execute("ROLLBACK TO SAVEPOINT birdsql_grid_submit; RELEASE SAVEPOINT birdsql_grid_submit").await;
+                if started {
+                    let _ = connection.query.client.batch_execute("ROLLBACK").await;
+                }
+                if rolled_back.is_err() {
+                    return Err(AppError::message(
+                        "The grid submission failed and PostgreSQL could not restore its savepoint. Roll back the transaction before continuing.",
+                    ));
+                }
+                Err(error)
+            }
+        }
+    }
+
+    pub async fn finish_transaction(&self, commit: bool) -> Result<TransactionStatus, AppError> {
+        let (connection, _operation) = {
+            let mut state = self.lock()?;
+            Self::idle(&state)?;
+            if clear_dead_connection(&mut state) {
+                return Ok(TransactionStatus {
+                    state: "idle".into(),
+                    grid_pending: false,
+                    connection_lost: true,
+                });
+            }
+            let connection = state
+                .connection
+                .clone()
+                .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
+            state.querying = true;
+            (
+                connection,
+                OperationGuard {
+                    state: self.state.clone(),
+                    operation: Operation::Query,
+                },
+            )
+        };
+        if commit {
+            let before =
+                grid::transaction_state(&connection.control.client, connection.backend_pid).await?;
+            if before == "failed" {
+                return Err(AppError::message(
+                    "The transaction has failed and cannot be committed. Roll it back instead.",
+                ));
+            }
+        }
+        if let Err(error) = connection
+            .query
+            .client
+            .batch_execute(if commit { "COMMIT" } else { "ROLLBACK" })
+            .await
+        {
+            self.reconcile_idle(&connection).await;
+            return Err(error.into());
+        }
+        let connection_lost = connection.control.client.is_closed()
+            || connection
+                .control
+                .failure
+                .lock()
+                .is_ok_and(|failure| failure.is_some());
+        let mut state = self.lock()?;
+        state.grid.clear_edits();
+        if connection_lost {
+            state.connection = None;
+            state.grid.clear();
+        }
+        Ok(TransactionStatus {
+            state: "idle".into(),
+            grid_pending: false,
+            connection_lost,
+        })
+    }
+}
