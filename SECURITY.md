@@ -24,7 +24,7 @@ osv-scanner scan source --offline --download-offline-databases --lockfile=yarn.l
 
 ### Known lockfile findings
 
-On 2 December 2026, OSV-Scanner checked 291 Yarn packages and 622 Cargo packages for BirdSQL 0.3.7. It found no Yarn advisories after BirdSQL pinned the tar dependency used by node-gyp to 8.0.4.
+On 2 December 2026, OSV-Scanner checked the Yarn and Cargo lockfiles for BirdSQL 0.3.7. It found no Yarn advisories after BirdSQL pinned the tar dependency used by node-gyp to 8.0.4.
 
 The only Cargo finding was an unmaintained dependency, `chrono 0.4.45`. It enters the WebAssembly dependency tree through `russh-util`. The Apple Silicon macOS dependency tree excludes it. To compare the two targets, run `cargo tree --locked --manifest-path src-tauri/Cargo.toml --target TARGET -i chrono@0.4.45` for `wasm32-unknown-unknown` and `aarch64-apple-darwin`. [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)
 
