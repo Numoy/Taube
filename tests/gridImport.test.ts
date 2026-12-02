@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GridColumn, StatementResult } from '../src/shared/types';
 import { gridPasteTarget, parseGridImport, stageGridImport, validateGridImport } from '../src/renderer/gridImport';
 import { addGridRow, deleteGridRows, emptyGridDraft, gridDisplayRows, setGridCell } from '../src/renderer/gridDrafts';
-import { gridArrayLiteral, normalizeGridInput, parseGridArray, validateGridValue } from '../src/renderer/gridCellTypes';
+import { formatGridJson, gridArrayLiteral, normalizeGridInput, parseGridArray, validateGridValue } from '../src/renderer/gridCellTypes';
 
 const column = (dataType: string, extra: Partial<GridColumn> = {}): GridColumn => ({ name: 'value', nullable: true, generated: false, hasDefault: false, primaryKey: false, dataType, ...extra });
 
@@ -154,6 +154,59 @@ describe('typed grid values', () => {
     expect(validateGridValue(column('integer[]'), { kind: 'value', value: '{1,bad}' })).toContain('Array element');
     expect(() => parseGridArray('{"open}')).toThrow('Unclosed');
     expect(() => parseGridArray('{a,}')).toThrow('empty');
+  });
+
+  it('keeps explicit PostgreSQL subscripts when editing or importing arrays', () => {
+    const literal = '[-2:-1][0:1]={{a,b},{c,d}}';
+    expect(normalizeGridInput(column('text[]'), literal)).toBe(literal);
+    const imported = validateGridImport([[{ text: literal, quoted: true }]], [0], [column('text[]')], '', '');
+    expect(imported.errors).toEqual([]);
+    expect(imported.values[0][0].value).toEqual({ kind: 'value', value: literal });
+    expect(() => formatGridJson(literal, 'array')).toThrow('explicit array bounds');
+  });
+
+  it('round-trips box coordinates through JSON editing and import without splitting commas', () => {
+    const boxes = column('box[]', { arrayDelimiter: ';' });
+    const literal = '{(1,1),(0,0);(3,3),(2,2)}';
+    const formatted = formatGridJson(literal, 'array', boxes.arrayDelimiter);
+    expect(JSON.parse(formatted)).toEqual(['(1,1),(0,0)', '(3,3),(2,2)']);
+    const stored = '{"(1,1),(0,0)";"(3,3),(2,2)"}';
+    expect(normalizeGridInput(boxes, formatted)).toBe(stored);
+    expect(normalizeGridInput(column('box[]'), formatted)).toBe(stored);
+    const imported = validateGridImport([[{ text: formatted, quoted: true }]], [0], [boxes], '', '');
+    expect(imported.errors).toEqual([]);
+    expect(imported.values[0][0].value).toEqual({ kind: 'value', value: stored });
+  });
+
+  it('uses the supplied delimiter for nested literals, escaped separators and typed element validation', () => {
+    const custom = column('public.custom[]', { arrayDelimiter: '|' });
+    const literal = '{{a,b|c\\|d}|{NULL|"x|y"}}';
+    const elements = [['a,b', 'c|d'], [null, 'x|y']];
+    expect(parseGridArray(literal, '|')).toEqual(elements);
+    expect(normalizeGridInput(custom, JSON.stringify(elements))).toBe('{{"a,b"|"c|d"}|{NULL|"x|y"}}');
+    expect(validateGridValue(column('integer[]', { arrayDelimiter: '|' }), { kind: 'value', value: '{1|2}' })).toBeNull();
+    expect(parseGridArray('[0:1]={a,b|c,d}', '|')).toEqual(['a,b', 'c,d']);
+  });
+
+  it('keeps the original numeric tokens when converting a JSON array to PostgreSQL', () => {
+    const exact = normalizeGridInput(column('numeric[]'), '[9223372036854775807,0.123456789012345678901,-0,1e400]');
+    expect(exact).toBe('{"9223372036854775807","0.123456789012345678901","-0","1e400"}');
+    expect(validateGridValue(column('bigint[]'), { kind: 'value', value: '[9223372036854775807]' })).toBeNull();
+    expect(() => normalizeGridInput(column('numeric[]'), '[01,2]')).toThrow();
+  });
+
+  it('formats JSON without changing duplicate keys, escape sequences or numeric tokens', () => {
+    const text = '{"id":9223372036854775807,"id":1.2300,"value":"\\u0031","large":1e400}';
+    expect(formatGridJson(text, 'json')).toBe('{\n  "id": 9223372036854775807,\n  "id": 1.2300,\n  "value": "\\u0031",\n  "large": 1e400\n}');
+    expect(formatGridJson('[9223372036854775807,1e400]', 'array')).toBe('[\n  9223372036854775807,\n  1e400\n]');
+    expect(() => formatGridJson('{"id":1,}', 'json')).toThrow();
+    expect(() => formatGridJson('[1,/* note */2]', 'array')).toThrow();
+    expect(() => formatGridJson('\u00a0[1]', 'array')).toThrow();
+  });
+
+  it('preserves escaped spaces in PostgreSQL array elements when formatting as JSON', () => {
+    expect(formatGridJson('{\\ lead,trail\\  ,\\ }', 'array')).toBe(JSON.stringify([' lead', 'trail ', ' '], null, 2));
+    expect(parseGridArray('{\u00a0lead,trail\u00a0}')).toEqual(['\u00a0lead', 'trail\u00a0']);
   });
 
   it('checks temporal ranges without converting a specified time zone or the original text', () => {

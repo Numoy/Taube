@@ -52,7 +52,7 @@ Double-click or F2 edits an editable cell. Standard text remains an inline edito
 
 Value, SQL NULL and database DEFAULT remain separate intents. An empty string is a value. NULL is disabled for non-nullable columns. PostgreSQL applies DEFAULT only when changes are submitted. Generated columns remain read-only.
 
-JSON must parse before it can be staged. Array editing accepts PostgreSQL array literals or JSON arrays of scalar/nested-array values, retaining null elements separately from the string `NULL` and empty strings. Nested arrays must have consistent dimensions. Formatting a PostgreSQL array with explicit bounds is refused because converting it to JSON would discard those bounds.
+JSON formatting preserves duplicate keys and the exact spelling of numbers. Array editing accepts PostgreSQL literals and JSON arrays, including integers and decimals beyond JavaScript's numeric precision. Nested arrays must have consistent dimensions. Null elements, the string `NULL`, and empty strings are distinct. To keep explicit PostgreSQL subscripts such as `[0:1]={a,b}`, edit or import the literal directly.
 
 Local validation checks recognized integer ranges, numeric/boolean/UUID forms, enum membership, array elements, and ISO date/time ranges. Other PostgreSQL/custom types and database constraints are still validated by PostgreSQL at submission. Cells are limited to 2 MB and cannot contain a zero byte. Validation failures retain the input for correction; canceling a dialog does not stage its contents.
 

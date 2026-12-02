@@ -26,6 +26,8 @@ pub struct GridColumn {
     pub primary_key: bool,
     #[serde(default)]
     pub data_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub array_delimiter: Option<char>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub enum_values: Vec<String>,
 }
@@ -608,10 +610,12 @@ pub(crate) async fn inspect(
         "SELECT n.nspname, c.relname, c.relkind::text, a.attnum, a.attname, NOT a.attnotnull,
          a.atthasdef OR a.attidentity <> '', a.attgenerated <> '' OR a.attidentity = 'a',
          EXISTS (SELECT 1 FROM pg_catalog.pg_constraint pk WHERE pk.conrelid = a.attrelid AND pk.contype = 'p' AND a.attnum = ANY(pk.conkey)),
-         tn.nspname, t.typname, t.oid, c.relhassubclass, pg_catalog.format_type(a.atttypid, a.atttypmod), ARRAY(SELECT e.enumlabel::text FROM pg_catalog.pg_enum e WHERE e.enumtypid = COALESCE(NULLIF(t.typbasetype, 0), t.oid) ORDER BY e.enumsortorder)
+         tn.nspname, t.typname, t.oid, c.relhassubclass, pg_catalog.format_type(a.atttypid, a.atttypmod), ARRAY(SELECT e.enumlabel::text FROM pg_catalog.pg_enum e WHERE e.enumtypid = COALESCE(NULLIF(t.typbasetype, 0), t.oid) ORDER BY e.enumsortorder),
+         element.typdelim
          FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
          JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
          JOIN pg_catalog.pg_type t ON t.oid = a.atttypid JOIN pg_catalog.pg_namespace tn ON tn.oid = t.typnamespace
+         LEFT JOIN pg_catalog.pg_type element ON element.oid = t.typelem AND element.typarray = t.oid
          WHERE c.oid = $1 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum", &[&oid]).await?;
     let Some(first) = catalog.first() else {
         result.read_only_reason = Some("The original table no longer exists.".into());
@@ -645,6 +649,7 @@ pub(crate) async fn inspect(
                         primary_key: row.get(8),
                         data_type: row.get(13),
                         enum_values: row.get(14),
+                        array_delimiter: row.get::<_, Option<i8>>(15).map(|c| char::from(c as u8)),
                     },
                     type_oid: row.get(11),
                     sql_type: format!(

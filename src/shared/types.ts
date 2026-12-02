@@ -122,6 +122,7 @@ export interface GridColumn {
   generated: boolean;
   primaryKey: boolean;
   dataType?: string;
+  arrayDelimiter?: string;
   enumValues?: string[];
 }
 export interface GridDescriptor {
