@@ -24,12 +24,8 @@ osv-scanner scan source --offline --download-offline-databases --lockfile=yarn.l
 
 ### Known lockfile findings
 
-On 2 December 2026, OSV-Scanner found no Yarn advisories after BirdSQL pinned the tar dependency used by node-gyp to 8.0.4. The Cargo scan reported the following three dependencies. None appears in the dependency tree for `aarch64-apple-darwin`. Maintainers can repeat the target check with `cargo tree --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin -i PACKAGE`. The inventory workflow reports these findings so that future changes to the platform or dependency graph receive review.
+On 2 December 2026, OSV-Scanner checked 291 Yarn packages and 622 Cargo packages for BirdSQL 0.3.7. It found no Yarn advisories after BirdSQL pinned the tar dependency used by node-gyp to 8.0.4.
 
-| Dependency | Where it enters the lockfile | Advisory |
-| --- | --- | --- |
-| `glib 0.18.5` | Linux GTK bindings. The iterator soundness fix is in the 0.20 series. | [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2024-0429.html) |
-| `proc-macro-error 1.0.4` | Linux GTK build dependencies. The crate is unmaintained. | [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2024-0370.html) |
-| `chrono 0.4.45` | A WebAssembly-specific SSH dependency. The crate is flagged as unmaintained. | [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) |
+The only Cargo finding was an unmaintained dependency, `chrono 0.4.45`. It enters the WebAssembly dependency tree through `russh-util`. The Apple Silicon macOS dependency tree excludes it. To compare the two targets, run `cargo tree --locked --manifest-path src-tauri/Cargo.toml --target TARGET -i chrono@0.4.45` for `wasm32-unknown-unknown` and `aarch64-apple-darwin`. [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)
 
 These results describe the lockfiles for BirdSQL 0.3.7. The macOS 0.3.6 download predates these dependency updates.
