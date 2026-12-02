@@ -10,7 +10,7 @@ Develop on a Mac with Node 24, the project’s pinned Yarn and Rust toolchain, a
 | --- | --- | --- |
 | Editor, completion or a workspace interaction | [Renderer](src/renderer) and [shared types](src/shared) | [Unit tests](tests) for SQL and state logic, [WebKit tests](tests/ui) for typing, focus and tab changes |
 | Query execution, transactions, grid edits or SSH | [Rust backend](src-tauri/src) | [Rust integration tests](src-tauri/tests) with disposable PostgreSQL servers |
-| A command that crosses the desktop boundary | [Renderer API](src/renderer/api.ts), [native commands](src-tauri/src/lib.rs) and [capabilities](src-tauri/capabilities) | Exercise the command in Rust and its visible behavior in WebKit |
+| A command that crosses the desktop boundary | [Renderer API](src/renderer/api.ts), [native commands](src-tauri/src/ipc) and [capabilities](src-tauri/capabilities) | Exercise the command in Rust and its visible behavior in WebKit |
 
 For a query or grid bug, identify the originating console, database session and result tab. Switching tabs while work is in flight is a good way to test that the response reaches its owner. The architecture guide explains which state each window, session and result owns. [Architecture](docs/ARCHITECTURE.md)
 
@@ -19,5 +19,7 @@ For a query or grid bug, identify the originating console, database session and 
 Target `main`. Describe the observed behavior, how to reproduce it and which tests you ran. For a database fix, include the setup SQL or fixture and the expected rows or transaction state. For a visible UI change, a screenshot with a synthetic project helps reviewers see the result.
 
 To refresh the README screenshot, run `yarn test:ui tests/ui/execution-workspace-flow.spec.ts --grep 1380px`. The test captures `verification/execution-workspace/1380-dark-pending.png` after submitting an edit. Review the image before copying it to `docs/images/workspace.png`.
+
+Keep hand-written files at or below 1,000 physical lines. When a module outgrows one responsibility, give its related behavior and tests a home together. CI checks the limit and requires 95% line coverage on future changes to the renderer and Rust application.
 
 Run `yarn verify` for the frontend and backend gates, then `yarn test:ui` for WebKit. Both run in GitHub CI. The verification guide includes PostgreSQL setup, WebKit installation, focused test commands and the separate installed-app checks. [Verification](docs/VERIFICATION.md)

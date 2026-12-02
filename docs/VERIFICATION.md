@@ -2,7 +2,7 @@
 
 ## GitHub checks
 
-Pull requests targeting `main` and pushes to `main` run **Verify BirdSQL** on macOS. The job installs dependencies from the lockfiles, starts disposable PostgreSQL fixtures for backend integration tests, and runs the WebKit suite. Signing credentials and live database connections are unnecessary for this workflow.
+Pull requests and pushes to `main` run **Verify BirdSQL** on macOS. The job installs dependencies from the lockfiles, starts disposable PostgreSQL fixtures for backend integration tests, and runs the WebKit suite. Signing credentials and live database connections are unnecessary for this workflow.
 
 Changes to `main` go through a pull request. The branch must be up to date, review conversations must be resolved, and both `verify` and `New dependency vulnerabilities / osv-scan` must pass. A single maintainer can merge when these requirements are met. The ruleset also blocks force-pushes and deletion of the default branch. The [security policy](../SECURITY.md) describes the separate inventory scan and private reporting channel.
 
@@ -19,7 +19,7 @@ yarn exec playwright install webkit
 yarn test:ui
 ```
 
-`yarn verify` checks version consistency, TypeScript, ESLint, frontend tests, the production renderer build, Rust formatting, strict all-target Clippy and Rust tests. The renderer is built before compiling Tauri so it can be embedded. Set `FIELDWORK_POSTGRES_BIN` to a directory containing `initdb`, `pg_ctl`, `psql`, `pg_dump` and `pg_restore`. PostgreSQL fixtures own their temporary clusters, databases and ports. No running PostgreSQL service or saved credentials are needed. Run WebKit after native compilation to keep resource use bounded.
+`yarn verify` checks the 1,000-line file limit, version consistency, TypeScript, ESLint, frontend tests, the production renderer build, Rust formatting, strict all-target Clippy and Rust tests. The renderer is built before compiling Tauri so it can be embedded. Set `FIELDWORK_POSTGRES_BIN` to a directory containing `initdb`, `pg_ctl`, `psql`, `pg_dump` and `pg_restore`. PostgreSQL fixtures own their temporary clusters, databases and ports. No running PostgreSQL service or saved credentials are needed. Run WebKit after native compilation to keep resource use bounded.
 
 Examples for a change to SQL selection or result ownership:
 
@@ -28,6 +28,30 @@ yarn test tests/sqlStatements.test.ts tests/sqlExecutionOptions.test.ts tests/re
 yarn test:ui tests/ui/grid-tab-isolation.spec.ts tests/ui/execution-parity.spec.ts
 FIELDWORK_POSTGRES_BIN="$(brew --prefix postgresql@17)/bin" RUST_TEST_THREADS=2 CARGO_BUILD_JOBS=2 yarn rust test --manifest-path src-tauri/Cargo.toml --test live_results
 ```
+
+## File size and coverage
+
+`yarn check:file-sizes` checks tracked and new hand-written text files, including tests, styles and documentation. It counts blank lines and a final line without a newline. The generated Yarn and Cargo lockfiles stay intact.
+
+For release-independent coverage on macOS, install the LLVM tools for the project's Rust toolchain and run:
+
+```sh
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov --version 0.9.2 --locked
+yarn build
+FIELDWORK_POSTGRES_BIN="$(brew --prefix postgresql@17)/bin" yarn test:coverage:rust
+yarn exec playwright install webkit
+yarn test:coverage
+yarn coverage:changed origin/main
+```
+
+| Report | What counts |
+| --- | --- |
+| `coverage/frontend/src/index.html` | Executable renderer and shared TypeScript lines. The report merges Vitest and source-mapped WebKit hits. A line executed by both suites counts once. Unused source files count towards the total. |
+| `coverage/native-summary.json`, `coverage/native.lcov` | Executable Rust lines in the normal macOS application binary. The report matches these lines against unit and integration test hits. This keeps test bodies, fixtures and third-party code out of the denominator. |
+| `coverage/frontend/scripts/index.html` | JavaScript tooling measured by Vitest. Commands that spawn new processes, including signing and packaging, can execute code outside this instrumented process. |
+
+CI publishes the reports and enforces the renderer and tooling minimums in `scripts/coverage-floors.json` and the native minimum in `scripts/native-coverage.mjs`. The application-wide target is 95% line coverage. On pull requests whose base already contains the coverage gate, at least 95% of changed executable lines must be covered in each application language. On the first pull request introducing coverage, CI reports the changed-line measurement and establishes the baseline. Use the HTML views or the LCOV line counts to find untested behavior before raising the minimums. Native UI and signed helper checks have their own procedures below. A line hit records execution and does not prove every branch or outcome.
 
 ## Native checks
 

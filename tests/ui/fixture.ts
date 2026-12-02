@@ -1,6 +1,7 @@
 import type { WorkspaceState, ProjectWorkspace, ConnectionConfig, CredentialSecrets, ImportResult, UpdateStatus, AssistantStatus } from '../../src/shared/types';
 import type { AiChatRequest, AiChatResponse, AiCloudConfig, AiCloudStatus, AiInlineRequest, AiProvider, InstalledAssistantStatus } from '../../src/shared/ai';
-import { expect, test as base, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test as base } from './coverage';
 
 export async function editorText(page: Page, text: string, position = text.length) {
   await page.getByRole('textbox', { name: 'SQL editor' }).click();

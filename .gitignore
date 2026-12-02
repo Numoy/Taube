@@ -48,3 +48,6 @@ src-tauri/gen/
 /PARITY-REVIEW.txt
 connections.json
 projects.json
+/coverage/
+*.profraw
+*.profdata

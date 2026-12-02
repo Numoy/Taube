@@ -1,6 +1,6 @@
+import { isEntrypoint } from './is-entrypoint.mjs';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 const read = (root, name) => readFileSync(resolve(root, name), 'utf8');
 export function checkVersions(root = process.cwd()) {
@@ -26,7 +26,7 @@ export function setVersion(version, root = process.cwd()) {
   return checkVersions(root);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isEntrypoint(import.meta.url)) {
   try {
     const [mode = 'check', version, ...extra] = process.argv.slice(2);
     if (extra.length || mode === 'check' && version || !['check', 'set'].includes(mode) || mode === 'set' && !version) throw new Error('Usage: node scripts/version.mjs check | set <version>');
