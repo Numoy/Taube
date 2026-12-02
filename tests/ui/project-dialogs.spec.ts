@@ -152,6 +152,10 @@ test('a saved project with a failed new window is visible in both windows and ca
   await projects(second).click();
   await expect(second.getByRole('menuitem', { name: 'Open project Recovery', exact: true })).toBeVisible();
   await expect(second.getByRole('textbox', { name: 'SQL editor' })).toContainText('keep other draft');
+  await expect.poll(() => page.evaluate(id => {
+    const workspace = JSON.parse(localStorage.getItem('test-workspace')!) as WorkspaceState;
+    return workspace.projects.find(project => project.id === id)?.tabs[0]?.sql;
+  }, otherId)).toBe("SELECT 'keep other draft';");
   await warning.getByRole('button', { name: 'Dismiss project window warning', exact: true }).click();
   await expect(warning).not.toBeVisible();
   await page.evaluate(() => {
