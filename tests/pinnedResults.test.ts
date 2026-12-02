@@ -6,6 +6,15 @@ import { replaceResultTabs } from '../src/renderer/ResultTabs';
 const recipe = (id: string, sql: string): PinnedResultRecipe => ({ id, sql, sourceId: 'source', sourceTarget: 'target', schemaName: 'public', caption: 'public.birds', spec: { sql, boundSql: sql, searchPath: 'public', offset: 100, limit: 10, sort: [{ column: 'id', direction: 'desc' }] } });
 
 describe('pinned result recipes', () => {
+  it('leaves existing recipes untouched when a result has no server page or no pin', () => {
+    const stored = [recipe('birds', 'SELECT * FROM public.birds')];
+    const result: StatementResult = { command: 'SELECT', columns: [], rows: [], rowCount: 0, truncated: false };
+    const tab = { pinnedResultRecipes: stored, resultRecipeIds: ['birds', null] };
+    expect(pinnedRecipesAfterPage(tab, 0, result)).toBe(stored);
+    const page = { token: 'other', offset: 50, limit: 50, totalRows: 50, hasNext: false, sort: [] };
+    expect(pinnedRecipesAfterPage(tab, 1, { ...result, page })).toBe(stored);
+    expect(orderedPinnedRecipes({})).toEqual([]);
+  });
   it('keeps the reviewable original SQL separate from the native restoration query', () => {
     const native = recipe('related', 'SELECT * FROM public.birds');
     const originalSql = "SELECT * FROM public.birds WHERE id = E'1';";

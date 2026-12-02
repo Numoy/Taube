@@ -1,653 +1,166 @@
+import { formatDatabaseError } from './workbenchActions';
 import { QueryError, QueryOutput, QueryRunning } from './QueryOutput';
 import { useWorkspaceShortcuts } from './useWorkspaceShortcuts';
 import { FindActionDialog } from './FindActionDialog';
 import { GettingStarted } from './GettingStartedDialog';
-import { gettingStartedEligible, claimGettingStarted } from './gettingStarted';
 import { SupportDiagnostics } from './SupportDiagnostics';
 import { AiSettings } from './AiSettings';
 import { ClaudeTerminal } from './ClaudeTerminal';
-import { AssistantPanel, type AssistantPanelContext } from './AssistantPanel';
-import type { AssistantReference } from './assistantReferences';
-import { useAiWorkspace } from './useAiWorkspace';
-import { aiInlineRequest, aiSchemaContext } from './aiContext';
-import type { InlineCompletionConfig, InlineCompletionStatus } from './inlineCompletion';
+import { AssistantPanel } from './AssistantPanel';
 import { SchemaDesigner } from './SchemaDesigner';
 import { SchemaCompare } from './SchemaCompare';
-import { loadSchemaStructure } from './schemaDesignApi';
-import type { SchemaSnapshot } from '../shared/schemaDesign';
-import type { AssistantMode } from '../shared/types';
-import { captureAssistantTarget, replaceAssistantTarget, type AssistantTarget } from './assistantTarget';
-import { redactAssistantError } from './assistantReview';
-import { QueryExecutionDialogs, useQueryActions, type ExecutionRequest } from './useQueryActions';
+import { QueryExecutionDialogs } from './useQueryActions';
 import { workspaceMenus } from './workspaceMenus';
-import { useBackgroundJobs } from './useBackgroundJobs';
-import type { BackgroundJobKind, JobOrigin } from './backgroundJobs';
-import { relatedQuerySql, type RelatedRecordRequest } from './relatedRecords';
-import { usePreferences } from './usePreferences';
 import { PreferencesDialog } from './PreferencesDialog';
 import { ProjectTransferDialog } from './ProjectTransferDialog';
 import { QueryPlanView } from './QueryPlanView';
-import { parseQueryPlan, type QueryPlanDocument } from './queryPlan';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Braces, Check, ChevronDown, ChevronRight, CircleHelp, Download, LoaderCircle, Moon, PanelBottom, PanelLeft, Plus, Search, ShieldCheck, Sun, X, Minus, Menu, Pin, Sparkles, WandSparkles } from 'lucide-react';
-import type { AppError, ConnectionConfig, QueryResult, SchemaInfo, TableInfo, ImportedSource, ProjectWorkspace, TransactionStatus, StatementResult, ProjectSchemaCache, GridPageRequest, Reply, PinnedResultRecipe } from '../shared/types';
+import { parseQueryPlan } from './queryPlan';
+import { useEffect } from 'react';
+import {
+  ArrowLeft, ArrowRight, Braces, Check, ChevronDown, ChevronRight, CircleHelp, Download, LoaderCircle,
+  Moon, PanelBottom, PanelLeft, Plus, Search, ShieldCheck, Sun, X, Minus, Menu, Pin, Sparkles,
+  WandSparkles,
+} from 'lucide-react';
 import birdsqlMark from './assets/birdsql-mark.svg';
-import { CompletionLearningStore, completionFingerprint } from './completionLearning';
 import { CompletionSettings } from './CompletionSettings';
-import { useUpdates } from './useUpdates';
-import { useDialogFocus } from './useDialogFocus';
 import { UpdateDialog } from './UpdateDialog';
 import { PgToolsDialog } from './PgToolsDialog';
 import { ServerActivity } from './ServerActivity';
 import { DdlExportDialog } from './DdlExportDialog';
-import type { DdlScope, DdlExportOptions, DdlExportResult, BackupOptions, RestoreOptions, RestoreResult } from '../shared/types';
 import { QueryAssistant } from './QueryAssistant';
 import { buildInfo } from './buildInfo';
-import { CatalogRequestQueue, catalogForSql, mergeCatalogDetails, missingCatalogDetails, staleCatalog } from './catalogCache';
 import { version as appVersion } from '../../package.json';
-import { Editor, type EditorHandle, type EditorSession } from './Editor';
-import { api, sessionApi, closeDatabaseSession, databaseSessionStatuses } from './api';
-import { consoleSessionKey, sessionHasWork, useConsoleSessions } from './consoleSessions';
-import { SessionController } from './sessionController';
-import { connectionErrorText, sourceSettingsBlocked } from './connection';
-import { newTab, type WorkspaceTab as Tab } from './workspaceTab';
-import { useWorkbenchLayout } from './useWorkbenchLayout';
-import { useWorkspaceNavigation } from './useWorkspaceNavigation';
-import { matchesSessionIdentity, serverIdentity, sessionIdentity } from './connectionIdentity';
-import { isTauri } from '@tauri-apps/api/core';
+import { Editor } from './Editor';
+import { api } from './api';
+import { consoleSessionKey, sessionHasWork } from './consoleSessions';
+import { connectionErrorText } from './connection';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { quoteIdentifier } from './completion';
 import { ConnectionManager } from './ConnectionManager';
 import { DatabaseExplorer } from './DatabaseExplorer';
 import { WorkspaceNavigationDialogs } from './WorkspaceNavigationDialogs';
 import { definitionDeclarations, definitionSymbol } from './definitionNavigation';
-import { sqlFileTabName } from './sqlUsages';
 import { ActionMenu, ContextMenu, MenuBar } from './Menus';
-import { EditorState } from '@codemirror/state';
-import { PostgreSQL, sql } from '@codemirror/lang-sql';
 import SourceCredentials from './SourceCredentials';
-import { consoleSearchPath, useSourceCredentials } from './useSourceCredentials';
 import SourceSelector from './SourceSelector';
-import { describeRunAction, sqlOutline, type RunTargetHint } from './sqlStatements';
-import { listen } from '@tauri-apps/api/event';
 import { editorContextEntries, editorTabContextEntries } from './EditorContextEntries';
 import { ConsoleRename } from './ConsoleRename';
 import { toCsv } from './results';
-import EditableGrid, { type GridSession } from './EditableGrid';
-import { gridChanges, pendingGridRows, type GridDraft } from './gridDrafts';
+import EditableGrid from './EditableGrid';
+import { pendingGridRows } from './gridDrafts';
 import { GridTransactionStatus } from './GridTransactionStatus';
-import { useWorkspace } from './useWorkspace';
 import { ProjectSwitcher } from './ProjectSwitcher';
-import { QueryConsoleIcon as FileCode2, FolderIcon as FolderOpen, HistoryIcon as Clock3, RunIcon as Play, StopIcon as Square, ServicesIcon, OutputIcon, DatabaseIcon as ConnectedDatabase } from './DatabaseIcons';
+import {
+  QueryConsoleIcon as FileCode2, FolderIcon as FolderOpen, HistoryIcon as Clock3, RunIcon as Play,
+  StopIcon as Square, ServicesIcon, OutputIcon, DatabaseIcon as ConnectedDatabase,
+} from './DatabaseIcons';
 import { ServicesTree } from './ServicesTree';
-import { ResultTabs, resultTabContextEntries, resultTabTitle, resultSelectionAfterClose, replaceResultTabs, type ResultTabAction } from './ResultTabs';
-import { coldPinnedResults, orderedPinnedRecipes, pinnedOriginalSql, pinnedRecipesAfterPage } from './pinnedResults';
-import { recoverGridEdits } from './gridRecovery';
+import { ResultTabs, resultTabContextEntries, type ResultTabAction } from './ResultTabs';
+import { pinnedOriginalSql } from './pinnedResults';
 import { RecoveryDialog } from './RecoveryDialog';
-import type { ResultExportRequest, ResultExportProgress, ResultExportResult, CatalogLoadRequest } from '../shared/types';
 import './recovery.css';
 import './transactions.css';
 import './services.css';
 import './definition-source.css';
-
-const defaultConnection: ConnectionConfig = { name: '', host: 'localhost', port: 5432, database: 'postgres', user: 'postgres', password: '', tls: 'prefer' };
-type AiWorkspaceTarget = { target: AssistantTarget; projectId: string; sourceId: string | null; sourceIdentity: string | null; schemaName: string | null };
-type AssistantContext = { mode: AssistantMode; target: AssistantTarget | null; errorContext: string | null; generation: number; projectId: string; sourceId: string | null; sourceIdentity: string | null; schemaName: string | null; schema: SchemaInfo | null; sql: string; sourceName: string; connectionId: string | null };
-type SourceRequest = { sourceId: string; kind: 'introspect' | 'connect' | 'assistant' | 'object' | 'definition' | 'usages'; table?: TableInfo };
-const idleTransaction: TransactionStatus = { state: 'idle', gridPending: false };
+import { useWorkbenchState } from './useWorkbenchState';
+import { useWorkbenchProject } from './useWorkbenchProject';
+import { useWorkbenchAssistant } from './useWorkbenchAssistant';
+import { useDataSourceActions } from './useDataSourceActions';
+import { createResultActions } from './createResultActions';
+import { useConsoleExecution } from './useConsoleExecution';
+import { createEditorTabActions } from './createEditorTabActions';
+import { createDatabaseTools } from './createDatabaseTools';
+import { defaultConnection } from './workbenchActions';
 
 export function App() {
-  const [gettingStartedEligibleAtStartup] = useState(() => gettingStartedEligible(localStorage));
-  const gettingStartedChecked = useRef(false);
-  const [gettingStartedOpen, setGettingStartedOpen] = useState(false);
-  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
-  const [managerInitialTab, setManagerInitialTab] = useState<'general' | 'import'>('general');
-  const ai = useAiWorkspace();
-  const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
-  const [aiChatBusy, setAiChatBusy] = useState(false);
-  const [aiInlineStatus, setAiInlineStatus] = useState<{ state: InlineCompletionStatus; message?: string }>({ state: 'idle' });
-  const aiInlineRequests = useRef(new Set<string>());
-  const aiSessionCleanup = useRef(new Map<string, number>());
-  const activity = useBackgroundJobs();
-  const [activityViewRequest, setActivityViewRequest] = useState(0);
-  const [completionLearning] = useState(() => new CompletionLearningStore(api));
-  const [, setCompletionLearningRevision] = useState(0);
-  const [completionSettingsOpen, setCompletionSettingsOpen] = useState(false);
-  const [assistantContext, setAssistantContext] = useState<AssistantContext | null>(null);
-  const assistantContextRef = useRef(assistantContext); assistantContextRef.current = assistantContext;
-  const assistantReturnFocus = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const unsubscribe = completionLearning.subscribe(() => setCompletionLearningRevision(value => value + 1));
-    void completionLearning.load();
-    const unlisten = listen<import('../shared/types').CompletionLearningState>('completion-learning-changed', event => completionLearning.accept(event.payload));
-    return () => { unsubscribe(); void unlisten.then(stop => stop()); };
-  }, [completionLearning]);
-  const nativeMac = isTauri() && /Mac/.test(navigator.platform);
-  const [tabs, setTabs] = useState<Tab[]>(() => [newTab(1)]);
-  const [activeId, setActiveId] = useState(() => '');
-  const active = tabs.find(tab => tab.id === activeId) ?? tabs[0] ?? null;
-  const databaseSessionId = consoleSessionKey(active);
-  const { revision: databaseRevision, sessions: databaseSessions, session: databaseSession, setConnection, setTunnel, setMetadata, setProfileId, setTransaction, setRunning, setConnecting, setRefreshing } = useConsoleSessions(databaseSessionId);
-  const { connection, tunnel, metadata, profileId, transaction, profileIdRef, transactionRef, target: sessionTarget, drafts: gridDrafts, releases: gridReleases, running, connecting, refreshing, executionOperation, lastSchemaFailure, lastConnectFailure } = databaseSession;
-  const databaseApi = databaseSession.api;
-  const [sessionExecution, setSessionExecution] = useState<ExecutionRequest | null>(null);
-  const anySessionHasWork = () => [...databaseSessions.current.values()].some(sessionHasWork);
-  const anySessionBusy = () => [...databaseSessions.current.values()].some(session => session.busy);
-  const tabRunning = (tab: Tab) => databaseSessions.current.get(consoleSessionKey(tab))?.running === tab.id;
-  const [schemaCache, setSchemaCache] = useState<Record<string, ProjectSchemaCache>>({});
-  const schemaCacheRef = useRef(schemaCache); schemaCacheRef.current = schemaCache;
-  const catalogRequests = useRef(new CatalogRequestQueue());
-  const catalogVersions = useRef(new Map<string, number>());
-  const [catalogLoading, setCatalogLoading] = useState<Record<string, { sourceId: string; request: CatalogLoadRequest }>>({});
-  const [catalogErrors, setCatalogErrors] = useState<Record<string, string>>({});
-  const sourceMutation = useRef(false);
-  const [sourceSaving, setSourceSaving] = useState(false);
-  const [sourceErrors, setSourceErrors] = useState<Record<string, string>>({});
-  const sourceLoads = useRef(new Set<string>());
-  const [loadingSources, setLoadingSources] = useState<string[]>([]);
-  const projectGeneration = useRef(0);
-  const pendingSourceRequest = useRef<SourceRequest | null>(null);
-  const [sourceCredentials, setSourceCredentials] = useState<{ sourceId: string; kind: SourceRequest['kind'] | 'execute'; error: string; table?: TableInfo } | null>(null);
-  const [modal, setModal] = useState(false);
-  const [config, setConfig] = useState<ConnectionConfig>(defaultConnection);
-  const [profiles, setProfiles] = useState<ImportedSource[]>([]);
-  const [managerId, setManagerId] = useState<string | null>(null);
-  const profilesRef = useRef<ImportedSource[]>([]);
-  const managerRequest = useRef(0);
-  const { preferences, preferencesError, updatePreferences, resetPreferences } = usePreferences();
-  const theme = preferences.theme;
-  const setTheme = (value: 'dark' | 'light') => updatePreferences({ theme: value });
-  const [preferencesOpen, setPreferencesOpen] = useState(false);
-  const [projectTransfer, setProjectTransfer] = useState<{ mode: 'import' | 'export'; project: ProjectWorkspace } | null>(null);
-  const [planBaseline, setPlanBaseline] = useState<QueryPlanDocument | null>(null);
-  const [schemaTools, setSchemaTools] = useState<{ kind: 'design' | 'compare'; generation: number; sources: ImportedSource[]; sourceId: string; schema: string; table?: string } | null>(null);
-  const [serverMonitor, setServerMonitor] = useState<{ opensDock: boolean; sourceId: string; name: string; readOnly: boolean; generation: number; identity: string } | null>(null);
-  const [showMonitor, setShowMonitor] = useState(false);
-  const [serviceOutput, setServiceOutput] = useState(false);
-  const [connectError, setConnectError] = useState('');
-  const [sshHostKey, setSshHostKey] = useState<{ host: string; port: number; fingerprint: string } | null>(null);
-  const [statusError, setStatusError] = useState('');
+  const workspace = useWorkbenchState();
   const {
-    loadingCredentials, resetCredentials, invalidateCredentials, ensureCredentials, storeCredentials,
-    rememberedCredentials, savedProfileConfig, sourceConfig, importProfileCredentials, importDataGripCredentials,
-  } = useSourceCredentials(profilesRef, projectGeneration, message => { setConnectError(message); setStatusError(message); });
-  const [history, setHistory] = useState<{ sql: string; time: string; duration: number }[]>([]);
-  const [cursor, setCursor] = useState({ line: 1, column: 1, selected: false });
-  const [runHint, setRunHint] = useState<{ cursor: typeof cursor; tabId: string; target: RunTargetHint | null } | null>(null);
-  useEffect(() => {
-    if (!active?.id || active.definition) return;
-    const timer = window.setTimeout(() => {
-      setRunHint({ cursor, tabId: active.id, target: editor.current?.runTargetHint() ?? null });
-    }, 120);
-    return () => window.clearTimeout(timer);
-  }, [active?.id, active?.definition, cursor]);
-  const currentHint = runHint?.cursor === cursor && runHint.tabId === active?.id ? runHint.target : undefined;
-  const { label: runLabel, lines: targetLines, description: runDescription, runnable } = describeRunAction(currentHint, cursor.selected, preferences.executionBehavior);
-  const hasRunnableDocument = !!active?.sql.trim() && !active.definition;
-  const [statementIndex, setStatementIndex] = useState(0);
-  const resultSelections = useRef(new Map<string, { output: boolean; index: number }>());
-  const gridSessions = useRef(new Map<string, GridSession>());
-  const [gridRevision, setGridRevision] = useState(0);
-  const [recoveryTabId, setRecoveryTabId] = useState<string | null>(null);
-  const [gridBusy, setGridBusy] = useState(false);
-  const [pageBusy, setPageBusy] = useState(false);
-  const [exportProgress, setExportProgress] = useState<ResultExportProgress | null>(null);
-  const resultExportOwners = useRef(new Map<string, typeof databaseSession>());
-  const foregroundResultExports = useRef(new Set<string>());
-  useEffect(() => {
-    const stop = listen<ResultExportProgress>('result-export-progress', event => { if (resultExportOwners.current.has(event.payload.exportId)) { setExportProgress(event.payload); activity.update(event.payload.exportId, { rows: event.payload.rows, bytes: event.payload.bytes }); } });
-    return () => { void stop.then(unlisten => unlisten()); };
-  }, [activity]);
-  const gridOperation = useRef(false);
-  const gridOperationOwner = useRef<string | null>(null);
-  const lastContentFocus = useRef<{ element: HTMLElement; fallback: HTMLElement | null } | null>(null);
-  const navigationInteraction = useRef(0);
-  useEffect(() => {
-    const advance = () => { navigationInteraction.current++; };
-    const remember = (event: FocusEvent) => {
-      const element = event.target;
-      if (!(element instanceof HTMLElement) || element === document.body || element.closest('[role="menu"], [role="menubar"], [role="dialog"], .action-menu, .find-action-button')) return;
-      lastContentFocus.current = { element, fallback: element.closest('td') };
-    };
-    document.addEventListener('focusin', remember);
-    document.addEventListener('pointerdown', advance, true);
-    document.addEventListener('keydown', advance, true);
-    return () => { document.removeEventListener('focusin', remember); document.removeEventListener('pointerdown', advance, true); document.removeEventListener('keydown', advance, true); };
-  }, []);
-  const [help, setHelp] = useState(false);
-  const [findAction, setFindAction] = useState(false);
-  const [gotoPosition, setGotoPosition] = useState<string | null>(null);
-  const [pgTool, setPgTool] = useState<{ mode: 'backup' | 'restore'; sourceId: string; scope: DdlScope; generation: number; target: string } | null>(null);
-  const [ddlExport, setDdlExport] = useState<{ sourceId: string; scope: DdlScope; generation: number; target: string } | null>(null);
-  const [about, setAbout] = useState(false);
-  const editorFontSize = preferences.editorFontSize;
-  const setEditorFontSize = (value: number | ((current: number) => number)) => updatePreferences({ editorFontSize: typeof value === 'function' ? value(editorFontSize) : value });
-  const [pendingClose, setPendingClose] = useState<string[]>([]);
-  const [closedTabs, setClosedTabs] = useState<Tab[]>([]);
-  const layout = useWorkbenchLayout({
-    queryOpensDock: !!(active && (active.result || active.error || tabRunning(active))),
-    monitorOpensDock: !!serverMonitor?.opensDock,
-  });
-  const { workbench, sidebar, showSidebar, rightPanel, servicesTreeVisible, resultsVisible, focusPaneControl, revealSidebar } = layout;
-  const sidebarWidth = layout.sizes.sidebar;
-  const [unsavedTab, setUnsavedTab] = useState<string | null>(null);
-  const [closeSaveError, setCloseSaveError] = useState('');
-  const tabAwaitingClose = unsavedTab ? tabs.find(tab => tab.id === unsavedTab) : null;
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; kind: 'editor' | 'tab'; tabId?: string } | null>(null);
-  const [resultMenu, setResultMenu] = useState<{ x: number; y: number; tabId: string; index: number } | null>(null);
-  const [sourceMenu, setSourceMenu] = useState(false);
-  const pendingExecution = useRef<ExecutionRequest | null>(null);
-  const [sessionCleanupRevision, setSessionCleanupRevision] = useState(0);
-  const retiringSessions = useRef(false);
-  function finishExecutionOperation() { executionOperation.current = false; setSessionCleanupRevision(value => value + 1); }
-  const tabsRef = useRef(tabs); tabsRef.current = tabs;
-  function publishTabs(update: (items: Tab[]) => Tab[]) {
-    const next = update(tabsRef.current);
-    tabsRef.current = next;
-    setTabs(next);
-  }
-  function coldSessionTab(tab: Tab, preserveRows = false): Tab {
-    const cold = coldPinnedResults(orderedPinnedRecipes(tab));
-    if (preserveRows && tab.result) return {
-      ...tab,
-      result: { ...tab.result, statements: tab.result.statements.map(statement => ({ ...statement, edit: null, page: null, exportToken: null, exportUnavailableReason: 'This result belongs to a previous connection.', readOnlyReason: 'This result belongs to a previous connection. Run this query again to edit, sort, or page.' })) },
-      resultIds: tab.result.statements.map(() => `local:${crypto.randomUUID()}`),
-      retainedResults: tab.result.statements.map((_, index) => index),
-      coldResultRecipes: cold.coldResultRecipes,
-      error: null, resultSql: null, restoreErrors: {},
-    };
-    const selection = resultSelections.current.get(tab.id) ?? { output: false, index: 0 };
-    const recipeId = tab.resultRecipeIds?.[selection.index];
-    const next = { output: selection.output || !cold.result, index: Math.max(0, cold.resultRecipeIds.indexOf(recipeId ?? '')) };
-    resultSelections.current.set(tab.id, next);
-    if (tab.id === currentId.current) { setStatementIndex(next.index); setServiceOutput(next.output); }
-    return { ...tab, ...cold, error: null, resultSql: null, restoreErrors: {} };
-  }
-  function clearSessionResults(items: Tab[], preserveRows = false) { for (const key of gridSessions.current.keys()) if (items.some(tab => consoleSessionKey(tab) === databaseSessionId && key.startsWith(`${tab.id}:`))) gridSessions.current.delete(key); return items.map(tab => consoleSessionKey(tab) === databaseSessionId ? coldSessionTab(tab, preserveRows) : tab); }
-  const [projectsOpen, setProjectsOpen] = useState(false);
-  const [projectWindowMode, setProjectWindowMode] = useState(false);
-  const [renameDialog, setRenameDialog] = useState<{ kind: 'tab' | 'source' | 'result'; id: string; name: string; index?: number } | null>(null);
-  const [projectDialog, setProjectDialog] = useState<'new' | 'rename' | 'remove' | 'open' | 'manage' | null>(null);
-  const gotoDialog = useDialogFocus<HTMLFormElement>(gotoPosition !== null);
-  const actionDialog = useDialogFocus<HTMLElement>(findAction);
-  const unsavedDialog = useDialogFocus<HTMLElement>(!!unsavedTab);
-  const aboutDialog = useDialogFocus<HTMLElement>(about);
-  const [fileBusy, setFileBusy] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const closingRef = useRef(false);
-  const editor = useRef<EditorHandle>(null);
-  const queryTabList = useRef<HTMLDivElement>(null);
-  const keyboardQueryTab = useRef<string | null>(null);
-  const editorStates = useRef(new Map<string, EditorSession>());
-  const nextTabNumber = useRef(2);
-  const menuHandler = useRef<(id: string) => void>(() => {});
-  const selectedSourceId = active?.dataSourceId ?? null;
-  const selectedConnectionConfig = profiles.find(source => source.id === selectedSourceId)?.config;
-  const schemaTargetLabel = active?.schemaName ?? (selectedConnectionConfig?.searchPath?.trim() || 'Connection default');
-  const contextConnectionConfig = selectedConnectionConfig ? { ...selectedConnectionConfig, readOnly: connection && profileId === selectedSourceId ? connection.readOnly ?? false : selectedConnectionConfig.readOnly } : undefined;
-  const sourceMetadata = useMemo(() => Object.fromEntries(profiles.flatMap(profile => { const cached = schemaCache[profile.id]; return matchesSessionIdentity(cached?.target, profile.config) ? [[profile.id, cached.schema]] : []; })), [profiles, schemaCache]);
-  const savedSessionSource = profiles.find(profile => profile.id === profileId);
-  const currentSessionConfig = sessionTarget.current ? JSON.parse(sessionTarget.current) as ConnectionConfig : null;
-  const validSessionSource = !!savedSessionSource && !!currentSessionConfig && serverIdentity(savedSessionSource.config) === serverIdentity(currentSessionConfig);
-  const displayProfileId = validSessionSource ? profileId : null;
-  const cachedMetadata = selectedSourceId ? sourceMetadata[selectedSourceId] ?? null : null;
-  const selectedBaseMetadata = cachedMetadata ?? (connection && validSessionSource && profileId === selectedSourceId ? metadata : null);
-  const selectedMetadata = useMemo(() => selectedBaseMetadata ? { ...selectedBaseMetadata, searchPath: active?.schemaName ? [active.schemaName] : connection && validSessionSource && profileId === selectedSourceId ? metadata?.searchPath ?? selectedBaseMetadata.searchPath : selectedBaseMetadata.searchPath } : null, [selectedBaseMetadata, active?.schemaName, connection, validSessionSource, profileId, selectedSourceId, metadata?.searchPath]);
-  const currentId = useRef(active?.id ?? '');
-  currentId.current = active?.id ?? '';
-  useEffect(() => {
-    const target = keyboardQueryTab.current;
-    keyboardQueryTab.current = null;
-    if (target && target === active?.id) queryTabList.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus();
-  }, [active?.id]);
-  const outline = useMemo(() => rightPanel === 'structure' && active ? sqlOutline(EditorState.create({ doc: active.sql, extensions: [sql({ dialect: PostgreSQL })] })) : [], [rightPanel, active?.sql]);
-  const visibleResults = active?.result?.statements.map((result, index) => ({ result, index })).filter(item => !active.hiddenResults?.includes(item.index)) ?? [];
-  const selectedResult = visibleResults.find(item => item.index === statementIndex) ?? visibleResults[0];
-  const statement = selectedResult?.result;
-  const selectedRecipe = active?.pinnedResultRecipes?.find(recipe => recipe.id === active.resultRecipeIds?.[selectedResult?.index ?? -1]);
-  const selectedColdRecipe = selectedRecipe && active?.coldResultRecipes?.includes(selectedRecipe.id) ? selectedRecipe : null;
-  const outputSelected = serviceOutput || !selectedResult;
-  useEffect(() => { if (active) resultSelections.current.set(active.id, { output: serviceOutput, index: statementIndex }); }, [active, serviceOutput, statementIndex]);
-  const projectSnapshot = useMemo(() => ({
-    profiles,
-    tabs: tabs.filter(tab => !tab.definition).map(tab => {
-      const { id, name, sql, savedSql, path, dataSourceId, schemaName, pinned, databaseSessionId, editorView } = tab;
-      const owner = databaseSessions.current.get(consoleSessionKey(tab));
-      const recoveredEdits = [...(tab.recoveredEdits ?? []), ...(tab.result?.statements.flatMap((result, index) => {
-        const draft = result.edit && owner?.drafts.current.get(result.edit.token);
-        const recovered = draft ? recoverGridEdits(result, draft, tab.resultSqls?.[index] ?? tab.resultSql ?? tab.sql) : null;
-        return recovered ? [recovered] : [];
-      }) ?? [])];
-      const pinnedResultRecipes = orderedPinnedRecipes(tab);
-      const selection = tab.id === active?.id ? { output: serviceOutput, index: statementIndex } : resultSelections.current.get(tab.id);
-      return { id, name, sql, savedSql, path, dataSourceId, schemaName, pinned, databaseSessionId, editorView, recoveredEdits, transactionInterrupted: tab.transactionInterrupted || owner?.transactionRef.current.state !== undefined && owner.transactionRef.current.state !== 'idle', pinnedResultRecipes, selectedPinnedResultId: selection?.output ? null : pinnedResultRecipes.find(recipe => recipe.id === tab.resultRecipeIds?.[selection?.index ?? 0])?.id };
-    }),
-    activeTabId: (active?.definition ? tabs.find(tab => !tab.definition)?.id : active?.id) ?? '', history, sidebarWidth, schemaCache,
-  }), [profiles, tabs, active?.id, history, sidebarWidth, schemaCache, serviceOutput, statementIndex, gridRevision, databaseRevision]);
-  function restoreProject(project: ProjectWorkspace) {
-    setAssistantContext(null); setPlanBaseline(null); cancelAnalyze(); setSchemaTools(null); setServerMonitor(null); setShowMonitor(false); setProjectTransfer(null); setPreferencesOpen(false);
-    databaseSessions.current.clear(); aiSessionCleanup.current.clear(); catalogRequests.current.clear(); catalogVersions.current.clear(); setCatalogLoading({}); setCatalogErrors({}); setSessionExecution(null); setRecoveryTabId(null);
-    projectGeneration.current++; resetNavigation(); pendingSourceRequest.current = null; setSourceCredentials(null); sourceLoads.current.clear(); setLoadingSources([]); setSourceErrors({}); setSchemaCache(Object.fromEntries(Object.entries(project.schemaCache ?? {}).map(([id, cached]) => [id, cached.schema.catalog ? { ...cached, schema: staleCatalog(cached.schema) } : cached])));
-    pendingExecution.current = null; executionOperation.current = false; sessionTarget.current = null; closeChooser(); setRenameDialog(null); setResultMenu(null);
-    gridDrafts.current.clear(); gridReleases.current.clear(); transactionRef.current = idleTransaction; setTransaction(idleTransaction); setGridRevision(value => value + 1);
-    editorStates.current.clear(); gridSessions.current.clear(); resultSelections.current.clear(); setClosedTabs([]); setPendingClose([]); setFindAction(false); setGotoPosition(null);
-    const restoredTabs = project.tabs.map(tab => { const restored = { ...tab, ...coldPinnedResults(tab.pinnedResultRecipes), error: null }; resultSelections.current.set(tab.id, { output: tab.selectedPinnedResultId === null, index: Math.max(0, restored.resultRecipeIds.indexOf(tab.selectedPinnedResultId ?? '')) }); return restored; });
-    tabsRef.current = restoredTabs; setTabs(restoredTabs);
-    setActiveId(project.activeTabId);
-    layout.restoreProjectLayout(project);
-    profilesRef.current = project.profiles; setProfiles(project.profiles);
-    setHistory(project.history);
-    nextTabNumber.current = Math.max(1, ...project.tabs.map(tab => Number(/^Query (\d+)$/.exec(tab.name)?.[1] ?? 0))) + 1;
-    setConnection(null); setMetadata(null); setTunnel(null); setProfileId(null); setManagerId(null);
-    setConfig(defaultConnection); setConnectError(''); setSshHostKey(null); setStatusError('');
-    const selected = resultSelections.current.get(project.activeTabId);
-    setServiceOutput(selected?.output ?? false); setStatementIndex(selected?.index ?? 0); setUnsavedTab(null); setContextMenu(null); setSourceMenu(false); setResultMenu(null);
-    resetCredentials(); managerRequest.current++;
-  }
-  const projects = useWorkspace(projectSnapshot, restoreProject);
-  const updates = useUpdates(projects.ready);
-  const currentProject = projects.workspace?.projects.find(project => project.id === projects.workspace?.activeProjectId);
-  const navigation = useWorkspaceNavigation({
-    projectId: currentProject?.id, projectGeneration, closingRef, active, tabsRef, currentId, editor, navigationInteraction,
-    profilesRef, sourceMetadata, selectedMetadata, explorerSourceId: selectedSourceId ?? (connection ? displayProfileId ?? 'session' : null),
-    symbolNavigationBlocked: completionSettingsOpen || about || help, fileBusy, setFileBusy, selectTab, publishTabs,
-    forgetEditor: id => { editorStates.current.delete(id); }, nextTabNumber: () => nextTabNumber.current++,
-    revealExplorer: () => revealSidebar('database'), ensureCredentials, sourceConfig, reviewSourceSettings, navigationFailure, setStatusError,
+    currentId, editor, unsavedTab, fileBusy, setUnsavedTab, setPendingClose, closedTabs, editorStates,
+    active, cursor, tabsRef, history, queryTabList, runDescription, hasRunnableDocument, runnable,
+    runLabel, targetLines, currentHint, setCursor, outline, tabAwaitingClose, closeSaveError,
+    pendingClose, tabs, setTabs,
+  } = workspace.editor;
+  const {
+    databaseSessionId, gridDrafts, profileId, running, refreshing, connection, databaseSession,
+    connecting, transaction, anySessionHasWork, validSessionSource, metadata, tabRunning,
+    pendingExecution, databaseSessions, tunnel, setConnection, lastConnectFailure,
+  } = workspace.sessions;
+  const {
+    selectedMetadata, setManagerInitialTab, managerInitialTab, modal, sourceCredentials,
+    sourceMutation, selectedSourceId, setManagerId, setConfig, setConnectError, setSshHostKey,
+    setModal, profilesRef, loadingCredentials, selectedConnectionConfig, profiles, displayProfileId,
+    sourceMetadata, sourceErrors, catalogErrors, catalogLoading, loadingSources, sourceSaving,
+    contextConnectionConfig, setProfiles, setSourceCredentials, pendingSourceRequest, storeCredentials,
+    rememberedCredentials, sourceConfig, config, managerId, connectError, sshHostKey,
+    ensureCredentials, importDataGripCredentials, schemaCache,
+  } = workspace.sources;
+  const {
+    planBaseline, setPlanBaseline, gridSessions, foregroundResultExports, gridOperation,
+    visibleResults, serviceOutput, selectedResult, recoveryTabId, statement, gridBusy, pageBusy,
+    showMonitor, setShowMonitor, outputSelected, selectedColdRecipe, setGridRevision, exportProgress,
+    setRecoveryTabId,
+  } = workspace.results;
+  const {
+    projectTransfer, setProjectTransfer, projectSnapshot, projectGeneration, closingRef, closing,
+    projectDialog, setProjectDialog, setProjectsOpen, setProjectWindowMode, projectsOpen,
+    projectWindowMode,
+  } = workspace.projects;
+  const {
+    aiSettingsOpen, completionSettingsOpen, assistantContext, setCompletionSettingsOpen,
+    setAiSettingsOpen, ai, aiInlineStatus, setAiChatBusy, completionLearning,
+  } = workspace.assistant;
+  const { activity, activityViewRequest } = workspace.jobs;
+  const {
+    pgTool, ddlExport, schemaTools, serverMonitor, setSchemaTools, setPgTool, setDdlExport,
+  } = workspace.tools;
+  const {
+    navigationInteraction, workbench, lastContentFocus, revealSidebar, layout, sidebar, resultsVisible,
+    servicesTreeVisible, focusPaneControl, showSidebar, rightPanel, nativeMac, sidebarWidth,
+  } = workspace.layout;
+  const {
+    preferencesOpen, setPreferencesOpen, setTheme, theme, setEditorFontSize, editorFontSize,
+    preferences, preferencesError, updatePreferences, resetPreferences,
+  } = workspace.preferences;
+  const {
+    setHelp, setAbout, setFindAction, setContextMenu, setSourceMenu, setResultMenu, setStatusError,
+    renameDialog, gettingStartedOpen, diagnosticsOpen, findAction, about, resultMenu,
+    setGettingStartedOpen, setDiagnosticsOpen, menuHandler, help, setRenameDialog, sourceMenu,
+    statusError, contextMenu, gotoDialog, actionDialog, unsavedDialog, aboutDialog, setGotoPosition,
+    gotoPosition,
+  } = workspace.dialogs;
+  const projectScope = useWorkbenchProject(workspace, {
+    reviewSourceSettings: (source, request) => dataSources.reviewSourceSettings(source, request),
+    navigationFailure: (error, source, kind, table) => dataSources.navigationFailure(error, source, kind, table),
+    showActivity: () => resultActions.showActivity(),
+    runExecution: request => queryExecution.runExecution(request),
+    openPlanTab: (sql, sourceId, schemaName, analyze) => queryExecution.openPlanTab(sql, sourceId, schemaName, analyze),
+    selectTab: (id, preserveSelection, focusTab) => editorTabs.selectTab(id, preserveSelection, focusTab),
   });
   const {
-    resetNavigation, editorSelection, setEditorSelection, explorerReveal, definitionLoading, navigationHistory,
-    symbolPopup, setSymbolPopup, usagesPopup, setUsagesPopup, pendingCatalogRequest,
-    projectFiles, projectFilesLoading, projectFilesError, refreshProjectFiles, changeProjectFolder, openProjectFile,
-    navigationOrigin, navigationOwnerCurrent, rememberNavigation, navigateHistory, invalidateCatalog, cancelCatalogRequest, retryCatalog, loadCatalog,
-    navigateSymbol, showSqlSymbol,
-  } = navigation;
-  const queryActions = useQueryActions({
-    active, editor, tabsRef, profilesRef, projectGeneration, executionBehavior: preferences.executionBehavior,
-    canRun: () => projects.ready && !projects.switching && !executionOperation.current && !running && !refreshing,
-    runExecution, openPlanTab, setStatusError,
+    projects, updates, projectBusy, currentProject, addTab, externalDialog, ddlExportActionBusy,
+    hasGridDrafts, transactionPending, projectName, personalization, queryActions, navigation,
+  } = projectScope;
+  const {
+    setSymbolPopup, setUsagesPopup, invalidateCatalog, usagesPopup, symbolPopup, showSqlSymbol,
+    navigateHistory, navigationHistory, explorerReveal, definitionLoading, navigationOrigin,
+    loadCatalog, editorSelection, changeProjectFolder, projectFilesLoading, refreshProjectFiles,
+    projectFilesError, projectFiles, openProjectFile, cancelCatalogRequest, pendingCatalogRequest,
+    retryCatalog,
+  } = projectScope.navigation;
+  const {
+    executionChooser, parameterRequest, analyzeRequest, chooseExecution, run, explain,
+  } = projectScope.queryActions;
+  const sqlAssistant = useWorkbenchAssistant(workspace, projectScope, {
+    refreshSchema: (id, complete) => dataSources.refreshSchema(id, complete),
+    reviewSourceSettings: (source, request) => dataSources.reviewSourceSettings(source, request),
+    connect: (nextConfig, id, preserveRows) => dataSources.connect(nextConfig, id, preserveRows),
+    navigationFailure: (error, source, kind, table) => dataSources.navigationFailure(error, source, kind, table),
   });
-  const { run, explain, chooseExecution, analyzeRequest, executionChooser, parameterRequest, cancelAnalyze, closeChooser } = queryActions;
-  const blockingDialog = gettingStartedOpen || diagnosticsOpen || aiSettingsOpen || !!schemaTools || !!analyzeRequest || preferencesOpen || !!projectTransfer || !!recoveryTabId || !!pgTool || !!ddlExport || updates.open || !!assistantContext || modal || !!sourceCredentials || !!symbolPopup || !!usagesPopup || !!renameDialog || !!unsavedTab || gotoPosition !== null || about || completionSettingsOpen || !!executionChooser || !!parameterRequest;
-  const externalDialog = blockingDialog || findAction;
-  const projectName = currentProject?.name ?? 'Default';
-  useEffect(() => { if (rightPanel === 'files' && projects.ready && currentProject?.id) void refreshProjectFiles(); }, [rightPanel, projects.ready, currentProject?.id]);
-  const learningTarget = profiles.find(profile => profile.id === selectedSourceId)?.config;
-  const learningScope = completionFingerprint([currentProject?.id ?? 'default', selectedSourceId, learningTarget ? serverIdentity(learningTarget) : 'offline']);
-  const personalization = useMemo(() => completionLearning.scope(learningScope), [completionLearning, learningScope]);
-  const hasGridDrafts = gridDrafts.current.size > 0;
-  const transactionPending = transaction.state !== 'idle';
-  const ddlExportActionBusy = blockingDialog || !!projectDialog || gridBusy || pageBusy || !projects.ready || projects.switching || closing || connecting || sourceSaving || loadingCredentials > 0 || loadingSources.length > 0 || !!running || refreshing || definitionLoading || fileBusy;
-  const ddlExportBusy = ddlExportActionBusy || findAction;
-  const projectBusy = gettingStartedOpen || diagnosticsOpen || aiSettingsOpen || !!schemaTools || !!analyzeRequest || activity.hasActive() || preferencesOpen || !!projectTransfer || anySessionBusy() || !!recoveryTabId || !!pgTool || !!ddlExport || !!assistantContext || anySessionHasWork() || gridBusy || pageBusy || !projects.ready || projects.switching || closing || connecting || sourceSaving || loadingCredentials > 0 || loadingSources.length > 0 || !!running || refreshing || definitionLoading || modal || !!sourceCredentials || !!symbolPopup || !!usagesPopup || !!renameDialog || !!executionChooser || !!parameterRequest || !!unsavedTab || gotoPosition !== null || fileBusy;
-  useEffect(() => {
-    if (gettingStartedChecked.current || !projects.ready || !projects.workspace || projectBusy || blockingDialog || findAction || projectDialog) return;
-    gettingStartedChecked.current = true;
-    if (claimGettingStarted(projects.workspace, gettingStartedEligibleAtStartup, localStorage)) setGettingStartedOpen(true);
-  }, [projects.ready, projects.workspace, projectBusy, blockingDialog, findAction, projectDialog, gettingStartedEligibleAtStartup]);
-  const closeWindow = useRef<() => Promise<void>>(async () => {});
-  closeWindow.current = async () => {
-    if (closingRef.current) return;
-    if (activity.hasActive()) { setStatusError('Wait for background activity to finish or cancel it in Services before closing.'); showActivity(); return; }
-    if (anySessionHasWork() || gridOperation.current) { setStatusError('Commit, roll back, or revert pending changes in every console before closing this project.'); layout.setResultsVisible(true); return; }
-    if (projects.switching || anySessionBusy() || pageBusy) { setStatusError('Wait for the current operation to finish before closing.'); return; }
-    if (gettingStartedOpen || diagnosticsOpen || aiSettingsOpen || aiChatBusy || schemaTools || analyzeRequest || preferencesOpen || projectTransfer || recoveryTabId || pgTool || ddlExport || assistantContext || fileBusy || definitionLoading || modal || symbolPopup || usagesPopup || sourceCredentials || sourceSaving || loadingCredentials > 0 || loadingSources.length > 0 || renameDialog || projectDialog || unsavedTab || connecting) { setStatusError('Finish the current dialog before closing.'); return; }
-    closingRef.current = true; setClosing(true);
-    try {
-      const status = await databaseSessionStatuses();
-      if (!status.ok || !Array.isArray(status.value) || status.value.some(item => item.error || item.transaction?.state && item.transaction.state !== 'idle' || item.transaction?.gridPending)) { setStatusError('A database session is busy or has an unfinished transaction. Finish it before closing this project.'); return; }
-      await completionLearning.flush();
-      if (!projects.ready || await projects.flush()) await getCurrentWindow().destroy();
-    }
-    catch { setStatusError('The window could not be closed. Your project remains open.'); }
-    finally { closingRef.current = false; setClosing(false); }
-  };
-  useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void getCurrentWindow().onCloseRequested(event => { event.preventDefault(); void closeWindow.current(); }).then(stop => { if (disposed) stop(); else unlisten = stop; }).catch(() => setStatusError('The window close handler could not be connected.'));
-    return () => { disposed = true; unlisten?.(); };
-  }, []);
-
-  const quitWindow = useRef<(requestId?: number, forUpdate?: boolean) => Promise<void>>(async () => {});
-  quitWindow.current = async (requestId, forUpdate = false) => {
-    if (gettingStartedOpen || diagnosticsOpen || aiSettingsOpen || aiChatBusy || schemaTools || analyzeRequest || preferencesOpen || projectTransfer || activity.hasActive() || anySessionHasWork() || gridOperation.current || anySessionBusy() || pageBusy || projects.switching || definitionLoading || fileBusy || recoveryTabId || pgTool || ddlExport || assistantContext || modal || symbolPopup || usagesPopup || sourceCredentials || sourceSaving || loadingCredentials > 0 || loadingSources.length > 0 || renameDialog || projectDialog || unsavedTab || connecting || (forUpdate && (running || executionOperation.current || refreshing || pageBusy))) {
-      await api.quitReady(false, requestId); setStatusError(forUpdate ? 'Commit, roll back, or revert pending changes and finish open operations before installing an update.' : 'Commit, roll back, or revert pending changes and finish open dialogs before quitting.'); return;
-    }
-    closingRef.current = true; setClosing(true);
-    try {
-      await completionLearning.flush();
-      const saved = !projects.ready || await projects.flush();
-      const response = await api.quitReady(saved, requestId);
-      if (!saved || !response.ok) { closingRef.current = false; setClosing(false); if (!response.ok) setStatusError(response.error.message); }
-    } catch {
-      await api.quitReady(false, requestId); closingRef.current = false; setClosing(false); setStatusError('Your project could not be saved. BirdSQL remains open.');
-    }
-  };
-  useEffect(() => {
-    let disposed = false;
-    const stops: (() => void)[] = [];
-    for (const [event, handler] of [
-      ['workspace-quit', (event: import('@tauri-apps/api/event').Event<{ requestId?: number }>) => { void quitWindow.current(event.payload?.requestId); }],
-      ['workspace-update', (event: import('@tauri-apps/api/event').Event<{ requestId?: number }>) => { void quitWindow.current(event.payload?.requestId, true); }],
-      ['workspace-quit-cancelled', () => { closingRef.current = false; setClosing(false); setStatusError('Quit canceled. Finish open dialogs and save all projects before trying again.'); }],
-    ] as const) {
-      void listen(event, handler).then(stop => { if (disposed) stop(); else stops.push(stop); }).catch(() => setStatusError('Quit coordination could not be connected.'));
-    }
-    return () => { disposed = true; stops.forEach(stop => stop()); };
-  }, []);
-
-
-  const addTab = useCallback((sql?: string, sourceId: string | null = tabsRef.current.find(tab => tab.id === currentId.current)?.dataSourceId ?? null, schemaName: string | null = tabsRef.current.find(tab => tab.id === currentId.current)?.schemaName ?? null, independent = false) => {
-    if (closingRef.current || projects.lockedRef.current) return undefined;
-    const tab = { ...newTab(nextTabNumber.current++, sql), dataSourceId: sourceId, schemaName, databaseSessionId: independent ? crypto.randomUUID() : consoleSessionKey(tabsRef.current.find(tab => tab.id === currentId.current)) || null };
-    setEditorSelection(null);
-    pendingExecution.current = null; closeChooser(); setSourceMenu(false);
-    setTabs(previous => [...previous, tab]);
-    setActiveId(tab.id);
-    setStatementIndex(0);
-    return tab;
-  }, [projects.lockedRef]);
-
-  async function openAssistant(mode: AssistantMode = 'generate') {
-    if (!currentProject || projectBusy || updates.open) return;
-    assistantReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    pendingExecution.current = null; setSourceMenu(false);
-    const source = profiles.find(profile => profile.id === selectedSourceId);
-    const generation = projectGeneration.current;
-    const target = active ? captureAssistantTarget(active.id, active.sql, editor.current?.location()) : null;
-    if (mode !== 'generate' && !target) return;
-    const errorContext = redactAssistantError(active?.error);
-    if (selectedMetadata?.catalog && !selectedMetadata.catalog.complete && connection && profileId === selectedSourceId && validSessionSource) {
-      await refreshSchema(profileId, true);
-      if (lastSchemaFailure.current || generation !== projectGeneration.current) return;
-    }
-    const assistantSchema = connection && profileId === selectedSourceId && validSessionSource ? databaseSession.metadata : selectedMetadata;
-    if (target && !tabsRef.current.some(tab => tab.id === target.tabId && tab.sql === target.document)) { setStatusError('The SQL document changed while the assistant was opening. Select SQL again.'); return; }
-    setAssistantContext({ mode, target, errorContext, generation: projectGeneration.current, projectId: currentProject.id, sourceId: selectedSourceId, sourceIdentity: source ? sessionIdentity(source.config) : null, schemaName: active?.schemaName ?? null, schema: assistantSchema ? structuredClone(assistantSchema) : null, sql: target ? target.document.slice(target.from, target.to) : '', sourceName: source?.config.name || 'No data source', connectionId: connection && validSessionSource && profileId === selectedSourceId ? connection.sessionId : null });
-  }
-
-  const aiSourceIdentity = selectedConnectionConfig ? sessionIdentity(selectedConnectionConfig) : null;
-  const aiConnectionId = connection && validSessionSource && profileId === selectedSourceId ? connection.sessionId : null;
-  const aiChatConnectionId = selectedConnectionConfig && (currentSessionConfig?.searchPath ?? null) === consoleSearchPath(selectedConnectionConfig, active?.schemaName) ? aiConnectionId : null;
-  const aiMetadataRevision = useMemo(() => crypto.randomUUID(), [selectedMetadata]);
-  const aiScopeKey = JSON.stringify([currentProject?.id, active?.id, selectedSourceId, aiSourceIdentity, active?.schemaName, ai.provider?.kind === 'installed' ? ai.provider.provider : ai.provider, ai.choice === 'cloud' ? ai.cloud?.config : null]);
-  const aiPlanContext = useMemo(() => { const plan = parseQueryPlan(active?.result?.statements[statementIndex]); return plan ? JSON.stringify(plan.raw) : null; }, [active?.result, statementIndex]);
-  function getAiChatContext(prompt?: string): AssistantPanelContext<AiWorkspaceTarget> | null {
-    if (!ai.provider || !active || !currentProject || closing || projects.switching || !projects.ready) return null;
-    const snapshot = editor.current?.selectionSnapshot();
-    const matches = snapshot?.sessionId === active.id && snapshot.document === active.sql;
-    if (prompt !== undefined && !matches) throw new Error('The query selection is still changing. Try sending again.');
-    const target = captureAssistantTarget(active.id, active.sql, matches ? snapshot : undefined);
-    const currentSql = target.document.slice(target.from, target.to);
-    return {
-      scopeKey: aiScopeKey, preview: prompt === undefined, hasDataSource: !!selectedSourceId, availableTableCount: selectedMetadata?.tables.length ?? 0, projectName, sourceName: selectedConnectionConfig?.name || 'No data source', schemaTargetLabel: selectedConnectionConfig ? schemaTargetLabel : undefined, documentName: active.name,
-      target: { target, projectId: currentProject.id, sourceId: selectedSourceId, sourceIdentity: aiSourceIdentity, schemaName: active.schemaName ?? null },
-      request: { ...(prompt === undefined ? { tables: [], foreignKeys: [], connectionId: aiChatConnectionId } : aiSchemaContext(currentSql, selectedMetadata, aiChatConnectionId, prompt)), searchPath: active.schemaName ? [active.schemaName] : [], currentSql, selectedSql: target.from !== 0 || target.to !== target.document.length },
-      errorContext: redactAssistantError(active.error), planContext: aiPlanContext,
-    };
-  }
-  const aiChatContext = useMemo(() => getAiChatContext(), [aiScopeKey, active?.sql, active?.error, active?.result, statementIndex, selectedMetadata, aiChatConnectionId, cursor, closing, projects.switching, projects.ready]);
-  async function prepareAiChatContext(snapshot: AssistantPanelContext<AiWorkspaceTarget>, isCurrent: () => boolean) {
-    const generation = projectGeneration.current;
-    const owner = snapshot.target;
-    const current = () => isCurrent() && generation === projectGeneration.current && !closingRef.current && !aiTargetError(owner);
-    if (!current()) throw new Error('The AI context changed before connecting. Send your message again.');
-    if (!owner.sourceId || snapshot.request.connectionId) return { context: snapshot };
-    const source = profilesRef.current.find(profile => profile.id === owner.sourceId);
-    if (!source) throw new Error('Choose an available data source before asking about its schema.');
-    if (sourceSettingsBlocked(source)) throw new Error('Review this data source’s imported SSH settings in Data Sources before sending. Your message is retained.');
-    if (!await ensureCredentials(source)) throw new Error('Saved credentials could not be loaded. Check Keychain access or connect this data source, then send again.');
-    if (!current()) throw new Error('The AI context changed while loading credentials. Send your message again.');
-    const sessionId = crypto.randomUUID();
-    const temporary = sessionApi(sessionId);
-    let released = false;
-    const release = async () => {
-      if (released) return;
-      released = true;
-      const result = await closeDatabaseSession(sessionId);
-      if (!result.ok && generation === projectGeneration.current) {
-        databaseSessions.current.set(sessionId, new SessionController(sessionId, temporary));
-        aiSessionCleanup.current.set(sessionId, 3);
-        setSessionCleanupRevision(value => value + 1);
-      }
-    };
-    try {
-      const nextConfig = sourceConfig(source, owner.schemaName);
-      const response = await temporary.connect(nextConfig);
-      if (!response.ok) throw new Error(`Could not read this data source’s schema. ${connectionErrorText(response.error, nextConfig)} Check Data Sources, then send again.`);
-      if (!current()) throw new Error('The AI context changed while connecting. Send your message again.');
-      return { context: { ...snapshot, request: { ...snapshot.request, connectionId: response.value.sessionId } }, release };
-    } catch (error) {
-      await release();
-      throw error;
-    }
-  }
-  function aiTargetError(owner: AiWorkspaceTarget): string | undefined {
-    if (owner.projectId !== currentProject?.id) return 'The original project changed. Return to it before using this proposal.';
-    const source = profilesRef.current.find(item => item.id === owner.sourceId);
-    if (owner.sourceId && (!source || sessionIdentity(source.config) !== owner.sourceIdentity)) return 'The original data source changed. Generate a new proposal.';
-  }
-  function applyAiChat(owner: AiWorkspaceTarget, sql: string): string | undefined {
-    const error = aiTargetError(owner); if (error) return error;
-    const tab = tabsRef.current.find(item => item.id === owner.target.tabId);
-    if (!tab || tab.definition || tab.id !== currentId.current || (tab.dataSourceId ?? null) !== owner.sourceId || (tab.schemaName ?? null) !== owner.schemaName) return 'Return to the original query console to apply this proposal, or open it in a new console.';
-    if (closingRef.current || projects.lockedRef.current || externalDialog || running || gridBusy) return 'Wait for the current operation to finish before applying this proposal.';
-    try { replaceAssistantTarget(owner.target, tab.id, tab.sql, sql); }
-    catch (error) { return error instanceof Error ? error.message : 'The original SQL changed. Generate a new proposal.'; }
-    editor.current?.selectRange(owner.target.from, owner.target.to); editor.current?.insert(sql); editor.current?.focus();
-  }
-  function openAiConsole(owner: AiWorkspaceTarget, sql: string): string | undefined {
-    const error = aiTargetError(owner); if (error) return error;
-    if (!addTab(sql, owner.sourceId, owner.schemaName)) return 'The workspace is busy. Try opening this proposal again.';
-  }
-  function revealAiReference(owner: AiWorkspaceTarget, reference: AssistantReference) {
-    const origin = navigationOrigin();
-    if (!origin?.sourceId || !navigationOwnerCurrent(origin) || aiTargetError(owner) || origin.sourceId !== owner.sourceId ||
-        origin.tabId !== owner.target.tabId || origin.schemaName !== owner.schemaName || projects.lockedRef.current) {
-      setStatusError('Return to the original console and data source to open this reference.');
-      return;
-    }
-    const symbol = definitionSymbol(reference, selectedMetadata);
-    if (!selectedMetadata?.catalog?.stale && symbol.tableInfo && (reference.kind === 'table' || symbol.columnInfo)) {
-      navigateSymbol(symbol, true);
-    } else {
-      invalidateCatalog();
-      void loadCatalog({ kind: 'definition', owner: origin, symbol });
-    }
-  }
-  async function cancelInlineRequests() { await Promise.all([...aiInlineRequests.current].map(id => api.cancelAssistant(id))); }
-  const inlineRoute = ai.inlineProvider.kind === 'local' ? 'on this Mac' : 'cloud endpoint';
-  const inlineSetupLabel = ai.choice === 'local' || ai.choice === 'cloud' ? 'Set up AI' : 'Set up local AI';
-  const inlineStatusLabel = !ai.inlineEnabled ? 'AI paused' : !ai.inlineReady ? inlineSetupLabel : {
-    idle: 'AI ready', thinking: 'AI completing…', suggestion: 'Tab to accept', error: 'AI unavailable',
-  }[aiInlineStatus.state];
-  const inlineStatusHint = !ai.inlineEnabled ? 'Automatic AI suggestions paused. Open AI settings.' : !ai.inlineReady ? ai.inlineUnavailable
-    : `Automatic SQL suggestions · ${inlineRoute} · Tab accepts · Escape dismisses. Open AI settings.`;
-  const inlineCompletion: InlineCompletionConfig = {
-    enabled: ai.inlineEnabled && ai.inlineReady && !aiChatBusy && !externalDialog && !closing && projects.ready && !projects.switching && !running && !connecting && !refreshing && !gridBusy && !active?.definition,
-    scopeKey: JSON.stringify([aiScopeKey, aiConnectionId, aiMetadataRevision, ai.inlineEnabled, ai.inlineProvider, ai.inlineProvider.kind === 'cloud' ? ai.cloud?.revision : null]),
-    request: async (document, caret, requestId) => {
-      const request = aiInlineRequest(document, caret, selectedMetadata, aiConnectionId);
-      if (!request) return null;
-      aiInlineRequests.current.add(requestId);
-      try {
-        const response = await api.aiInline(requestId, ai.inlineProvider, request);
-        if (!response.ok) throw new Error(response.error.message);
-        return response.value.skipped ? null : response.value.text;
-      } finally { aiInlineRequests.current.delete(requestId); }
-    },
-    cancel: id => api.cancelAssistant(id),
-    onStatus: (state, message) => setAiInlineStatus(previous => previous.state === state && previous.message === message ? previous : { state, message }),
-  };
-
-  function closeAssistant() {
-    setAssistantContext(null);
-    requestAnimationFrame(() => { if (assistantReturnFocus.current?.isConnected) assistantReturnFocus.current.focus(); else editor.current?.focus(); });
-  }
-
-  useEffect(() => {
-    if (!assistantContext || assistantContext.generation !== projectGeneration.current) return;
-    const source = profiles.find(profile => profile.id === assistantContext.sourceId);
-    if (!connection || profileId !== assistantContext.sourceId || !validSessionSource || !source || sessionIdentity(source.config) !== assistantContext.sourceIdentity) {
-      if (assistantContext.connectionId) setAssistantContext(previous => previous === assistantContext ? { ...previous, connectionId: null } : previous);
-      return;
-    }
-    if (!metadata || metadata.catalog && !metadata.catalog.complete) return;
-    if (assistantContext.connectionId === connection.sessionId && assistantContext.schema === metadata) return;
-    setAssistantContext(previous => previous === assistantContext ? { ...previous, connectionId: connection.sessionId, schema: metadata } : previous);
-  }, [assistantContext, connection, metadata, profileId, profiles, validSessionSource]);
-
-  async function connectAssistantSource(supplied?: ConnectionConfig): Promise<Reply<void>> {
-    const previous = assistantContextRef.current;
-    const source = profilesRef.current.find(profile => profile.id === previous?.sourceId);
-    const context = supplied && previous && source && sessionIdentity(supplied) === sessionIdentity(source.config) ? { ...previous, sourceIdentity: sessionIdentity(source.config), sourceName: source.config.name, connectionId: null, schema: null } : previous;
-    const current = () => context && assistantContextRef.current?.sourceId === context.sourceId && assistantContextRef.current?.generation === context.generation && projectGeneration.current === context.generation && profilesRef.current.some(profile => profile.id === source?.id && sessionIdentity(profile.config) === context.sourceIdentity);
-    if (!context || !source || !current()) return { ok: false, error: { message: 'The data source or project changed. Reopen the assistant in the intended source.' } };
-    if (context !== previous) { assistantContextRef.current = context; setAssistantContext(context); }
-    if (executionOperation.current || running || refreshing || projects.switching || !projects.ready) return { ok: false, error: { message: 'Wait for the current database operation to finish, then connect again.' } };
-    if (sourceSettingsBlocked(source)) { reviewSourceSettings(source, { sourceId: source.id, kind: 'assistant' }); return { ok: false, error: { message: 'Review this data source’s imported SSH settings before connecting. Your request is retained.' } }; }
-    executionOperation.current = true;
-    try {
-      if (!supplied && !await ensureCredentials(source)) return { ok: false, error: { message: 'Saved credentials could not be loaded. Check macOS Keychain access and try connecting again.' } };
-      if (!current()) return { ok: false, error: { message: 'The assistant context changed before connecting.' } };
-      const nextConfig = supplied ? { ...supplied, searchPath: context.schemaName ? quoteIdentifier(context.schemaName) : supplied.searchPath } : sourceConfig(source, context.schemaName);
-      if (profileIdRef.current === source.id && sessionTarget.current === sessionIdentity(nextConfig)) {
-        await refreshSchema(source.id, true);
-        return lastSchemaFailure.current ? { ok: false, error: lastSchemaFailure.current } : { ok: true, value: undefined };
-      }
-      if (!await connect(nextConfig, source.id, true)) {
-        const error = lastConnectFailure.current ?? { message: 'Commit, roll back, or revert pending changes before changing connections.' };
-        if (lastConnectFailure.current) navigationFailure(error, source, 'assistant');
-        return { ok: false, error };
-      }
-      if (!current()) return { ok: false, error: { message: 'The assistant context changed while connecting.' } };
-      if (databaseSession.metadata?.catalog && !databaseSession.metadata.catalog.complete) await refreshSchema(source.id, true);
-      if (lastSchemaFailure.current) return { ok: false, error: lastSchemaFailure.current };
-      return { ok: true, value: undefined };
-    } finally { finishExecutionOperation(); }
-  }
-
-  function replaceSuggestedQuery(sql: string): string | undefined {
-    const context = assistantContextRef.current;
-    if (!context?.target || context.generation !== projectGeneration.current || context.projectId !== currentProject?.id) return 'The original project changed. Reopen the assistant.';
-    const tab = tabsRef.current.find(item => item.id === context.target?.tabId);
-    const source = profilesRef.current.find(item => item.id === context.sourceId);
-    if (!tab || tab.definition || tab.id !== currentId.current || tab.dataSourceId !== context.sourceId || (tab.schemaName ?? null) !== context.schemaName || context.sourceId && (!source || sessionIdentity(source.config) !== context.sourceIdentity)) return 'The original console or data source changed. Open the suggestion in a new console.';
-    try { replaceAssistantTarget(context.target, tab.id, tab.sql, sql); }
-    catch (error) { return error instanceof Error ? error.message : 'The SQL document changed. Generate a new suggestion.'; }
-    editor.current?.selectRange(context.target.from, context.target.to);
-    editor.current?.insert(sql);
-    closeAssistant();
-  }
-
-  function applySuggestedQuery(sql: string): string | undefined {
-    if (!assistantContext || assistantContext.generation !== projectGeneration.current || assistantContext.projectId !== currentProject?.id) return 'The project changed. Reopen the assistant in the intended project.';
-    const source = profiles.find(profile => profile.id === assistantContext.sourceId);
-    if (assistantContext.sourceId && (!source || sessionIdentity(source.config) !== assistantContext.sourceIdentity)) return 'The data source changed. Reopen the assistant before using this suggestion.';
-    if (!addTab(sql, assistantContext.sourceId, assistantContext.schemaName)) return 'The workspace is busy. Try opening the suggestion again.';
-    setAssistantContext(null);
-    requestAnimationFrame(() => editor.current?.focus());
-  }
+  const {
+    openAssistant, inlineStatusHint, inlineStatusLabel, inlineCompletion, aiScopeKey,
+    aiChatConnectionId, aiMetadataRevision, aiChatContext, getAiChatContext, prepareAiChatContext,
+    applyAiChat, openAiConsole, revealAiReference, cancelInlineRequests, replaceSuggestedQuery,
+    closeAssistant, connectAssistantSource, applySuggestedQuery,
+  } = sqlAssistant;
 
   function dismissShortcutPopups(popup: boolean) {
     if (document.querySelector('.sql-symbol-popup, .find-usages-popup, .definition-loading')) {
@@ -669,1111 +182,36 @@ export function App() {
   useEffect(() => { const retained = new Set(tabs.flatMap(tab => tab.result?.statements.flatMap((statement, index) => tab.hiddenResults?.includes(index) ? [] : [`${tab.id}:${tab.resultIds?.[index] ?? statement.page?.token ?? statement.edit?.token ?? index}`]) ?? [])); for (const id of gridSessions.current.keys()) if (!retained.has(id)) gridSessions.current.delete(id); }, [tabs]);
   useEffect(() => { const retained = new Set([...tabs, ...closedTabs].map(tab => tab.id)); for (const id of editorStates.current.keys()) if (!retained.has(id)) editorStates.current.delete(id); }, [tabs, closedTabs]);
 
-  function openGettingStartedSource(tab: 'general' | 'import') {
-    setGettingStartedOpen(false); setManagerInitialTab(tab); setManagerId(null); setConfig(defaultConnection); setConnectError(''); setSshHostKey(null); setModal(true);
-  }
-  async function manage(profile?: ImportedSource, preserveError = false) {
-    if (sourceMutation.current || closingRef.current) return;
-    const chosen = profile ?? profilesRef.current.find(item => item.id === selectedSourceId);
-    const generation = projectGeneration.current;
-    const request = ++managerRequest.current;
-    if (chosen && !await ensureCredentials(chosen)) return;
-    if (generation !== projectGeneration.current || request !== managerRequest.current || closingRef.current) return;
-    setManagerInitialTab('general'); setManagerId(chosen?.id ?? null);
-    setConfig(chosen ? savedProfileConfig(chosen) : defaultConnection);
-    if (!preserveError) { setConnectError(''); setSshHostKey(null); } setModal(true);
-  }
-  async function persist(next: ImportedSource[]) {
-    const response = await projects.saveProfiles(next);
-    if (!response.ok) { setConnectError(response.error.message); return false; }
-    profilesRef.current = response.value; setProfiles(response.value); return true;
-  }
-  async function importProfiles(incoming: ImportedSource[]) {
-    const generation = projectGeneration.current;
-    const next = new Map(profilesRef.current.map(profile => [profile.id, profile]));
-    const merged = incoming.map(profile => {
-      const existing = next.get(profile.id);
-      return { ...profile, config: { ...profile.config, ssh: profile.sshImportState === 'missing' && existing?.config.ssh ? existing.config.ssh : profile.config.ssh } };
-    });
-    for (const profile of merged) next.set(profile.id, { ...profile, config: { ...profile.config, password: '', ssh: profile.config.ssh ? { ...profile.config.ssh, password: '', passphrase: '' } : null } });
-    if (!await persist([...next.values()]) || generation !== projectGeneration.current) return false;
-    for (const profile of merged) if (!await importProfileCredentials(profile)) return false;
-    return true;
-  }
-  async function saveProfile(profile: ImportedSource) {
-    const original = profilesRef.current.find(source => source.id === profile.id);
-    const changedTarget = !!original && serverIdentity(original.config) !== serverIdentity(profile.config);
-    const owners = [...databaseSessions.current.entries()].filter(([, state]) => state.profileId === profile.id);
-    const generation = projectGeneration.current;
-    if (changedTarget) {
-      if (owners.some(([, state]) => sessionHasWork(state) || state.busy)) { setConnectError('Commit, roll back, or revert pending changes in every console using this data source first.'); return false; }
-      const statuses = await databaseSessionStatuses();
-      if (generation !== projectGeneration.current) return false;
-      if (!statuses.ok) { setConnectError(errorText(statuses.error)); return false; }
-      if (statuses.value.some(status => owners.some(([key]) => key === (status.sessionId ?? '')) && (status.error || status.transaction && status.transaction.state !== 'idle'))) { setConnectError('Finish pending work in every console using this data source before changing its connection settings.'); return false; }
-    }
-    const clean = { ...profile, config: { ...profile.config, password: '', ssh: profile.config.ssh ? { ...profile.config.ssh, password: '', passphrase: '' } : null } };
-    const next = new Map(profilesRef.current.map(source => [source.id, source]));
-    next.set(profile.id, clean);
-    if (!await persist([...next.values()]) || generation !== projectGeneration.current) return false;
-    if (changedTarget) {
-      for (const [key, state] of owners) gridResultIds(tabsRef.current, undefined, key).forEach(id => state.releases.current.add(id));
-      const affected = new Set(owners.map(([key]) => key));
-      publishTabs(items => items.map(tab => affected.has(consoleSessionKey(tab)) ? coldSessionTab(tab, true) : tab));
-      setSchemaCache(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => key !== profile.id)));
-    }
-    if (!await storeCredentials(profile, { password: profile.config.password, sshPassword: profile.config.ssh?.password ?? '', sshPassphrase: profile.config.ssh?.passphrase ?? '' })) return false;
-    setManagerId(profile.id);
-    return true;
-  }
-  async function disconnectSourceSessions(id: string) {
-    const owners = [...databaseSessions.current.entries()].filter(([, state]) => state.profileId === id && state.connection);
-    if (owners.some(([, state]) => sessionHasWork(state) || state.busy)) { setConnectError('Commit, roll back, or revert pending changes in every console using this data source first.'); return false; }
-    for (const [key, state] of owners) {
-      const response = await sessionApi(key || null).disconnect();
-      if (!response.ok) { setConnectError(errorText(response.error)); return false; }
-      state.connection = null; state.tunnel = null; state.metadata = null; state.profileId = null; state.profileIdRef.current = null; state.target.current = null; state.releases.current.clear();
-      publishTabs(items => items.map(tab => consoleSessionKey(tab) === key ? coldSessionTab(tab, true) : tab));
-    }
-    return true;
-  }
-  async function removeProfile(id: string) {
-    if (!await disconnectSourceSessions(id)) return false;
-    const source = profilesRef.current.find(profile => profile.id === id);
-    if (!source || !await ensureCredentials(source)) return false;
-    const remembered = rememberedCredentials(source);
-    const deleted = await api.deleteCredentials(id);
-    if (!deleted.ok) { setConnectError(deleted.error.message); return false; }
-    const saved = await persist(profilesRef.current.filter(profile => profile.id !== id));
-    if (!saved) { await storeCredentials(source, remembered); return false; }
-    if (saved) { setSchemaCache(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => key !== id))); invalidateCredentials(id); setTabs(previous => previous.map(tab => tab.dataSourceId === id ? { ...tab, dataSourceId: null, schemaName: null } : tab)); }
-    return saved;
-  }
-  function cacheSchema(id: string | null, schema: SchemaInfo, expectedTarget?: string) {
-    const source = profilesRef.current.find(profile => profile.id === id);
-    if (source && (!expectedTarget || sessionIdentity(source.config) === expectedTarget)) {
-      catalogVersions.current.set(source.id, (catalogVersions.current.get(source.id) ?? 0) + 1);
-      setCatalogErrors(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => !key.startsWith(`${source.id}:`))));
-      setSchemaCache(previous => { const next = { ...previous, [source.id]: { target: sessionIdentity(source.config), schema } }; schemaCacheRef.current = next; return next; });
-    }
-  }
-  async function loadCatalogDetails(sourceId: string, request: CatalogLoadRequest, force = false) {
-    if (request.mode !== 'details' || closingRef.current || projects.switching || !projects.ready) return;
-    const source = profilesRef.current.find(profile => profile.id === sourceId);
-    const cached = schemaCacheRef.current[sourceId];
-    if (!source || sourceSettingsBlocked(source) || !matchesSessionIdentity(cached?.target, source.config) || cached.schema.catalog?.stale) return;
-    const target = sessionIdentity(source.config);
-    const version = (catalogVersions.current.get(sourceId) ?? 0) + (force ? 1 : 0);
-    if (force) catalogVersions.current.set(sourceId, version);
-    const generation = projectGeneration.current;
-    const key = `${sourceId}:${version}:${JSON.stringify(request)}`;
-    if (catalogErrors[key] && !force) return;
-    if (force) setCatalogErrors(previous => Object.fromEntries(Object.entries(previous).filter(([failed]) => failed !== key)));
-    await catalogRequests.current.enqueue(sourceId, `${target}:${version}`, request, async active => {
-      const validOwner = () => generation === projectGeneration.current && version === (catalogVersions.current.get(sourceId) ?? 0) && !schemaCacheRef.current[sourceId]?.schema.catalog?.stale && profilesRef.current.some(profile => profile.id === sourceId && !sourceSettingsBlocked(profile) && sessionIdentity(profile.config) === target);
-      const current = () => active() && validOwner();
-      if (!current()) return;
-      const latest = schemaCacheRef.current[sourceId]?.schema;
-      const missing = force ? request : latest && missingCatalogDetails(latest, request.tables, request.schemas);
-      if (!missing) return;
-      setCatalogLoading(previous => ({ ...previous, [key]: { sourceId, request: missing } }));
-      try {
-        if (!await ensureCredentials(source) || !current()) return;
-        const response = await api.introspectSource(sourceConfig(source), missing);
-        if (!current()) return;
-        if (!response.ok) { setCatalogErrors(previous => ({ ...previous, [key]: response.error.message })); return; }
-        setSchemaCache(previous => {
-          const existing = previous[sourceId];
-          if (!existing || existing.target !== target || !validOwner()) return previous;
-          const next = { ...previous, [sourceId]: { ...existing, schema: mergeCatalogDetails(existing.schema, response.value) } }; schemaCacheRef.current = next; return next;
-        });
-        for (const owner of databaseSessions.current.values()) if (owner.profileId === sourceId && owner.metadata && owner.target.current && serverIdentity(JSON.parse(owner.target.current) as ConnectionConfig) === serverIdentity(source.config)) owner.set('metadata', mergeCatalogDetails(owner.metadata, response.value));
-      } catch { if (current()) setCatalogErrors(previous => ({ ...previous, [key]: 'Database details could not be loaded. Refresh this data source to retry.' })); }
-      finally { if (generation === projectGeneration.current) setCatalogLoading(previous => Object.fromEntries(Object.entries(previous).filter(([pending]) => pending !== key))); }
-    });
-  }
-  useEffect(() => {
-    if (!active || !selectedSourceId || !selectedMetadata?.catalog || selectedMetadata.catalog.complete || closing || !projects.ready) return;
-    const timer = setTimeout(() => { const request = catalogForSql(active.sql, selectedMetadata); if (request) void loadCatalogDetails(selectedSourceId, request); }, 180);
-    return () => clearTimeout(timer);
-  }, [active?.sql, active?.id, selectedSourceId, selectedMetadata, closing, projects.ready]);
-  async function refreshSchema(id = profileId, complete = false) {
-    const source = profilesRef.current.find(profile => profile.id === id);
-    const liveTarget = sessionTarget.current ? JSON.parse(sessionTarget.current) as ConnectionConfig : null;
-    const target = source && liveTarget && serverIdentity(source.config) === serverIdentity(liveTarget) ? sessionIdentity(source.config) : undefined;
-    setRefreshing(true); setStatusError(''); lastSchemaFailure.current = null;
-    try {
-      const response = await databaseApi.schema({ mode: complete ? 'full' : 'summary' });
-      if (response.ok) { setMetadata(response.value); if (target) cacheSchema(id, response.value, target); }
-      else { lastSchemaFailure.current = response.error; setStatusError(response.error.message); }
-    } catch { lastSchemaFailure.current = { message: 'Could not reach the database service. Try reconnecting.' }; setStatusError(lastSchemaFailure.current.message); }
-    finally { setRefreshing(false); }
-  }
+  const dataSources = useDataSourceActions(workspace, projectScope, {
+    gridResultIds: (items, executingId, owner) => resultActions.gridResultIds(items, executingId, owner),
+    syncTransaction: () => resultActions.syncTransaction(),
+  });
+  const {
+    manage, introspectSource, refreshSchema, disconnect, loadCatalogDetails, duplicateSource,
+    refreshObject, connectSource, openGettingStartedSource, saveProfile, importProfiles,
+    removeProfile,
+  } = dataSources;
+  const resultActions = createResultActions(workspace, projectScope, dataSources, {
+    runExecution: request => queryExecution.runExecution(request),
+  });
+  const {
+    selectResult, submitGridDraft, finishGridTransaction, loadPinnedResult, requestGridPage,
+    exportResult, backgroundResultExport, cancelResultExport, jobOrigin, showActivity, gridResultId,
+    manageGridResults,
+  } = resultActions;
+  const queryExecution = useConsoleExecution(workspace, projectScope, sqlAssistant, dataSources, resultActions);
+  const { cancel, previewTable, selectSource, navigateRelated, managerConnect } = queryExecution;
+  const editorTabs = createEditorTabActions(workspace, projectScope, resultActions);
+  const {
+    selectTab, resultTabAction, openSqlFile, saveSqlFile, closeTab, closeTabGroup, pinTab, reopenTab,
+    maximizeEditor, chooseServicesVisibility, closeTabs, saveClosingTab,
+  } = editorTabs;
+  const databaseTools = createDatabaseTools(workspace, projectScope, dataSources, resultActions, editorTabs);
+  const {
+    openSchemaTools, openServerMonitor, openPgTool, openDdlExport, withToolSource, closeServerMonitor,
+    loadToolSchema, openSchemaSql, backupDatabase, restoreDatabase, exportDdl,
+  } = databaseTools;
 
-  function navigationFailure(error: AppError, source: ImportedSource, kind: SourceRequest['kind'], table?: TableInfo) {
-    const message = connectionErrorText(error, sourceConfig(source));
-    setStatusError(message); setSourceErrors(previous => ({ ...previous, [source.id]: message }));
-    if (error.code === '28P01' && !source.config.credentialSources?.databasePassword) { setModal(false); pendingSourceRequest.current = null; setSourceCredentials({ sourceId: source.id, kind, table, error: message }); return; }
-    if (error.code === 'CREDENTIAL_PROVIDER' || error.code === '28P01' || error.code === 'SSH_AUTH_FAILED' || error.code === 'SSH_HOST_KEY_UNKNOWN') {
-      setSourceCredentials(null);
-      pendingSourceRequest.current = { sourceId: source.id, kind, table };
-      void manage(source, true);
-      setConnectError(message);
-      if (error.code === 'SSH_HOST_KEY_UNKNOWN' && error.detail && /^SHA256:[A-Za-z0-9+/]+={0,2}$/.test(error.detail) && source.config.ssh?.enabled) setSshHostKey({ host: source.config.ssh.host, port: source.config.ssh.port, fingerprint: error.detail });
-    }
-  }
-  function reviewSourceSettings(source: ImportedSource, request?: SourceRequest) {
-    const message = source.warnings.find(warning => warning.startsWith('Blocking:'))?.replace(/^Blocking:\s*/, '') ?? 'The imported SSH configuration could not be resolved. Review this data source before connecting.';
-    setStatusError(message); setConnectError(message); setSourceErrors(previous => ({ ...previous, [source.id]: message }));
-    if (request) pendingSourceRequest.current = request;
-    void manage(source, true);
-  }
-  async function introspectSource(id: string, force = false, supplied?: ConnectionConfig) {
-    const source = profilesRef.current.find(profile => profile.id === id);
-    if (!source || sourceLoads.current.has(id) || projects.switching || closingRef.current || !projects.ready) return false;
-    if ([...databaseSessions.current.values()].some(owner => owner.profileId === id && owner.catalogDirty)) return false;
-    if (!force && sourceMetadata[id] && !sourceMetadata[id].catalog?.stale) return true;
-    if (sourceSettingsBlocked(source)) { reviewSourceSettings(source, { sourceId: id, kind: 'introspect' }); return false; }
-    const generation = projectGeneration.current;
-    sourceLoads.current.add(id); setLoadingSources([...sourceLoads.current]); setSourceErrors(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => key !== id))); setStatusError('');
-    try {
-      if (!supplied && !await ensureCredentials(source)) return false;
-      const response = await api.introspectSource(supplied ?? sourceConfig(source), { mode: 'summary' });
-      if (generation !== projectGeneration.current || !profilesRef.current.some(profile => profile.id === id && sessionIdentity(profile.config) === sessionIdentity(source.config))) return false;
-      if (!response.ok) { navigationFailure(response.error, source, 'introspect'); return false; }
-      cacheSchema(id, response.value, sessionIdentity(source.config));
-      const live = sessionTarget.current ? JSON.parse(sessionTarget.current) as ConnectionConfig : null;
-      if (profileIdRef.current === id && live && serverIdentity(live) === serverIdentity(source.config)) setMetadata(previous => ({ ...response.value, searchPath: previous?.searchPath ?? response.value.searchPath }));
-      setStatusError(''); return true;
-    } finally {
-      if (generation === projectGeneration.current) { sourceLoads.current.delete(id); setLoadingSources([...sourceLoads.current]); }
-    }
-  }
-  async function duplicateSource(id: string) {
-    const source = profilesRef.current.find(profile => profile.id === id);
-    if (!source || sourceMutation.current) return;
-    const generation = projectGeneration.current;
-    sourceMutation.current = true; setSourceSaving(true);
-    try {
-    if (!await ensureCredentials(source) || generation !== projectGeneration.current) return;
-    const duplicate = { ...source, id: `local:${crypto.randomUUID()}`, sourceId: null, config: { ...source.config, name: `${Array.from(source.config.name).slice(0, 115).join('')} copy` } };
-    if (!await persist([...profilesRef.current, duplicate])) { setStatusError('The data source could not be duplicated.'); return; }
-    if (generation !== projectGeneration.current) return;
-    if (!await storeCredentials(duplicate, rememberedCredentials(source))) return;
-    const cached = schemaCache[id];
-    if (matchesSessionIdentity(cached?.target, source.config)) setSchemaCache(previous => ({ ...previous, [duplicate.id]: cached }));
-    } finally { sourceMutation.current = false; setSourceSaving(false); }
-  }
-  async function refreshObject(table: TableInfo, id: string, supplied?: ConnectionConfig) {
-    if (schemaCacheRef.current[id]?.schema.catalog) { await loadCatalogDetails(id, { mode: 'details', tables: [{ schema: table.schema, name: table.name }], schemas: [] }, true); return true; }
-    const source = profilesRef.current.find(profile => profile.id === id);
-    if (!source || sourceLoads.current.has(id) || projects.switching || closingRef.current || !projects.ready) return false;
-    if (sourceSettingsBlocked(source)) { reviewSourceSettings(source, { sourceId: id, kind: 'object', table }); return false; }
-    const generation = projectGeneration.current;
-    sourceLoads.current.add(id); setLoadingSources([...sourceLoads.current]);
-    try {
-      if (!supplied && !await ensureCredentials(source)) return false;
-      const response = await api.introspectTable(supplied ?? sourceConfig(source), table.schema, table.name);
-      if (generation !== projectGeneration.current || !profilesRef.current.some(profile => profile.id === id && sessionIdentity(profile.config) === sessionIdentity(source.config))) return false;
-      if (!response.ok) { navigationFailure(response.error, source, 'object', table); return false; }
-      setSchemaCache(previous => {
-        const cached = previous[id];
-        if (!cached || !matchesSessionIdentity(cached.target, source.config)) return previous;
-        const tables = cached.schema.tables.filter(item => item.schema !== table.schema || item.name !== table.name);
-        if (response.value) tables.push(response.value);
-        return { ...previous, [id]: { ...cached, schema: { ...cached.schema, tables } } };
-      });
-      const live = sessionTarget.current ? JSON.parse(sessionTarget.current) as ConnectionConfig : null;
-      if (profileIdRef.current === id && live && serverIdentity(live) === serverIdentity(source.config)) setMetadata(previous => previous ? { ...previous, tables: [...previous.tables.filter(item => item.schema !== table.schema || item.name !== table.name), ...(response.value ? [response.value] : [])] } : previous);
-      setSourceErrors(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => key !== id))); setStatusError(''); return true;
-    } finally { if (generation === projectGeneration.current) { sourceLoads.current.delete(id); setLoadingSources([...sourceLoads.current]); } }
-  }
-  async function connectSource(id: string, supplied?: ConnectionConfig) {
-    const source = profilesRef.current.find(profile => profile.id === id);
-    if (!source || executionOperation.current || running || refreshing) return false;
-    if (sourceSettingsBlocked(source)) { reviewSourceSettings(source, { sourceId: id, kind: 'connect' }); return false; }
-    executionOperation.current = true;
-    try {
-      if (!supplied && !await ensureCredentials(source)) return false;
-      const nextConfig = supplied ?? sourceConfig(source);
-      const success = await connect(nextConfig, id);
-      if (!success) {
-        const failure = lastConnectFailure.current;
-        if (failure) navigationFailure(failure, source, 'connect');
-        else setStatusError('Commit, roll back, or revert pending changes before changing connections.');
-      }
-      return success;
-    } finally { finishExecutionOperation(); }
-  }
-  async function connect(nextConfig: ConnectionConfig, id: string | null, preserveRows = false) {
-    lastConnectFailure.current = null;
-    if (!gridOperation.current && transactionRef.current.state !== 'idle') await syncTransaction();
-    if (gridDrafts.current.size || transactionRef.current.state !== 'idle' || gridOperation.current) { setConnectError('Commit, roll back, or revert pending changes before changing connections.'); return false; }
-    setConnecting(true); setConnectError(''); setSshHostKey(null);
-    try {
-      const response = await databaseApi.connect(nextConfig);
-      if (!response.ok) {
-        lastConnectFailure.current = response.error;
-        setConnectError(connectionErrorText(response.error, nextConfig));
-        if (response.error.code === 'SSH_HOST_KEY_UNKNOWN' && response.error.detail && /^SHA256:[A-Za-z0-9+/]+={0,2}$/.test(response.error.detail) && nextConfig.ssh?.enabled) setSshHostKey({ host: nextConfig.ssh.host, port: nextConfig.ssh.port, fingerprint: response.error.detail });
-        return false;
-      }
-      databaseSession.catalogDirty = false; gridReleases.current.clear(); sessionTarget.current = sessionIdentity(nextConfig); profileIdRef.current = id;
-      setConnection(response.value); setTunnel(nextConfig.ssh?.enabled ? `${nextConfig.ssh.user}@${nextConfig.ssh.host}:${nextConfig.ssh.port}` : null); setProfileId(id); setMetadata(null); setModal(false);
-      setConfig({ ...nextConfig, password: '', ssh: nextConfig.ssh ? { ...nextConfig.ssh, password: '', passphrase: '' } : null });
-      publishTabs(items => clearSessionResults(items, preserveRows));
-      await refreshSchema(id);
-      await syncTransaction();
-      return true;
-    } catch { lastConnectFailure.current = { message: 'Could not reach the database service. Restart BirdSQL and try again.' }; setConnectError(lastConnectFailure.current.message); return false; }
-    finally { setConnecting(false); }
-  }
-
-  async function disconnect(reportConnectionError = false, preserveRows = false) {
-    if (!gridOperation.current && transactionRef.current.state !== 'idle') await syncTransaction();
-    if (gridDrafts.current.size || transactionRef.current.state !== 'idle' || gridOperation.current) { const message = 'Commit, roll back, or revert pending changes before disconnecting.'; setStatusError(message); if (reportConnectionError) setConnectError(message); return false; }
-    const response = await databaseApi.disconnect();
-    if (!response.ok) { setStatusError(response.error.message); if (reportConnectionError) setConnectError(response.error.message); return false; }
-    sessionTarget.current = null; gridReleases.current.clear(); profileIdRef.current = null;
-    setConnection(null); setTunnel(null); setProfileId(null); setMetadata(null); setStatusError('');
-    transactionRef.current = idleTransaction; setTransaction(idleTransaction); gridDrafts.current.clear();
-    publishTabs(items => clearSessionResults(items, preserveRows));
-    return true;
-  }
-
-  function errorText(error: AppError) {
-    return [error.message, error.code ? `(${error.code})` : null, error.detail, error.hint].filter(Boolean).join(' ');
-  }
-  function applyTransaction(status: TransactionStatus) {
-    const interrupted = transactionRef.current.state !== 'idle';
-    transactionRef.current = status; setTransaction(status);
-    if (status.connectionLost) {
-      sessionTarget.current = null; gridReleases.current.clear(); profileIdRef.current = null;
-      setConnection(null); setTunnel(null); setProfileId(null); setMetadata(null);
-      setTabs(previous => previous.map(tab => consoleSessionKey(tab) !== databaseSessionId ? tab : ({ ...tab, transactionInterrupted: tab.transactionInterrupted || interrupted, recoveredEdits: [...(tab.recoveredEdits ?? []), ...(tab.result?.statements.flatMap((result, index) => { const draft = result.edit && gridDrafts.current.get(result.edit.token); const recovered = draft ? recoverGridEdits(result, draft, tab.resultSqls?.[index] ?? tab.resultSql ?? tab.sql) : null; return recovered ? [recovered] : []; }) ?? [])], result: tab.result ? { ...tab.result, statements: tab.result.statements.map(result => ({ ...result, edit: null, page: null, exportToken: null, exportUnavailableReason: 'This result belongs to a previous connection.', readOnlyReason: 'The connection was lost. Reconnect and rerun the query before editing.' })) } : null })));
-      setStatusError('The database connection was lost. Revert remaining local edits before reconnecting. If the connection was lost during Commit, verify the saved rows after reconnecting.');
-    }
-  }
-  async function syncTransaction() {
-    const response = await databaseApi.transactionStatus();
-    if (response.ok && response.value) applyTransaction(response.value);
-    return response;
-  }
-  function gridResultId(tab: Tab, index: number) {
-    const id = tab.resultIds?.[index] ?? tab.result?.statements[index]?.edit?.resultId;
-    return id && !id.startsWith('local:') ? id : null;
-  }
-  function gridResultIds(items: Tab[], executingId?: string, owner = databaseSessionId) {
-    return [...new Set(items.filter(tab => consoleSessionKey(tab) === owner).flatMap(tab => tab.result?.statements.flatMap((_, index) => {
-      if (tab.hiddenResults?.includes(index) || (tab.id === executingId && !tab.pinnedResults?.includes(index) && !tab.resultTitles?.[index])) return [];
-      const id = gridResultId(tab, index);
-      return id ? [id] : [];
-    }) ?? []))];
-  }
-  function manageGridResults(retain: string[] = []): Promise<Reply<void>> {
-    const generation = projectGeneration.current;
-    return databaseSession.manageResults(retain, () => generation === projectGeneration.current);
-  }
-  function releaseGridResults(ids: string[], flush = true) {
-    ids.forEach(id => gridReleases.current.add(id));
-    if (flush && ids.length && sessionTarget.current && !gridOperation.current && !executionOperation.current) void manageGridResults();
-  }
-  function releaseReplacedResults(previous: Tab, nextIds: string[]) {
-    const retained = new Set(nextIds);
-    releaseGridResults(gridResultIds([previous]).filter(id => !retained.has(id)));
-  }
-  function replaceGridResult(id: string, result: QueryResult, original: StatementResult) {
-    const replacement = result.statements[0];
-    const tab = tabsRef.current.find(item => item.id === id);
-    const index = tab?.result?.statements.indexOf(original) ?? -1;
-    const resultId = tab && index >= 0 ? gridResultId(tab, index) : null;
-    if (!replacement || !resultId || replacement.edit?.resultId !== resultId) {
-      setStatusError('The database returned a different result. Submitted changes remain uncommitted. Roll Back before continuing.');
-      return false;
-    }
-    setTabs(previous => previous.map(item => item.id === id && item.result?.statements.includes(original) ? { ...item, pinnedResultRecipes: pinnedRecipesAfterPage(item, index, replacement), result: { ...item.result, durationMs: item.retainedResults?.includes(index) ? item.result.durationMs : result.durationMs, statements: item.result.statements.map(statement => statement === original ? replacement : statement) } } : item));
-    return true;
-  }
-  function jobOrigin(sourceId: string | null): JobOrigin {
-    return { projectId: currentProject?.id ?? 'default', projectName, sourceId, sourceName: profilesRef.current.find(source => source.id === sourceId)?.config.name ?? null };
-  }
-  function showActivity() {
-    setShowMonitor(false); layout.setResultsVisible(true); layout.setServicesTreeVisible(true); setActivityViewRequest(value => value + 1);
-  }
-  function backgroundResultExport() {
-    for (const [id, owner] of resultExportOwners.current) if (owner === databaseSession) foregroundResultExports.current.delete(id);
-    showActivity();
-  }
-  async function exportResult(request: ResultExportRequest): Promise<ResultExportResult | null> {
-    const owner = databaseSession;
-    if (owner.busy || gridOperation.current) throw new Error('Wait for this session’s current operation to finish before exporting.');
-    const cancel = async () => {
-      const response = await owner.api.cancelResultExport(request.exportId);
-      if (!response.ok) throw new Error(errorText(response.error));
-      return response.value;
-    };
-    activity.begin({ id: request.exportId, kind: 'export', label: 'Export query results', origin: jobOrigin(active?.dataSourceId ?? owner.profileId), cancel });
-    owner.set('exporting', true); resultExportOwners.current.set(request.exportId, owner); foregroundResultExports.current.add(request.exportId); setExportProgress(null);
-    try {
-      const response = await owner.api.exportResult(request);
-      if (!response.ok) throw new Error(errorText(response.error));
-      if (response.value) { activity.update(request.exportId, { rows: response.value.rows, bytes: response.value.bytes }); activity.finish(request.exportId, { path: response.value.path }); }
-      else activity.canceled(request.exportId, 'No export destination was selected.');
-      return response.value;
-    } catch (error) { activity.fail(request.exportId, error); throw error; }
-    finally { resultExportOwners.current.delete(request.exportId); foregroundResultExports.current.delete(request.exportId); owner.set('exporting', false); setExportProgress(previous => previous?.exportId === request.exportId ? null : previous); }
-  }
-  async function cancelResultExport(exportId: string) {
-    await activity.cancel(exportId);
-    const job = activity.jobs.find(job => job.id === exportId);
-    if (job?.state === 'running' && job.detail) throw new Error(job.detail);
-  }
-  async function requestGridPage(id: string, result: StatementResult, request: GridPageRequest) {
-    if (!result.page || !connection || gridOperation.current || running || refreshing || gridDrafts.current.size || transactionRef.current.state !== 'idle' || transactionRef.current.gridPending) throw new Error('Commit, roll back, or revert pending changes before sorting, paging, counting, or reloading results.');
-    const tab = tabsRef.current.find(item => item.id === id);
-    const index = tab?.result?.statements.indexOf(result) ?? -1;
-    const resultId = tab && index >= 0 ? gridResultId(tab, index) : null;
-    if (!tab || index < 0 || !resultId || tab.hiddenResults?.includes(index) || tab.dataSourceId !== profileIdRef.current) throw new Error('This result belongs to another data source. Execute its console again before browsing.');
-    const generation = projectGeneration.current;
-    const target = sessionTarget.current;
-    const current = () => {
-      const latest = tabsRef.current.find(item => item.id === id);
-      return generation === projectGeneration.current && target === sessionTarget.current && latest?.dataSourceId === tab.dataSourceId && latest?.schemaName === tab.schemaName && latest?.result?.statements[index] === result && gridResultId(latest, index) === resultId && !latest.hiddenResults?.includes(index);
-    };
-    gridOperation.current = true; gridOperationOwner.current = databaseSessionId; setPageBusy(true); setStatusError('');
-    try {
-      const retained = await manageGridResults(gridResultIds(tabsRef.current));
-      if (!current()) return;
-      if (!retained.ok) throw new Error(errorText(retained.error));
-      const response = await databaseApi.gridPage(result.page.token, request.offset, request.limit, request.sort, request.filters);
-      if (!current()) return;
-      if (!response.ok) { const message = errorText(response.error); setStatusError(message); throw new Error(message); }
-      const replacement = response.value.statements[0];
-      if (!replacement?.page || replacement.page.token !== result.page.token || replacement.edit?.resultId !== resultId) throw new Error('The database returned an invalid result page. The previous page is preserved.');
-      await describePinnedPage(id, resultId);
-      if (!current()) return;
-      setTabs(previous => previous.map(item => item.id === id && item.result?.statements[index] === result ? { ...item, pinnedResultRecipes: pinnedRecipesAfterPage(item, index, replacement), result: { ...item.result, durationMs: item.retainedResults?.includes(index) ? item.result.durationMs : response.value.durationMs, statements: item.result.statements.map((value, position) => position === index ? replacement : value) } } : item));
-    } finally {
-      if (generation === projectGeneration.current && target === sessionTarget.current) { await syncTransaction(); await manageGridResults(); }
-      gridOperation.current = false; gridOperationOwner.current = null; setPageBusy(false);
-    }
-  }
-  async function submitGridDraft(id: string, result: StatementResult, draft: GridDraft) {
-    if (!result.edit || gridOperation.current || running || refreshing) return false;
-    const tab = tabsRef.current.find(item => item.id === id);
-    const index = tab?.result?.statements.indexOf(result) ?? -1;
-    const resultId = tab && index >= 0 ? gridResultId(tab, index) : null;
-    if (!tab || index < 0 || !resultId || tab.hiddenResults?.includes(index) || tab.dataSourceId !== profileIdRef.current) return false;
-    const generation = projectGeneration.current;
-    const target = sessionTarget.current;
-    const current = () => {
-      const latest = tabsRef.current.find(item => item.id === id);
-      return generation === projectGeneration.current && target === sessionTarget.current && latest?.dataSourceId === tab.dataSourceId && latest?.schemaName === tab.schemaName && latest?.result?.statements[index] === result && gridResultId(latest, index) === resultId && !latest.hiddenResults?.includes(index);
-    };
-    gridOperation.current = true; gridOperationOwner.current = databaseSessionId; setGridBusy(true); setStatusError('');
-    try {
-      const retained = await manageGridResults(gridResultIds(tabsRef.current));
-      if (!current()) return false;
-      if (!retained.ok) { setStatusError(errorText(retained.error)); return false; }
-      const response = await databaseApi.submitGrid(result.edit.token, gridChanges(draft));
-      if (!current()) return false;
-      if (!response.ok) { setStatusError(errorText(response.error)); return false; }
-      if (!replaceGridResult(id, response.value, result)) return false;
-      gridDrafts.current.delete(result.edit.token); setGridRevision(value => value + 1);
-      return true;
-    } finally {
-      if (generation === projectGeneration.current && target === sessionTarget.current) { await syncTransaction(); await manageGridResults(); }
-      gridOperation.current = false; gridOperationOwner.current = null; setGridBusy(false);
-    }
-  }
-  async function refreshGridTabs(items: Tab[]) {
-    const generation = projectGeneration.current;
-    const target = sessionTarget.current;
-    for (const tab of items) {
-      for (const [oldIndex] of (tab.result?.statements ?? []).entries()) {
-        const resultId = gridResultId(tab, oldIndex);
-        if (!resultId || tab.hiddenResults?.includes(oldIndex)) continue;
-        const latest = tabsRef.current.find(item => item.id === tab.id);
-        const index = latest?.result?.statements.findIndex((_, position) => gridResultId(latest, position) === resultId && !latest.hiddenResults?.includes(position)) ?? -1;
-        const result = latest?.result?.statements[index];
-        if (!latest || index < 0 || !result || latest.dataSourceId !== tab.dataSourceId || latest.schemaName !== tab.schemaName) continue;
-        const current = () => {
-          const item = tabsRef.current.find(value => value.id === tab.id);
-          return generation === projectGeneration.current && target === sessionTarget.current && item?.dataSourceId === tab.dataSourceId && item?.schemaName === tab.schemaName && item?.result?.statements[index] === result && gridResultId(item, index) === resultId && !item.hiddenResults?.includes(index);
-        };
-        const refreshed = await databaseApi.refreshGridResult(resultId);
-        if (!current()) continue;
-        const replacement = refreshed.ok ? refreshed.value.statements[0] : null;
-        if (refreshed.ok && replacement?.edit?.resultId === resultId) {
-          setTabs(previous => previous.map(item => item.id === tab.id && item.result?.statements[index] === result ? { ...item, pinnedResultRecipes: pinnedRecipesAfterPage(item, index, replacement), result: { ...item.result, durationMs: item.retainedResults?.includes(index) ? item.result.durationMs : refreshed.value.durationMs, statements: item.result.statements.map((value, position) => position === index ? replacement : value) } } : item));
-        } else {
-          const failure = refreshed.ok ? { message: 'The database returned a different or empty result.' } : refreshed.error;
-          setTabs(previous => previous.map(item => item.id === tab.id && item.result?.statements[index] === result ? { ...item, result: { ...item.result, statements: item.result.statements.map((value, position) => position === index ? { ...value, edit: null, page: null, exportToken: null, exportUnavailableReason: 'This result belongs to a previous connection.', readOnlyReason: `This result could not be refreshed safely: ${errorText(failure)}` } : value) } } : item));
-          setStatusError(`The transaction finished, but a result could not be refreshed: ${errorText(failure)}`);
-        }
-      }
-    }
-  }
-  async function finishGridTransaction(commit: boolean) {
-    if (gridOperation.current || running || refreshing || !connection) return false;
-    const generation = projectGeneration.current;
-    const target = sessionTarget.current;
-    const items = tabsRef.current.filter(tab => gridResultIds([tab]).length);
-    gridOperation.current = true; gridOperationOwner.current = databaseSessionId; setGridBusy(true); setStatusError('');
-    try {
-      if (commit) {
-        const retained = await manageGridResults(gridResultIds(items));
-        if (generation !== projectGeneration.current || target !== sessionTarget.current) return false;
-        if (!retained.ok) { setStatusError(errorText(retained.error)); return false; }
-        if (transactionRef.current.state === 'failed') { setStatusError('Roll back the failed transaction before committing.'); return false; }
-        for (const tab of items) for (const [index, result] of tab.result!.statements.entries()) {
-          if (tab.hiddenResults?.includes(index)) continue;
-          const draft = result.edit && gridDrafts.current.get(result.edit.token);
-          if (!draft || !result.edit) continue;
-          const resultId = gridResultId(tab, index);
-          const current = () => {
-            const item = tabsRef.current.find(value => value.id === tab.id);
-            return generation === projectGeneration.current && target === sessionTarget.current && item?.dataSourceId === tab.dataSourceId && item?.schemaName === tab.schemaName && item?.result?.statements[index] === result && gridResultId(item, index) === resultId && !item.hiddenResults?.includes(index);
-          };
-          if (!current()) return false;
-          const response = await databaseApi.submitGrid(result.edit.token, gridChanges(draft));
-          if (!current()) return false;
-          if (!response.ok) { setStatusError(`${errorText(response.error)} Submitted changes remain uncommitted; fix the pending edit or Roll Back.`); return false; }
-          if (!replaceGridResult(tab.id, response.value, result)) return false;
-          gridDrafts.current.delete(result.edit.token); setGridRevision(value => value + 1);
-        }
-      }
-      const response = await databaseApi.finishTransaction(commit);
-      if (generation !== projectGeneration.current || target !== sessionTarget.current) return false;
-      if (!response.ok) {
-        setStatusError(errorText(response.error));
-        const status = await syncTransaction();
-        if (status.ok && status.value?.state === 'idle' && !status.value.connectionLost) {
-          gridDrafts.current.clear(); setGridRevision(value => value + 1);
-          await refreshGridTabs(items);
-        }
-        return false;
-      }
-      applyTransaction(response.value);
-      if (response.value.connectionLost) return false;
-      gridDrafts.current.clear(); setGridRevision(value => value + 1);
-      await refreshGridTabs(items);
-      if (databaseSession.catalogDirty) { databaseSession.catalogDirty = false; await refreshSchema(profileIdRef.current); }
-      return true;
-    } finally {
-      if (generation === projectGeneration.current && target === sessionTarget.current) { await syncTransaction(); await manageGridResults(); }
-      gridOperation.current = false; gridOperationOwner.current = null; setGridBusy(false);
-    }
-  }
-  function queryFailed(id: string, error: AppError, sql: string) {
-    const previous = tabsRef.current.find(tab => tab.id === id);
-    if (previous) releaseReplacedResults(previous, replaceResultTabs({ statements: [], durationMs: 0, notices: [] }, previous).resultIds);
-    setTabs(previous => previous.map(tab => {
-      if (tab.id !== id) return tab;
-      const retained = replaceResultTabs({ statements: [], durationMs: 0, notices: [] }, tab);
-      return { ...tab, result: retained.result.statements.length ? retained.result : null, resultTitles: retained.resultTitles, resultCaptions: retained.resultCaptions, resultSequence: retained.resultSequence, pinnedResults: retained.pinnedResults, retainedResults: retained.retainedResults, resultIds: retained.resultIds, resultRecipeIds: retained.resultRecipeIds, resultSqls: retained.resultSqls, hiddenResults: retained.hiddenResults, resultSql: sql, error };
-    }));
-    if (currentId.current === id) { setStatementIndex(0); setServiceOutput(true); }
-    else resultSelections.current.set(id, { index: 0, output: true });
-  }
-  function selectResult(tabId: string, index: number | null) {
-    setServiceOutput(index === null);
-    if (index === null) return;
-    setStatementIndex(index);
-    const tab = tabsRef.current.find(item => item.id === tabId);
-    const recipeId = tab?.resultRecipeIds?.[index];
-    if (recipeId && tab?.coldResultRecipes?.includes(recipeId)) loadPinnedResult(tabId, recipeId);
-  }
-  function loadPinnedResult(tabId: string, recipeId: string) {
-    if (running || executionOperation.current || gridOperation.current || gridDrafts.current.size || transactionRef.current.state !== 'idle' || modal || sourceCredentials || projectDialog || projects.switching || projects.lockedRef.current || !projects.ready) return;
-    const tab = tabsRef.current.find(item => item.id === tabId);
-    const recipe = tab?.pinnedResultRecipes?.find(item => item.id === recipeId);
-    if (!tab || !recipe) return;
-    const source = profilesRef.current.find(item => item.id === recipe.sourceId);
-    const failure = !recipe.spec ? recipe.restoreReason ?? 'This result must be run manually from its original SQL.' : !source ? 'The original data source is no longer available. Restore it before loading this pinned result.' : recipe.sourceTarget !== serverIdentity(source.config) ? 'The original data source connection settings have changed. Open the original SQL and verify the target before running it.' : null;
-    if (failure) { setTabs(previous => previous.map(item => item.id === tabId ? { ...item, restoreErrors: { ...item.restoreErrors, [recipeId]: failure } } : item)); return; }
-    if ((tab.dataSourceId ?? null) !== recipe.sourceId || (tab.schemaName ?? null) !== recipe.schemaName) {
-      releaseGridResults(gridResultIds([tab]));
-      publishTabs(previous => previous.map(item => item.id === tabId ? { ...coldSessionTab(item), dataSourceId: recipe.sourceId, schemaName: recipe.schemaName } : item));
-    }
-    void runExecution({ execution: { sql: recipe.sql, offset: 0 }, tabId, sourceId: recipe.sourceId, schemaName: recipe.schemaName, recipeId });
-  }
-  async function restorePinnedResult(tabId: string, recipeId: string) {
-    const origin = tabsRef.current.find(item => item.id === tabId);
-    const recipe = origin?.pinnedResultRecipes?.find(item => item.id === recipeId);
-    const index = origin?.resultRecipeIds?.indexOf(recipeId) ?? -1;
-    const original = origin?.result?.statements[index];
-    const source = profilesRef.current.find(item => item.id === recipe?.sourceId);
-    if (!origin || !recipe?.spec || !original || !source || recipe.sourceTarget !== serverIdentity(source.config) || gridOperation.current || gridDrafts.current.size || transactionRef.current.state !== 'idle') return;
-    const generation = projectGeneration.current;
-    const target = sessionTarget.current;
-    const current = () => { const tab = tabsRef.current.find(item => item.id === tabId); return generation === projectGeneration.current && target === sessionTarget.current && tab?.result?.statements[index] === original && tab.resultRecipeIds?.[index] === recipeId && tab.pinnedResultRecipes?.some(item => item.id === recipeId) && !tab.hiddenResults?.includes(index) && (tab.dataSourceId ?? null) === recipe.sourceId && (tab.schemaName ?? null) === recipe.schemaName; };
-    const fail = (message: string) => setTabs(previous => previous.map(item => item.id === tabId ? { ...item, restoreErrors: { ...item.restoreErrors, [recipeId]: message } } : item));
-    gridOperation.current = true; gridOperationOwner.current = databaseSessionId; setRunning(tabId); setStatusError('');
-    if (currentId.current === tabId) { setStatementIndex(index); setServiceOutput(false); }
-    try {
-      const retained = await manageGridResults(gridResultIds(tabsRef.current));
-      if (!current()) return;
-      if (!retained.ok) { fail(errorText(retained.error)); return; }
-      const response = await databaseApi.restoreGridResult(recipe.spec);
-      if (!current()) { if (response.ok && generation === projectGeneration.current && target === sessionTarget.current) releaseGridResults(response.value.statements.flatMap(result => result.edit?.resultId ? [result.edit.resultId] : []), false); return; }
-      if (!response.ok) { fail(errorText(response.error)); return; }
-      const replacement = response.value.statements[0];
-      const resultId = replacement?.edit?.resultId;
-      if (!replacement?.page || !resultId || response.value.statements.length !== 1) { fail('The database returned an invalid restored result. The pinned tab is preserved.'); return; }
-      const held = await manageGridResults([...gridResultIds(tabsRef.current), resultId]);
-      if (!current()) { releaseGridResults([resultId], false); return; }
-      if (!held.ok) { releaseGridResults([resultId], false); fail(errorText(held.error)); return; }
-      publishTabs(previous => previous.map(item => item.id === tabId && item.result?.statements[index] === original ? { ...item, result: { ...item.result, statements: item.result.statements.map((value, position) => position === index ? replacement : value) }, resultIds: item.resultIds?.map((value, position) => position === index ? resultId : value), pinnedResultRecipes: pinnedRecipesAfterPage(item, index, replacement), coldResultRecipes: item.coldResultRecipes?.filter(id => id !== recipeId), restoreErrors: { ...item.restoreErrors, [recipeId]: '' } } : item));
-    } catch { if (current()) fail('Could not restore this pinned result. Its original SQL and page settings are preserved.'); }
-    finally {
-      if (generation === projectGeneration.current && target === sessionTarget.current) { await syncTransaction(); await manageGridResults(); }
-      gridOperation.current = false; gridOperationOwner.current = null; setRunning(null);
-    }
-  }
-  async function describePinnedPage(tabId: string, resultId: string) {
-    const tab = tabsRef.current.find(item => item.id === tabId);
-    const index = tab?.resultIds?.indexOf(resultId) ?? -1;
-    const recipeId = tab?.resultRecipeIds?.[index];
-    if (!recipeId) return;
-    const generation = projectGeneration.current;
-    const target = sessionTarget.current;
-    const response = await databaseApi.describeGridResult(resultId);
-    if (generation !== projectGeneration.current || target !== sessionTarget.current || !response.ok) return;
-    setTabs(previous => previous.map(item => item.id === tabId && item.resultIds?.includes(resultId) ? { ...item, pinnedResultRecipes: item.pinnedResultRecipes?.map(recipe => recipe.id === recipeId ? { ...recipe, spec: response.value, sql: response.value.sql, restoreReason: null } : recipe) } : item));
-  }
-  async function execute(sql: string, id: string, offset = 0, table?: { schema: string; name: string; related?: RelatedRecordRequest }, recipeId?: string) {
-    if (recipeId) { await restorePinnedResult(id, recipeId); return; }
-    if (gridOperation.current || gridDrafts.current.size) { setStatusError('Submit or revert pending grid edits before running another query.'); return; }
-    const previousTransaction = transactionRef.current;
-    const priorResults = tabsRef.current.filter(tab => gridResultIds([tab]).length);
-    const origin = tabsRef.current.find(tab => tab.id === id);
-    if (!origin) return;
-    const generation = projectGeneration.current;
-    const target = sessionTarget.current;
-    const current = () => {
-      const tab = tabsRef.current.find(item => item.id === id);
-      return generation === projectGeneration.current && target === sessionTarget.current && !!tab && consoleSessionKey(tab) === databaseSessionId && (tab.dataSourceId ?? null) === (origin.dataSourceId ?? null) && (tab.schemaName ?? null) === (origin.schemaName ?? null);
-    };
-    const retainedIds = gridResultIds(tabsRef.current, id);
-    await databaseSession.query({
-      tabId: id, sql, table, initialPageSize: preferences.defaultPageSize, retain: retainedIds, release: gridResultIds([origin]).filter(resultId => !retainedIds.includes(resultId)), isCurrent: current, isSessionCurrent: () => generation === projectGeneration.current,
-      onStart: () => { if (currentId.current === id) setServiceOutput(false); setStatusError(''); },
-      onError: error => setStatusError(errorText(error)),
-      onResult: response => {
-        if (response.ok) {
-          if (response.value.statements.some(statement => /^(CREATE|ALTER|DROP|COMMENT|GRANT|REVOKE)\b/i.test(statement.command))) {
-            databaseSession.catalogDirty = true;
-            if (databaseSession.metadata) setMetadata(staleCatalog(databaseSession.metadata));
-            const source = profileIdRef.current;
-            if (source) setSchemaCache(previous => previous[source] ? { ...previous, [source]: { ...previous[source], schema: staleCatalog(previous[source].schema) } } : previous);
-          }
-          const previous = tabsRef.current.find(tab => tab.id === id) ?? origin;
-          const replacement = replaceResultTabs(response.value, previous, sql);
-          releaseReplacedResults(previous, replacement.resultIds);
-          setTabs(items => items.map(tab => tab.id === id ? { ...tab, result: replacement.result, resultTitles: replacement.resultTitles, resultCaptions: replacement.resultCaptions, resultSequence: replacement.resultSequence, pinnedResults: replacement.pinnedResults, retainedResults: replacement.retainedResults, resultIds: replacement.resultIds, resultRecipeIds: replacement.resultRecipeIds, resultSqls: replacement.resultSqls, hiddenResults: replacement.hiddenResults, resultSql: sql, error: null } : tab));
-          setHistory(previous => [{ sql, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), duration: response.value.durationMs }, ...previous].slice(0, 30));
-          if (currentId.current === id) setStatementIndex(replacement.selectedIndex);
-          else resultSelections.current.set(id, { index: replacement.selectedIndex, output: false });
-        } else {
-          queryFailed(id, response.error, sql);
-          if (response.error.position && currentId.current === id) editor.current?.focusExecutionError({ sql, offset }, response.error.position);
-        }
-      },
-      onSettled: async status => {
-        if (generation !== projectGeneration.current) return;
-        if (status.ok && status.value) applyTransaction(status.value);
-        if (status.ok && status.value && !status.value.connectionLost && ((previousTransaction.state !== 'idle' && status.value.state === 'idle') || (previousTransaction.gridPending && !status.value.gridPending))) await refreshGridTabs(priorResults);
-        if (status.ok && status.value?.state === 'idle' && !status.value.connectionLost && databaseSession.catalogDirty) { databaseSession.catalogDirty = false; await refreshSchema(profileIdRef.current); }
-      },
-    });
-  }
-
-  function selectSource(id: string | null, schemaName: string | null = null) {
-    setSourceMenu(false);
-    if (!active || active.definition || executionOperation.current || running || connecting || refreshing) return;
-    if (gridDrafts.current.size || transactionRef.current.state !== 'idle' || gridOperation.current) { setStatusError('Commit, roll back, or revert pending changes before changing the console data source or schema.'); pendingExecution.current = null; return; }
-    releaseGridResults(gridResultIds([active]));
-    publishTabs(previous => previous.map(tab => tab.id === active.id ? { ...coldSessionTab(tab), dataSourceId: id, schemaName } : tab));
-    const pending = pendingExecution.current;
-    pendingExecution.current = null;
-    if (pending && pending.tabId === active.id && id) void runExecution({ ...pending, sourceId: id, schemaName });
-  }
-  useEffect(() => {
-    if (!sessionExecution || running || connecting || refreshing || gridBusy || pageBusy) return;
-    const tab = tabsRef.current.find(item => item.id === sessionExecution.tabId);
-    if (!tab) { setSessionExecution(null); return; }
-    if (consoleSessionKey(tab) !== databaseSessionId) return;
-    setSessionExecution(null);
-    void runExecution(sessionExecution);
-  }, [sessionExecution, databaseSessionId, running, connecting, refreshing, gridBusy, pageBusy]);
-
-  useEffect(() => {
-    if (retiringSessions.current || closing || executionOperation.current || connecting || refreshing || running || gridBusy || pageBusy || sessionExecution || projects.switching) return;
-    const generation = projectGeneration.current;
-    const unused = [...databaseSessions.current.entries()].filter(([key, state]) => key && !tabsRef.current.some(tab => consoleSessionKey(tab) === key) && !sessionHasWork(state) && !state.busy).sort(([left], [right]) => Number((aiSessionCleanup.current.get(right) ?? 0) > 0) - Number((aiSessionCleanup.current.get(left) ?? 0) > 0));
-    if (!unused.length) return;
-    retiringSessions.current = true;
-    void (async () => {
-      for (const [key, state] of unused) {
-        if (generation !== projectGeneration.current || closingRef.current || executionOperation.current || gridOperation.current) break;
-        if (databaseSessions.current.get(key) !== state || tabsRef.current.some(tab => consoleSessionKey(tab) === key) || sessionHasWork(state) || state.busy) continue;
-        const response = await closeDatabaseSession(key);
-        if (generation !== projectGeneration.current || databaseSessions.current.get(key) !== state) break;
-        if (!response.ok) {
-          const retries = aiSessionCleanup.current.get(key);
-          if (retries) aiSessionCleanup.current.set(key, retries - 1);
-          if (!retries || retries === 1) setStatusError(errorText(response.error));
-          break;
-        }
-        databaseSessions.current.delete(key);
-        aiSessionCleanup.current.delete(key);
-      }
-    })().finally(() => {
-      retiringSessions.current = false;
-      if (generation === projectGeneration.current && [...aiSessionCleanup.current.values()].some(retries => retries > 0)) setTimeout(() => {
-        if (generation === projectGeneration.current && !closingRef.current) setSessionCleanupRevision(value => value + 1);
-      }, 500);
-    });
-  }, [tabs, closing, connecting, refreshing, running, gridBusy, pageBusy, sessionExecution, sessionCleanupRevision, projects.switching, databaseSessions]);
-
-  async function runExecution(request: ExecutionRequest) {
-    if (databaseSession.exporting || executionOperation.current || running || refreshing || projects.switching || !projects.ready || !request.execution.sql.trim()) return;
-    const originTab = tabsRef.current.find(tab => tab.id === request.tabId && !tab.definition);
-    if (!originTab) return;
-    const generation = projectGeneration.current;
-    const requestedSource = profilesRef.current.find(source => source.id === request.sourceId);
-    const requestedTarget = requestedSource && serverIdentity(requestedSource.config);
-    const requestCurrent = () => {
-      const tab = tabsRef.current.find(item => item.id === request.tabId);
-      if (generation !== projectGeneration.current || !tab || tab.definition || consoleSessionKey(tab) !== databaseSessionId) return false;
-      if ((tab.dataSourceId ?? null) !== request.sourceId || (tab.schemaName ?? null) !== request.schemaName) return false;
-      if (!requestedTarget) return true;
-      const source = profilesRef.current.find(item => item.id === request.sourceId);
-      return !!source && serverIdentity(source.config) === requestedTarget;
-    };
-    if (consoleSessionKey(originTab) !== databaseSessionId) { setSessionExecution(request); setActiveId(request.tabId); return; }
-    const connectedTarget = sessionTarget.current ? JSON.parse(sessionTarget.current) as ConnectionConfig : null;
-    if (connection && requestedTarget && connectedTarget && serverIdentity(connectedTarget) !== requestedTarget) {
-      const ownDrafts = originTab.result?.statements.some(result => result.edit && gridDrafts.current.has(result.edit.token));
-      const otherOwners = tabsRef.current.some(tab => tab.id !== originTab.id && consoleSessionKey(tab) === databaseSessionId);
-      if (ownDrafts || (!otherOwners && transactionRef.current.state !== 'idle')) { setStatusError('Finish the current console’s pending changes before changing its data source.'); return; }
-      if (otherOwners) {
-        publishTabs(items => items.map(tab => tab.id === request.tabId ? { ...coldSessionTab(tab, true), databaseSessionId: crypto.randomUUID() } : tab));
-        setSessionExecution(request); setActiveId(request.tabId); return;
-      }
-    }
-    if (gridDrafts.current.size || gridOperation.current) { setStatusError('Submit or revert pending grid edits before running another query.'); return; }
-    executionOperation.current = true;
-    try {
-      if (connection) {
-        const previous = transactionRef.current;
-        const health = await syncTransaction();
-        if (!requestCurrent()) return;
-        if (!health.ok) { setStatusError(`The connection could not be checked. SQL was not executed. ${errorText(health.error)}`); return; }
-        if (health.value?.connectionLost) {
-          if (previous.state !== 'idle' || previous.gridPending) { setStatusError('This console lost its transaction. SQL was not executed. Verify any uncertain commit before running it again.'); return; }
-          setSessionExecution(request); return;
-        }
-      }
-      if (!request.sourceId) {
-        pendingExecution.current = request;
-        if (profilesRef.current.length) setSourceMenu(true);
-        else { setSourceMenu(false); void manage(); }
-        return;
-      }
-      const source = profilesRef.current.find(profile => profile.id === request.sourceId);
-      if (!source) { setStatusError('This console’s data source is no longer available. Choose a data source before executing.'); return; }
-      if (sourceSettingsBlocked(source)) { pendingExecution.current = request; reviewSourceSettings(source); return; }
-      const credentialsReady = await ensureCredentials(source);
-      if (!credentialsReady || !requestCurrent()) return;
-      const nextConfig = sourceConfig(source, request.schemaName);
-      const preparation = await databaseSession.prepareQueryTarget(source.id, nextConfig, request.origin === 'table');
-      if (!requestCurrent()) return;
-      if (!preparation.ok) { setStatusError(errorText(preparation.error)); return; }
-      if (preparation.value === 'stale') return;
-      if (preparation.value === 'connect') {
-        if (nextConfig.ssh?.enabled && nextConfig.ssh.auth === 'password' && !nextConfig.ssh.password && !nextConfig.credentialSources?.sshPassword) { pendingExecution.current = request; void manage(source); return; }
-        const connected = await connect(nextConfig, source.id, true);
-        if (!requestCurrent()) return;
-        if (!connected) {
-          pendingExecution.current = request;
-          if (request.origin === 'table' && lastConnectFailure.current?.code === '28P01' && !nextConfig.credentialSources?.databasePassword) setSourceCredentials({ sourceId: source.id, kind: 'execute', error: connectionErrorText(lastConnectFailure.current, nextConfig) });
-          else if (request.origin === 'table' && lastConnectFailure.current && !['CREDENTIAL_PROVIDER', '28P01', 'SSH_AUTH_FAILED', 'SSH_HOST_KEY_UNKNOWN'].includes(lastConnectFailure.current.code ?? '')) {
-            const failure = lastConnectFailure.current;
-            pendingExecution.current = null;
-            setTabs(previous => previous.map(tab => tab.id === request.tabId ? { ...tab, result: null, error: failure } : tab));
-            const message = connectionErrorText(failure, nextConfig);
-            setStatusError(message); setSourceErrors(previous => ({ ...previous, [source.id]: message }));
-          } else void manage(source, true);
-          return;
-        }
-      }
-      await execute(request.execution.sql, request.tabId, request.execution.offset, request.table, request.recipeId);
-    } finally { finishExecutionOperation(); }
-  }
-  async function managerConnect(nextConfig: ConnectionConfig, id: string | null) {
-    if (executionOperation.current) return false;
-    const sourceRequest = pendingSourceRequest.current;
-    if (sourceRequest && sourceRequest.sourceId !== id) pendingSourceRequest.current = null;
-    if (sourceRequest && sourceRequest.sourceId === id) {
-      if (sourceRequest.kind === 'assistant') {
-        const reply = await connectAssistantSource(nextConfig);
-        if (reply.ok) { pendingSourceRequest.current = null; setSourceCredentials(null); setModal(false); }
-        return reply.ok;
-      }
-      const catalog = pendingCatalogRequest.current;
-      if ((sourceRequest.kind === 'definition' || sourceRequest.kind === 'usages') && catalog) {
-        const success = await retryCatalog(catalog, nextConfig);
-        if (success) { pendingSourceRequest.current = null; setSourceCredentials(null); setModal(false); }
-        return success;
-      }
-      const success = sourceRequest.kind === 'introspect' ? await introspectSource(sourceRequest.sourceId, true, nextConfig) : sourceRequest.kind === 'object' && sourceRequest.table ? await refreshObject(sourceRequest.table, sourceRequest.sourceId, nextConfig) : await connectSource(sourceRequest.sourceId, nextConfig);
-      if (success) { pendingSourceRequest.current = null; setSourceCredentials(null); setModal(false); }
-      return success;
-    }
-    const pending = pendingExecution.current;
-    const resume = pending && (!pending.sourceId || pending.sourceId === id) ? { ...pending, sourceId: id } : null;
-    const targetConfig = resume?.schemaName ? { ...nextConfig, searchPath: quoteIdentifier(resume.schemaName) } : nextConfig;
-    executionOperation.current = true;
-    try {
-      if (!await connect(targetConfig, id)) return false;
-      pendingExecution.current = null;
-      const bindId = resume?.tabId ?? currentId.current;
-      publishTabs(previous => previous.map(tab => tab.id === bindId ? { ...tab, dataSourceId: id, schemaName: resume?.schemaName ?? null } : tab));
-      if (resume && tabsRef.current.some(tab => tab.id === resume.tabId)) { await execute(resume.execution.sql, resume.tabId, resume.execution.offset, resume.table, resume.recipeId); }
-      return true;
-    } finally { finishExecutionOperation(); }
-  }
-  function openPlanTab(sql: string, sourceId: string | null, schemaName: string | null, analyze: boolean) {
-    const tab = addTab(sql, sourceId, schemaName, analyze);
-    if (!tab) return;
-    const named = { ...tab, name: analyze ? 'Analyze' : 'Explain' };
-    publishTabs(previous => [...previous.filter(item => item.id !== tab.id), named]);
-    return tab.id;
-  }
-
-  async function cancel() {
-    const owner = tabsRef.current.find(tab => tab.id === running);
-    const response = await sessionApi((owner ? consoleSessionKey(owner) : gridOperationOwner.current ?? databaseSessionId) || null).cancel();
-    if (!response.ok) setStatusError(response.error.message);
-  }
-
-  async function navigateRelated(tabId: string, statement: StatementResult, request: RelatedRecordRequest) {
-    const origin = tabsRef.current.find(tab => tab.id === tabId);
-    if (!origin || currentId.current !== tabId || !origin.result?.statements.includes(statement) || !request.originSessionId.startsWith(`${tabId}:`)) throw new Error('The original result changed. Select the record again.');
-    if (!connection || gridOperation.current || databaseSession.busy || gridDrafts.current.size || transactionRef.current.state !== 'idle') throw new Error('Finish this session’s pending work before opening related records.');
-    const location = navigationOrigin();
-    const sql = relatedQuerySql(request);
-    const tab = addTab(sql, origin.dataSourceId ?? null, origin.schemaName ?? null);
-    if (!tab) throw new Error('The workspace is busy. Try again.');
-    const named = { ...tab, name: request.target.table };
-    setTabs(previous => previous.map(item => item.id === tab.id ? named : item));
-    tabsRef.current = [...tabsRef.current.filter(item => item.id !== tab.id), named];
-    if (location) rememberNavigation(location);
-    layout.setResultsVisible(true);
-    await runExecution({ execution: { sql, offset: 0 }, tabId: tab.id, sourceId: origin.dataSourceId ?? null, schemaName: origin.schemaName ?? null, origin: 'table', table: { schema: request.target.schema, name: request.target.table, related: request } });
-  }
-  function previewTable(table: TableInfo, sourceId = profileId ?? undefined) {
-    if (gridOperation.current || gridDrafts.current.size) { setStatusError('Submit or revert pending grid edits before opening another table.'); return; }
-    if (!sourceId || running || refreshing || connecting || executionOperation.current) return;
-    const tab = addTab(`SELECT *\nFROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)};\n`, sourceId, table.schema);
-    if (!tab) return;
-    tabsRef.current = [...tabsRef.current, tab];
-    setTabs(previous => previous.map(item => item.id === tab.id ? { ...item, name: table.name } : item));
-    void runExecution({ execution: { sql: tab.sql, offset: 0 }, tabId: tab.id, sourceId, schemaName: table.schema, origin: 'table', table: { schema: table.schema, name: table.name } });
-  }
-  async function closeTabs(ids: string[], confirmedId?: string, savedTab?: Tab) {
-    if (closingRef.current) return;
-    if (tabs.some(tab => ids.includes(tab.id) && databaseSessions.current.get(consoleSessionKey(tab))?.exporting)) { setStatusError('Finish or cancel this session’s export before closing its query tab.'); return; }
-    if (gridOperation.current || tabs.some(tab => ids.includes(tab.id) && tab.result?.statements.some(item => item.edit && databaseSessions.current.get(consoleSessionKey(tab))?.drafts.current.has(item.edit.token)))) { setStatusError('Submit or revert this result’s pending grid edits before closing its tab.'); return; }
-    const closingIds: string[] = [];
-    let remainder: string[] = [];
-    let prompt: string | null = null;
-    for (const [index, id] of ids.entries()) {
-      const tab = tabs.find(item => item.id === id);
-      if (!tab || tabRunning(tab)) continue;
-      if (tab.sql !== tab.savedSql && id !== confirmedId) { prompt = id; remainder = ids.slice(index); break; }
-      closingIds.push(id);
-    }
-    if (closingIds.length) {
-      const remaining = tabs.filter(tab => !closingIds.includes(tab.id));
-      const closingTabs = tabs.filter(tab => closingIds.includes(tab.id));
-      const owners = [...new Set(closingTabs.map(consoleSessionKey))];
-      for (const owner of owners) {
-        const state = databaseSessions.current.get(owner);
-        if (!remaining.some(tab => consoleSessionKey(tab) === owner) && state && sessionHasWork(state)) { setStatusError('Commit or roll back this session before closing its last console.'); return; }
-        if (owner && !remaining.some(tab => consoleSessionKey(tab) === owner) && state?.connection && state.busy) { setStatusError('Wait for this session’s connection check to finish before closing its last console.'); return; }
-      }
-      closingRef.current = true; setClosing(true);
-      try {
-      for (const owner of owners) {
-        const ids = gridResultIds(closingTabs, undefined, owner);
-        if (owner && !remaining.some(tab => consoleSessionKey(tab) === owner)) {
-          if (databaseSessions.current.get(owner)?.busy) continue;
-          const reply = await closeDatabaseSession(owner);
-          if (!reply.ok) { setStatusError(errorText(reply.error)); return; }
-          databaseSessions.current.delete(owner);
-          publishTabs(items => items.map(tab => consoleSessionKey(tab) === owner ? coldSessionTab(tab, true) : tab));
-        } else if (owner === databaseSessionId) releaseGridResults(ids);
-        else if (ids.length) {
-          const reply = await sessionApi(owner || null).manageGridResults([], ids);
-          if (!reply.ok) { setStatusError(errorText(reply.error)); return; }
-        }
-      }
-      setClosedTabs(previous => [...previous, ...tabs.filter(tab => closingIds.includes(tab.id)).map(tab => ({ ...(tab.id === savedTab?.id ? savedTab : tab), result: null, error: null, pinnedResultRecipes: orderedPinnedRecipes(tab), resultIds: [], retainedResults: [] }))].slice(-20));
-      const openTabs = tabsRef.current;
-      publishTabs(items => items.filter(tab => !closingIds.includes(tab.id)));
-      if (closingIds.includes(currentId.current)) {
-        const index = openTabs.findIndex(tab => tab.id === currentId.current);
-        const neighbor = openTabs.slice(0, index).reverse().find(tab => !closingIds.includes(tab.id)) ?? tabsRef.current[0];
-        selectTab(neighbor?.id ?? '');
-      }
-      } finally { closingRef.current = false; setClosing(false); }
-    }
-    setCloseSaveError(''); setPendingClose(remainder); setUnsavedTab(prompt);
-  }
-  function closeTab(id: string) { closeTabs([id]); }
-  function reopenTab() {
-    const tab = closedTabs.at(-1);
-    if (!tab) return;
-    setClosedTabs(previous => previous.slice(0, -1));
-    const restored = { ...tab, id: crypto.randomUUID(), databaseSessionId: tab.databaseSessionId ? crypto.randomUUID() : null, ...coldPinnedResults(tab.pinnedResultRecipes), error: null };
-    const selection = resultSelections.current.get(tab.id);
-    const recipeId = tab.resultRecipeIds?.[selection?.index ?? 0];
-    resultSelections.current.set(restored.id, {
-      index: Math.max(0, restored.resultRecipeIds.indexOf(recipeId ?? '')),
-      output: selection?.output ?? false,
-    });
-    resultSelections.current.delete(tab.id);
-    publishTabs(items => [...items, restored]);
-    selectTab(restored.id);
-  }
-  function closeTabGroup(action: string, id = active?.id) {
-    const index = tabs.findIndex(tab => tab.id === id);
-    closeTabs(tabs.filter((tab, position) => action === 'all' || (action === 'unpinned' && !tab.pinned) || (action === 'other' && tab.id !== id) || (action === 'unmodified' && tab.sql === tab.savedSql) || (action === 'left' && position < index) || (action === 'right' && position > index)).map(tab => tab.id));
-  }
-  function pinTab(id = active?.id) { if (id) setTabs(previous => previous.map(tab => tab.id === id ? { ...tab, pinned: !tab.pinned } : tab)); }
-  function selectTab(id: string, preserveSelection = false, focusTab = false) {
-    if (foregroundResultExports.current.size) return;
-    keyboardQueryTab.current = focusTab ? id : null;
-    setSessionExecution(null);
-    if (!preserveSelection) setEditorSelection(null);
-    const selection = resultSelections.current.get(id);
-    setServiceOutput(selection?.output ?? false);
-    pendingExecution.current = null;
-    closeChooser();
-    setSourceMenu(false);
-    setResultMenu(null);
-    setActiveId(id);
-    setStatementIndex(selection?.index ?? 0);
-  }
-  function resultTabAction(action: ResultTabAction, tabId: string, index: number) {
-    const tab = tabsRef.current.find(item => item.id === tabId);
-    const result = tab?.result?.statements[index];
-    if (!tab?.result || !result || tab.hiddenResults?.includes(index)) return;
-    if (closingRef.current || gridOperation.current || running || connecting || refreshing || projects.switching || projects.lockedRef.current || !projects.ready) return;
-    if (action === 'result.pin') {
-      if (tab.pinnedResults?.includes(index)) {
-        setTabs(previous => previous.map(item => item.id === tabId ? { ...item, pinnedResults: item.pinnedResults?.filter(position => position !== index) } : item));
-        return;
-      }
-      const savedRecipe = tab.pinnedResultRecipes?.find(recipe => recipe.id === tab.resultRecipeIds?.[index]);
-      if (savedRecipe && tab.coldResultRecipes?.includes(savedRecipe.id)) {
-        setTabs(previous => previous.map(item => item.id === tabId ? { ...item, pinnedResults: [...(item.pinnedResults ?? []), index] } : item)); return;
-      }
-      const resultId = gridResultId(tab, index);
-      const generation = projectGeneration.current;
-      const target = sessionTarget.current;
-      gridOperation.current = true; gridOperationOwner.current = databaseSessionId; setGridBusy(true);
-      void (async () => {
-        const response = await manageGridResults(resultId ? [resultId] : []);
-        if (!response.ok) { setStatusError(errorText(response.error)); return; }
-        const described = resultId ? await databaseApi.describeGridResult(resultId) : null;
-        const current = tabsRef.current.find(item => item.id === tabId);
-        if (generation !== projectGeneration.current || target !== sessionTarget.current || current?.result?.statements[index] !== result || current.hiddenResults?.includes(index)) return;
-        const source = profilesRef.current.find(profile => profile.id === current.dataSourceId);
-        const recipe: PinnedResultRecipe = { id: crypto.randomUUID(), sourceId: current.dataSourceId ?? null, sourceTarget: source ? serverIdentity(source.config) : null, schemaName: current.schemaName ?? null, title: current.resultTitles?.[index], caption: resultTabTitle(result, index, current.resultCaptions?.[index]), originalSql: current.resultSqls?.[index] || undefined, sql: described?.ok ? described.value.sql : current.resultSqls?.[index] ?? current.resultSql ?? '', spec: described?.ok ? described.value : null, restoreReason: described?.ok ? null : described ? errorText(described.error) : 'This result cannot be restored automatically. Open its original SQL to run it manually.' };
-        setTabs(previous => previous.map(item => item.id === tabId ? { ...item, pinnedResults: [...(item.pinnedResults ?? []), index], pinnedResultRecipes: [...(item.pinnedResultRecipes ?? []).filter(value => value.id !== item.resultRecipeIds?.[index]), recipe], resultRecipeIds: item.result!.statements.map((_, position) => position === index ? recipe.id : item.resultRecipeIds?.[position] ?? null) } : item));
-      })().catch(() => setStatusError('The pinned result could not be saved. Try pinning it again.')).finally(() => { gridOperation.current = false; gridOperationOwner.current = null; setGridBusy(false); });
-      return;
-    }
-    if (action === 'result.rename') {
-      setRenameDialog({ kind: 'result', id: tab.id, index, name: resultTabTitle(result, index, tab.resultTitles?.[index] ?? tab.resultCaptions?.[index]) });
-      return;
-    }
-    const visible = tab.result.statements.map((_, position) => position).filter(position => !tab.hiddenResults?.includes(position));
-    const closing = visible.filter(position => action === 'result.closeAll' || (action === 'result.closeOther' ? position !== index : action === 'result.closeUnpinned' ? !tab.pinnedResults?.includes(position) : position === index));
-    if (closing.some(position => { const item = tab.result!.statements[position]; return item.edit && gridDrafts.current.has(item.edit.token); })) {
-      setStatusError('Submit or revert pending grid edits before closing this result.'); return;
-    }
-    const current = tabId === currentId.current ? statementIndex : resultSelections.current.get(tabId)?.index ?? 0;
-    const next = resultSelectionAfterClose(visible, current, closing);
-    const hiddenResults = [...new Set([...(tab.hiddenResults ?? []), ...closing])];
-    releaseGridResults(closing.flatMap(position => { const resultId = gridResultId(tab, position); return resultId ? [resultId] : []; }));
-    setTabs(previous => previous.map(item => item.id === tab.id ? { ...item, hiddenResults, pinnedResultRecipes: item.pinnedResultRecipes?.filter(recipe => !closing.some(position => item.resultRecipeIds?.[position] === recipe.id)) } : item));
-    if (tabId === currentId.current) {
-      setStatementIndex(next ?? 0);
-      if (next === null) setServiceOutput(true);
-      document.getElementById(`result-tab-${tabId}-${next ?? 'output'}`)?.focus();
-    } else resultSelections.current.set(tabId, { index: next ?? 0, output: next === null || !!resultSelections.current.get(tabId)?.output });
-  }
-  function chooseServicesVisibility(visible: boolean | null) {
-    layout.chooseServicesVisibility(visible, currentProject?.id);
-    setServerMonitor(current => current?.opensDock ? { ...current, opensDock: false } : current);
-  }
-
-  function maximizeEditor() {
-    layout.toggleMaximized();
-    editor.current?.focus();
-  }
-
-  async function openSqlFile() {
-    if (fileBusy) return;
-    setFileBusy(true);
-    try {
-    const response = await api.openSqlFile();
-    if (!response.ok) { setStatusError(response.error.message); return; }
-    if (!response.value) return;
-    const file = response.value;
-    const existing = tabs.find(tab => tab.path === file.path);
-    if (existing) { selectTab(existing.id); return; }
-    const tab = addTab(file.sql);
-    if (!tab) return;
-    setTabs(previous => previous.map(item => item.id === tab.id ? { ...item, name: sqlFileTabName(file.name), path: file.path } : item));
-    } finally { setFileBusy(false); }
-  }
-  async function saveSqlFile(id = active?.id ?? '', saveAs = false) {
-    const tab = tabsRef.current.find(item => item.id === id);
-    if (!tab || fileBusy) return false;
-    if (tab.definition) { setStatusError('Copy the read-only definition to a SQL file to save a separate script.'); return false; }
-    setStatusError('');
-    setFileBusy(true);
-    try {
-      const response = await api.saveSqlFile(saveAs ? null : tab.path, tab.sql, tab.path ? { path: tab.path, sql: tab.savedSql } : null);
-      if (!response.ok) {
-        if (id === unsavedTab) setCloseSaveError(response.error.message);
-        else setStatusError(response.error.message);
-        return false;
-      }
-      if (!response.value) return false;
-      const saved = { path: response.value.path, name: sqlFileTabName(response.value.name), savedSql: tab.sql };
-      setTabs(previous => previous.map(item => item.id === id ? { ...item, ...saved } : item));
-      return { ...tab, ...saved };
-    } finally { setFileBusy(false); }
-  }
-  async function saveClosingTab(saveAs = false) {
-    if (!unsavedTab) return;
-    const saved = await saveSqlFile(unsavedTab, saveAs);
-    if (!saved) return;
-    setCloseSaveError('');
-    if (tabsRef.current.find(tab => tab.id === unsavedTab)?.sql === saved.savedSql) {
-      await closeTabs(pendingClose, unsavedTab, saved);
-    }
-  }
-  function openSchemaTools(kind: 'design' | 'compare', sourceId: string | null, schema = active?.schemaName ?? selectedMetadata?.searchPath[0] ?? 'public', table?: string) {
-    if (ddlExportBusy || !sourceId || !profilesRef.current.some(source => source.id === sourceId)) return;
-    setSchemaTools({ kind, generation: projectGeneration.current, sources: structuredClone(profilesRef.current), sourceId, schema, table });
-  }
-  function openServerMonitor(sourceId: string | null) {
-    const source = profilesRef.current.find(item => item.id === sourceId);
-    if (!source || ddlExportBusy) return;
-    if (layout.maximized) maximizeEditor();
-    setServerMonitor({ opensDock: true, sourceId: source.id, name: source.config.name, readOnly: !!source.config.readOnly, generation: projectGeneration.current, identity: sessionIdentity(source.config) });
-    setShowMonitor(true);
-  }
-  function closeServerMonitor() {
-    setServerMonitor(null);
-    setShowMonitor(false);
-    requestAnimationFrame(() => editor.current?.focus());
-  }
-  async function withToolSource<T>(sourceId: string, action: (config: ConnectionConfig) => Promise<Reply<T>>, monitor?: NonNullable<typeof serverMonitor>, lifetime?: AbortSignal): Promise<Reply<T>> {
-    const captured = schemaTools?.sources.find(source => source.id === sourceId);
-    const identity = monitor?.identity ?? (captured && sessionIdentity(captured.config));
-    const generation = monitor?.generation ?? schemaTools?.generation;
-    const source = profilesRef.current.find(item => item.id === sourceId);
-    const current = () => !lifetime?.aborted && generation === projectGeneration.current && profilesRef.current.some(item => item.id === sourceId && sessionIdentity(item.config) === identity);
-    if (!source || !current()) return { ok: false, error: { message: 'The project or data source changed. Reopen the tool.' } };
-    if (sourceSettingsBlocked(source)) return { ok: false, error: { message: 'Review the imported connection in Data Sources before reading from it.' } };
-    if (!await ensureCredentials(source)) return { ok: false, error: { message: 'Saved credentials could not be loaded. Check Keychain access and retry.' } };
-    if (!current()) return { ok: false, error: { message: 'The data source changed while loading credentials.' } };
-    return action(sourceConfig(source));
-  }
-  const loadToolSchema = (sourceId: string, schema: string): Promise<Reply<SchemaSnapshot>> => withToolSource(sourceId, config => loadSchemaStructure(config, schema));
-  function openSchemaSql(sql: string, sourceId: string, schema: string) {
-    const context = schemaTools;
-    const captured = context?.sources.find(source => source.id === sourceId);
-    const source = profilesRef.current.find(source => source.id === sourceId);
-    if (!context || context.generation !== projectGeneration.current || !source || !captured || sessionIdentity(source.config) !== sessionIdentity(captured.config) || source.config.readOnly) { setStatusError('The target data source changed or is read-only. Reopen the schema tool.'); return; }
-    if (addTab(sql, sourceId, schema, true)) { setSchemaTools(null); requestAnimationFrame(() => editor.current?.focus()); }
-  }
-  function openDdlExport(sourceId: string | null, scope: DdlScope = { kind: 'database' }) {
-    if (ddlExportBusy || !sourceId) return;
-    const source = profilesRef.current.find(item => item.id === sourceId);
-    if (!source) return;
-    setDdlExport({ sourceId, scope, generation: projectGeneration.current, target: sessionIdentity(source.config) });
-  }
-  async function trackDatabaseJob<T>(id: string, kind: BackgroundJobKind, sourceId: string, operation: () => Promise<Reply<T>>, cancel?: () => Promise<boolean | void>): Promise<Reply<T>> {
-    const label = kind === 'ddl' ? 'Export DDL' : kind === 'backup' ? 'Back up database' : 'Restore database';
-    activity.begin({ id, kind, label, origin: jobOrigin(sourceId), cancel });
-    try {
-      const response = await operation();
-      if (!response.ok) activity.fail(id, errorText(response.error));
-      else if (response.value === null) activity.canceled(id, 'No destination was selected.');
-      else {
-        const result = response.value as { path?: string; bytes?: number; warnings?: string };
-        if (typeof result?.bytes === 'number') activity.update(id, { bytes: result.bytes });
-        activity.finish(id, { path: result?.path, detail: result?.warnings });
-      }
-      return response;
-    } catch {
-      const message = `${label} could not be completed. Check the connection and retry.`;
-      activity.fail(id, message);
-      return { ok: false, error: { message } };
-    }
-  }
-  async function exportDdl(options: DdlExportOptions): Promise<Reply<DdlExportResult | null>> {
-    const request = ddlExport;
-    const source = profilesRef.current.find(item => item.id === request?.sourceId);
-    const current = () => !!request && request.generation === projectGeneration.current && profilesRef.current.some(item => item.id === request.sourceId && sessionIdentity(item.config) === request.target);
-    if (!source || !current()) return { ok: false, error: { message: 'The selected data source changed. Close and reopen Export DDL.' } };
-    return trackDatabaseJob(crypto.randomUUID(), 'ddl', source.id, async () => {
-      if (sourceSettingsBlocked(source)) return { ok: false, error: { message: 'Review this imported connection in Data Sources before exporting DDL.' } };
-      if (!await ensureCredentials(source)) return { ok: false, error: { message: 'Saved credentials could not be loaded. Check macOS Keychain access and retry.' } };
-      if (!current()) return { ok: false, error: { message: 'The selected data source changed. Close and reopen Export DDL.' } };
-      const response = await api.exportDdl(sourceConfig(source), options);
-      return response.ok ? response : { ok: false, error: { ...response.error, message: connectionErrorText(response.error, source.config) } };
-    });
-  }
-  function openPgTool(mode: 'backup' | 'restore', sourceId: string | null, scope: DdlScope = { kind: 'database' }) {
-    if (ddlExportBusy || !sourceId) return;
-    if (mode === 'restore' && (anySessionHasWork() || activity.hasActive())) { setStatusError('Finish background activity and commit, roll back, or revert pending changes before restoring a database.'); return; }
-    const source = profilesRef.current.find(item => item.id === sourceId);
-    if (mode === 'restore' && source?.config.readOnly) { setStatusError('This data source is read only. Use a writable data source to restore a database.'); return; }
-    if (source) setPgTool({ mode, sourceId, scope, generation: projectGeneration.current, target: sessionIdentity(source.config) });
-  }
-  async function runPgTool<T>(requestId: string, execute: (config: ConnectionConfig) => Promise<Reply<T>>, restore: boolean): Promise<Reply<T>> {
-    const request = pgTool;
-    const source = profilesRef.current.find(item => item.id === request?.sourceId);
-    const current = () => !!request && request.generation === projectGeneration.current && profilesRef.current.some(item => item.id === request.sourceId && sessionIdentity(item.config) === request.target);
-    if (!source || !current()) return { ok: false, error: { message: 'The selected data source changed. Reopen PostgreSQL tools.' } };
-    if (restore && source.config.readOnly) return { ok: false, error: { message: 'This data source is read only. Use a writable data source to restore a database.' } };
-    return trackDatabaseJob(requestId, restore ? 'restore' : 'backup', source.id, async () => {
-    if (sourceSettingsBlocked(source)) return { ok: false, error: { message: 'Review this imported connection in Data Sources before continuing.' } };
-    if (!await ensureCredentials(source)) return { ok: false, error: { message: 'Saved credentials could not be loaded. Check macOS Keychain access and retry.' } };
-    if (!current()) return { ok: false, error: { message: 'The selected data source changed. Reopen PostgreSQL tools.' } };
-    if (restore) {
-      if (anySessionHasWork()) return { ok: false, error: { message: 'Commit, roll back, or revert pending changes in every console before restoring.' } };
-      if (connection) { const status = await syncTransaction(); if (!status.ok || transactionRef.current.state !== 'idle') return { ok: false, error: { message: 'The current transaction must be checked and finished before restoring.' } }; }
-      if (connection && !await disconnect(false, true)) return { ok: false, error: { message: 'The current session could not be safely disconnected. Finish its pending work before restoring.' } };
-    }
-    const response = await execute(sourceConfig(source));
-    if (restore && current()) setSchemaCache(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => id !== source.id)));
-    return response.ok ? response : { ok: false, error: { ...response.error, message: connectionErrorText(response.error, source.config) } };
-    }, async () => { const response = await api.cancelDatabaseTool(requestId); if (!response.ok) throw new Error(errorText(response.error)); return response.value; });
-  }
-  const backupDatabase = (requestId: string, options: BackupOptions) => runPgTool(requestId, config => api.backupDatabase(requestId, config, options), false);
-  const restoreDatabase = (requestId: string, options: RestoreOptions): Promise<Reply<RestoreResult>> => runPgTool(requestId, config => databaseApi.restoreDatabase(requestId, config, options), true);
   async function copyText(text: string) {
     const response = await api.copyText(text);
     if (!response.ok) setStatusError(response.error.message);
@@ -2153,7 +591,7 @@ export function App() {
         if (!tab || !result || tab.hiddenResults?.includes(index)) throw new Error('This result was closed before it could be renamed.');
         const resultId = gridResultId(tab, index);
         const response = await manageGridResults(resultId ? [resultId] : []);
-        if (!response.ok) throw new Error(errorText(response.error));
+        if (!response.ok) throw new Error(formatDatabaseError(response.error));
         if (tabsRef.current.find(item => item.id === tab.id)?.result?.statements[index] !== result) throw new Error('This result changed before it could be renamed.');
         setTabs(previous => previous.map(item => item.id === tab.id ? { ...item, resultTitles: { ...item.resultTitles, [index]: name }, pinnedResultRecipes: item.pinnedResultRecipes?.map(recipe => recipe.id === item.resultRecipeIds?.[index] ? { ...recipe, title: name } : recipe) } : item)); return true;
       }
