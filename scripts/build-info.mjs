@@ -18,8 +18,19 @@ export function readBuildInfo(root = process.cwd(), { allowSourceArchive = false
     const path = resolve(root, name);
     let stat;
     try { stat = lstatSync(path); } catch (error) { if (error.code === 'ENOENT') { hash.update(`${name}\0deleted\0`); continue; } throw error; }
-    const bytes = stat.isSymbolicLink() ? Buffer.from(readlinkSync(path)) : stat.isFile() ? readFileSync(path) : Buffer.alloc(0);
-    hash.update(`${name}\0${stat.mode & 0o777}\0${bytes.length}\0`).update(bytes);
+    let mode;
+    let bytes;
+    if (stat.isFile()) {
+      mode = stat.mode & 0o100 ? 0o755 : 0o644;
+      bytes = readFileSync(path);
+    } else if (stat.isSymbolicLink()) {
+      mode = 0o120000;
+      bytes = readlinkSync(path, { encoding: 'buffer' });
+    } else {
+      mode = 0o40000;
+      bytes = Buffer.alloc(0);
+    }
+    hash.update(`${name}\0${mode}\0${bytes.length}\0`).update(bytes);
   }
   return { version, revision, dirty, sourceHash: hash.digest('hex') };
 }

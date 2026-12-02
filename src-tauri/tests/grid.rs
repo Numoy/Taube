@@ -851,6 +851,37 @@ async fn sql_rollback_to_savepoint_keeps_submitted_grid_changes_protected() {
 }
 
 #[tokio::test]
+async fn array_grid_columns_report_the_element_delimiter_and_accept_box_edits() {
+    let (_fixture, service) = PostgresFixture::start().await;
+    service
+        .execute("CREATE TABLE shapes (id integer PRIMARY KEY, boxes box[], labels text[])".into())
+        .await
+        .unwrap();
+    let initial = service
+        .open_table("public".into(), "shapes".into())
+        .await
+        .unwrap();
+    let columns = &initial.statements[0].edit.as_ref().unwrap().columns;
+    assert_eq!(columns[0].array_delimiter, None);
+    assert_eq!(columns[1].array_delimiter, Some(';'));
+    assert_eq!(columns[2].array_delimiter, Some(','));
+    let edited = service
+        .submit_grid(
+            token(&initial),
+            vec![GridChange::Insert {
+                values: vec![value(0, "1"), value(1, r#"{"(1,1),(0,0)";"(3,3),(2,2)"}"#)],
+            }],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        edited.statements[0].rows[0][1],
+        json!("{(1,1),(0,0);(3,3),(2,2)}")
+    );
+    service.finish_transaction(false).await.unwrap();
+}
+
+#[tokio::test]
 async fn optimistic_matching_normalizes_postgres_text_protocol_booleans_char_arrays_and_domains() {
     let (_fixture, service) = PostgresFixture::start().await;
     service.execute("CREATE TYPE mood AS ENUM ('calm', 'busy'); CREATE DOMAIN positive_value AS integer CHECK (VALUE > 0); CREATE TABLE typed_edits (id integer PRIMARY KEY, enabled boolean, fixed character(4), items integer[], mood mood, amount positive_value); INSERT INTO typed_edits VALUES (1, true, 'x', ARRAY[1,2], 'calm', 1)".into()).await.unwrap();

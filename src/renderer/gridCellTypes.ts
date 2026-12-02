@@ -1,3 +1,4 @@
+import { format, parseTree, type Node as JsonNode, type ParseError } from 'jsonc-parser';
 import type { GridColumn, GridValue } from '../shared/types';
 
 export function gridEditorKind(column: GridColumn): 'json' | 'array' | 'enum' | 'date' | 'time' | 'timestamp' | 'text' {
@@ -12,25 +13,45 @@ export function gridEditorKind(column: GridColumn): 'json' | 'array' | 'enum' | 
 }
 
 type ArrayValue = string | number | boolean | null | ArrayValue[];
+const arrayBounds = /^(?:\[\s*[+-]?\d+\s*:\s*[+-]?\d+\s*\]\s*)+=\s*/;
+const arrayWhitespace = /[ \t\r\n\f\v]/;
 
-export function parseGridArray(text: string): ArrayValue[] {
-  const source = text.trim().replace(/^(?:\[-?\d+:-?\d+\])+=/, '');
-  if (source.startsWith('[')) {
-    const value: unknown = JSON.parse(source);
-    if (!Array.isArray(value)) throw new Error('Enter a JSON array or PostgreSQL array literal.');
-    const check = (entry: unknown): boolean => entry === null || ['string', 'number', 'boolean'].includes(typeof entry) || Array.isArray(entry) && entry.every(check);
-    if (!value.every(check)) throw new Error('Array elements must be strings, numbers, booleans, null, or arrays.');
-    validateArrayShape(value as ArrayValue[]);
-    return value as ArrayValue[];
+export function gridArrayDelimiter(column: GridColumn): string {
+  return column.arrayDelimiter ?? (column.dataType === 'box[]' ? ';' : ',');
+}
+
+function jsonArrayElements(array: JsonNode, source: string): ArrayValue[] {
+  return (array.children ?? []).map(node => {
+    switch (node.type) {
+      case 'array': return jsonArrayElements(node, source);
+      case 'number': return source.slice(node.offset, node.offset + node.length);
+      case 'string':
+      case 'boolean':
+      case 'null': return node.value;
+      default: throw new Error('Array elements must be strings, numbers, booleans, null, or arrays.');
+    }
+  });
+}
+
+export function parseGridArray(text: string, delimiter = ','): ArrayValue[] {
+  const trimmed = text.trim();
+  const source = trimmed.replace(arrayBounds, '');
+  if (source === trimmed && source.startsWith('[')) {
+    const errors: ParseError[] = [];
+    const array = parseTree(text, errors, { disallowComments: true, allowTrailingComma: false });
+    if (errors.length || array?.type !== 'array') throw new Error('Enter a valid JSON array or PostgreSQL array literal.');
+    const values = jsonArrayElements(array, text);
+    validateArrayShape(values);
+    return values;
   }
   let index = 0;
   function read(): ArrayValue[] {
     if (source[index++] !== '{') throw new Error('Enter a JSON array or PostgreSQL array literal.');
     const values: ArrayValue[] = [];
-    while (/\s/.test(source[index] ?? '') && index < source.length) index++;
+    while (arrayWhitespace.test(source[index] ?? '')) index++;
     if (source[index] === '}') { index++; return values; }
     while (index < source.length) {
-      while (/\s/.test(source[index] ?? '') && index < source.length) index++;
+      while (arrayWhitespace.test(source[index] ?? '')) index++;
       if (source[index] === '{') values.push(read());
       else {
         let value = '';
@@ -47,20 +68,22 @@ export function parseGridArray(text: string): ArrayValue[] {
           }
           if (!closed) throw new Error('Unclosed quoted array value.');
         } else {
-          while (index < source.length && ![',', '}'].includes(source[index])) {
+          let end = 0;
+          while (index < source.length && source[index] !== delimiter && source[index] !== '}') {
             const character = source[index++];
             if (character === '\\') { if (index >= source.length) throw new Error('Unclosed array escape.'); escaped = true; value += source[index++]; }
             else if (['{', '"'].includes(character)) throw new Error('Quote array values containing braces or quotation marks.');
             else value += character;
+            if (!arrayWhitespace.test(character)) end = value.length;
           }
-          value = value.trim();
+          value = value.slice(0, end);
           if (!value) throw new Error('Quote empty array values as "".');
         }
         values.push(!quoted && !escaped && value.toUpperCase() === 'NULL' ? null : value);
       }
-      while (/\s/.test(source[index] ?? '') && index < source.length) index++;
+      while (arrayWhitespace.test(source[index] ?? '')) index++;
       if (source[index] === '}') { index++; return values; }
-      if (source[index++] !== ',') throw new Error('Expected a comma between array elements.');
+      if (source[index++] !== delimiter) throw new Error(`Expected "${delimiter}" between array elements.`);
     }
     throw new Error('Unclosed array literal.');
   }
@@ -76,12 +99,33 @@ function validateArrayShape(values: ArrayValue[]): number[] {
   return [values.length, ...(shape[0] ?? [])];
 }
 
-export function gridArrayLiteral(values: ArrayValue[]): string {
-  return `{${values.map(value => Array.isArray(value) ? gridArrayLiteral(value) : value === null ? 'NULL' : `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')}}`;
+export function gridArrayLiteral(values: ArrayValue[], delimiter = ','): string {
+  return `{${values.map(value => Array.isArray(value) ? gridArrayLiteral(value, delimiter) : value === null ? 'NULL' : `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(delimiter)}}`;
 }
 
 export function normalizeGridInput(column: GridColumn, value: string): string {
-  return gridEditorKind(column) === 'array' && value.trim().startsWith('[') ? gridArrayLiteral(parseGridArray(value)) : value;
+  const source = value.trimStart();
+  return gridEditorKind(column) === 'array' && source.startsWith('[') && !arrayBounds.test(source) ? gridArrayLiteral(parseGridArray(value), gridArrayDelimiter(column)) : value;
+}
+
+export function formatGridJson(text: string, kind: 'array' | 'json', delimiter = ','): string {
+  if (kind === 'array') {
+    const source = text.trimStart();
+    if (arrayBounds.test(source)) throw new Error('Formatting would discard the explicit array bounds. Edit this PostgreSQL array literal directly to preserve its bounds.');
+    const values = parseGridArray(text, delimiter);
+    if (!source.startsWith('[')) return JSON.stringify(values, null, 2);
+  } else {
+    JSON.parse(text);
+  }
+  const edits = format(text, undefined, { insertSpaces: true, tabSize: 2, eol: '\n' });
+  const parts: string[] = [];
+  let offset = 0;
+  for (const edit of edits) {
+    parts.push(text.slice(offset, edit.offset), edit.content);
+    offset = edit.offset + edit.length;
+  }
+  parts.push(text.slice(offset));
+  return parts.join('');
 }
 
 function validateTemporal(kind: string, text: string): string | null {
@@ -117,7 +161,7 @@ export function validateGridValue(column: GridColumn, value: GridValue): string 
     const kind = gridEditorKind(column);
     if (kind === 'json') JSON.parse(text);
     if (kind === 'array') {
-      const values = parseGridArray(text);
+      const values = parseGridArray(text, gridArrayDelimiter(column));
       const element = { ...column, nullable: true, dataType: type.slice(0, -2), enumValues: undefined };
       const check = (value: ArrayValue): string | null => Array.isArray(value) ? value.map(check).find(Boolean) ?? null : validateGridValue(element, value === null ? { kind: 'null' } : { kind: 'value', value: String(value) });
       const failure = values.map(check).find(Boolean);

@@ -119,6 +119,52 @@ fn sql_open_and_save_return_the_renderer_contract_and_preserve_utf8() {
 }
 
 #[test]
+fn stale_sql_file_saves_preserve_both_windows_edits() {
+    let directory = tempfile::tempdir().unwrap();
+    let app = app(directory.path());
+    let first = window(&app, "main");
+    let second = window(&app, "project-files");
+    let choices = app.state::<SqlFileChoices>();
+    let path = directory.path().join("query.sql");
+    let original = "SELECT '鳥';\r\nSELECT 2;";
+    std::fs::write(&path, format!("\u{feff}{original}")).unwrap();
+    choices.select(SqlFileDialog::Open, Some(&path));
+    let opened = invoke(&first, "open_sql_file", json!({})).unwrap();
+    assert_eq!(opened["sql"], original);
+    let baseline = json!({"path": path, "sql": opened["sql"]});
+    let normalized = json!({"path": path, "sql": original.replace("\r\n", "\n")});
+    let first_draft = "SELECT 'first draft';";
+    let second_draft = "SELECT 'second draft';";
+    invoke(
+        &first,
+        "save_sql_file",
+        json!({"path": path, "sql": first_draft, "baseline": normalized}),
+    )
+    .unwrap();
+    let stale = json!({"path": path, "sql": second_draft, "baseline": baseline});
+    assert!(invoke(&second, "save_sql_file", stale.clone()).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), first_draft);
+
+    let save_as = json!({"path": null, "sql": second_draft, "baseline": baseline});
+    #[cfg(unix)]
+    {
+        let alias = directory.path().join("alias.sql");
+        std::os::unix::fs::symlink(&path, &alias).unwrap();
+        choices.select(SqlFileDialog::Save, Some(&alias));
+        assert!(invoke(&second, "save_sql_file", save_as.clone()).is_err());
+        assert_eq!(std::fs::read_to_string(&alias).unwrap(), first_draft);
+    }
+    let copy = directory.path().join("copy.sql");
+    choices.select(SqlFileDialog::Save, Some(&copy));
+    invoke(&second, "save_sql_file", save_as).unwrap();
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), second_draft);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), first_draft);
+    std::fs::remove_file(&path).unwrap();
+    assert!(invoke(&second, "save_sql_file", stale).is_err());
+    assert!(!path.exists());
+}
+
+#[test]
 fn sql_dialog_cancellation_returns_null_without_touching_a_file() {
     let directory = tempfile::tempdir().unwrap();
     let app = app(directory.path());

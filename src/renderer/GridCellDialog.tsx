@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GridColumn, GridValue } from '../shared/types';
-import { gridEditorKind, normalizeGridInput, parseGridArray, validateGridValue } from './gridCellTypes';
+import { formatGridJson, gridArrayDelimiter, gridEditorKind, normalizeGridInput, validateGridValue } from './gridCellTypes';
 import { useDialogFocus } from './useDialogFocus';
 
 export function GridCellDialog({ column, initial, onApply, onClose }: { column: GridColumn; initial: GridValue; onApply(value: GridValue): void; onClose(): void }) {
@@ -19,9 +19,10 @@ export function GridCellDialog({ column, initial, onApply, onClose }: { column: 
     } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
   }
   function format() {
+    if (kind !== 'array' && kind !== 'json') return;
     try {
-      if (kind === 'array' && /^\s*\[[-\d]+:/.test(text)) { setError('Formatting would discard the explicit array bounds. Edit this PostgreSQL array literal directly to preserve its bounds.'); return; }
-      setText(JSON.stringify(kind === 'array' ? parseGridArray(text) : JSON.parse(text), null, 2)); setError('');
+      setText(formatGridJson(text, kind, gridArrayDelimiter(column)));
+      setError('');
     }
     catch (error) { setError(error instanceof Error ? error.message : String(error)); }
   }

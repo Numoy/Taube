@@ -140,10 +140,10 @@ test('JSON, enum, arrays and multiline editors validate values and preserve canc
       const result = await original(command, args);
       if (command !== 'execute_query') return result;
       const query = result as QueryResult;
-      const names = ['id', 'payload', 'state', 'tags', 'note', 'created_at'];
+      const names = ['id', 'payload', 'state', 'tags', 'note', 'created_at', 'boxes'];
       query.statements[0].columns = names.map(name => ({ name, dataTypeId: 25 }));
-      query.statements[0].rows = [['1', '{"valid":true}', 'open', '{"a",NULL}', 'first line', '2026-11-12 10:00:00+02']];
-      query.statements[0].edit!.columns = names.map((name, index): GridColumn => ({ name, nullable: true, generated: false, hasDefault: false, primaryKey: index === 0, dataType: ['integer', 'jsonb', 'state', 'text[]', 'text', 'timestamp with time zone'][index], enumValues: index === 2 ? ['open', 'closed'] : undefined }));
+      query.statements[0].rows = [['1', '{"valid":true}', 'open', '{"a",NULL}', 'first line', '2026-11-12 10:00:00+02', '{(1,1),(0,0);(3,3),(2,2)}']];
+      query.statements[0].edit!.columns = names.map((name, index): GridColumn => ({ name, nullable: true, generated: false, hasDefault: false, primaryKey: index === 0, dataType: ['integer', 'jsonb', 'state', 'text[]', 'text', 'timestamp with time zone', 'pg_catalog.box[]'][index], enumValues: index === 2 ? ['open', 'closed'] : undefined, arrayDelimiter: name === 'boxes' ? ';' : undefined }));
       return query;
     };
   });
@@ -155,10 +155,10 @@ test('JSON, enum, arrays and multiline editors validate values and preserve canc
   await dialog.getByLabel('Edit payload', { exact: true }).fill('{broken');
   await dialog.getByRole('button', { name: 'Apply value', exact: true }).click();
   await expect(dialog.getByRole('alert')).toBeVisible();
-  await dialog.getByLabel('Edit payload', { exact: true }).fill('{"changed":true}');
+  await dialog.getByLabel('Edit payload', { exact: true }).fill('{"id":9223372036854775807,"id":1.2300}');
   await dialog.getByRole('button', { name: 'Format JSON', exact: true }).click();
   await dialog.getByRole('button', { name: 'Apply value', exact: true }).click();
-  await expect(gridCell(page, 0, 1)).toContainText('changed');
+  await expect(gridCell(page, 0, 1)).toHaveText('{\n  "id": 9223372036854775807,\n  "id": 1.2300\n}');
   await gridCell(page, 0, 2).dblclick();
   await page.getByRole('combobox', { name: 'Edit state', exact: true }).selectOption('closed');
   await page.getByRole('button', { name: 'Accept cell edit', exact: true }).click();
@@ -179,6 +179,12 @@ test('JSON, enum, arrays and multiline editors validate values and preserve canc
   await expect(dialog.getByLabel('Edit created_at', { exact: true })).toHaveValue('2026-11-12 10:00:00+02');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(gridCell(page, 0, 5)).toHaveText('2026-11-12 10:00:00+02');
+  await gridCell(page, 0, 6).dblclick();
+  dialog = page.getByRole('dialog', { name: 'Edit boxes value' });
+  await dialog.getByRole('button', { name: 'Format array as JSON', exact: true }).click();
+  await expect(dialog.getByLabel('Edit boxes', { exact: true })).toHaveValue(JSON.stringify(['(1,1),(0,0)', '(3,3),(2,2)'], null, 2));
+  await dialog.getByRole('button', { name: 'Apply value', exact: true }).click();
+  await expect(gridCell(page, 0, 6)).toHaveText('{"(1,1),(0,0)";"(3,3),(2,2)"}');
 });
 
 test('inline enum retains delayed native changes after popup blur and Enter, then accepts or cancels without losing its row', async ({ page }) => {

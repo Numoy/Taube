@@ -1685,6 +1685,7 @@ async fn save_sql_file<R: Runtime>(
     app: tauri::AppHandle<R>,
     path: Option<String>,
     sql: String,
+    baseline: Option<sql_files::SqlFileBaseline>,
 ) -> Result<Option<sql_files::SavedSqlFile>, String> {
     if sql.len() > sql_files::SQL_FILE_LIMIT {
         return Err("SQL files must be 2 MiB or smaller.".into());
@@ -1695,7 +1696,7 @@ async fn save_sql_file<R: Runtime>(
             None => choose_sql_file(&app, SqlFileDialog::Save)?,
         };
         selected
-            .map(|path| sql_files::write(&path, &sql))
+            .map(|path| sql_files::write(&path, &sql, baseline.as_ref()))
             .transpose()
     })
     .await
