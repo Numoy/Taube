@@ -231,6 +231,8 @@ export function App() {
   const { workbench, sidebar, showSidebar, rightPanel, servicesTreeVisible, resultsVisible, focusPaneControl, revealSidebar } = layout;
   const sidebarWidth = layout.sizes.sidebar;
   const [unsavedTab, setUnsavedTab] = useState<string | null>(null);
+  const [closeSaveError, setCloseSaveError] = useState('');
+  const tabAwaitingClose = unsavedTab ? tabs.find(tab => tab.id === unsavedTab) : null;
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; kind: 'editor' | 'tab'; tabId?: string } | null>(null);
   const [resultMenu, setResultMenu] = useState<{ x: number; y: number; tabId: string; index: number } | null>(null);
   const [sourceMenu, setSourceMenu] = useState(false);
@@ -1529,7 +1531,7 @@ export function App() {
       }
       } finally { closingRef.current = false; setClosing(false); }
     }
-    setPendingClose(remainder); setUnsavedTab(prompt);
+    setCloseSaveError(''); setPendingClose(remainder); setUnsavedTab(prompt);
   }
   function closeTab(id: string) { closeTabs([id]); }
   function reopenTab() {
@@ -1642,18 +1644,32 @@ export function App() {
     } finally { setFileBusy(false); }
   }
   async function saveSqlFile(id = active?.id ?? '', saveAs = false) {
-    const tab = tabs.find(item => item.id === id);
+    const tab = tabsRef.current.find(item => item.id === id);
     if (!tab || fileBusy) return false;
     if (tab.definition) { setStatusError('Copy the read-only definition to a SQL file to save a separate script.'); return false; }
+    setStatusError('');
     setFileBusy(true);
     try {
-    const response = await api.saveSqlFile(saveAs ? null : tab.path, tab.sql, tab.path ? { path: tab.path, sql: tab.savedSql } : null);
-    if (!response.ok) { setStatusError(response.error.message); return false; }
-    if (!response.value) return false;
-    const file = response.value;
-    setTabs(previous => previous.map(item => item.id === id ? { ...item, path: file.path, name: sqlFileTabName(file.name), savedSql: tab.sql } : item));
-    return { ...tab, path: file.path, name: sqlFileTabName(file.name), savedSql: tab.sql };
+      const response = await api.saveSqlFile(saveAs ? null : tab.path, tab.sql, tab.path ? { path: tab.path, sql: tab.savedSql } : null);
+      if (!response.ok) {
+        if (id === unsavedTab) setCloseSaveError(response.error.message);
+        else setStatusError(response.error.message);
+        return false;
+      }
+      if (!response.value) return false;
+      const saved = { path: response.value.path, name: sqlFileTabName(response.value.name), savedSql: tab.sql };
+      setTabs(previous => previous.map(item => item.id === id ? { ...item, ...saved } : item));
+      return { ...tab, ...saved };
     } finally { setFileBusy(false); }
+  }
+  async function saveClosingTab(saveAs = false) {
+    if (!unsavedTab) return;
+    const saved = await saveSqlFile(unsavedTab, saveAs);
+    if (!saved) return;
+    setCloseSaveError('');
+    if (tabsRef.current.find(tab => tab.id === unsavedTab)?.sql === saved.savedSql) {
+      await closeTabs(pendingClose, unsavedTab, saved);
+    }
   }
   function openSchemaTools(kind: 'design' | 'compare', sourceId: string | null, schema = active?.schemaName ?? selectedMetadata?.searchPath[0] ?? 'public', table?: string) {
     if (ddlExportBusy || !sourceId || !profilesRef.current.some(source => source.id === sourceId)) return;
@@ -2109,7 +2125,17 @@ export function App() {
     {gotoPosition !== null && <div className="modal-backdrop"><form ref={gotoDialog} tabIndex={-1} className="confirm-dialog" role="dialog" aria-modal="true" aria-label="Go to Line:Column" onSubmit={event => { event.preventDefault(); const match = /^(\d+)(?::(\d+))?$/.exec(gotoPosition.trim()); if (!match) return; const line = Number(match[1]), column = Number(match[2] ?? '1'); if (!Number.isSafeInteger(line) || !Number.isSafeInteger(column) || line < 1 || column < 1) return; setGotoPosition(null); editor.current?.gotoPosition(line, column); requestAnimationFrame(() => editor.current?.focus()); }}><h2>Go to Line:Column</h2><label className="form-field">Line:Column<input aria-label="Line:Column" value={gotoPosition} pattern="[0-9]+(:[0-9]+)?" required onFocus={event => event.currentTarget.select()} onChange={event => setGotoPosition(event.target.value)} /></label><div className="dialog-actions"><button type="button" className="subtle-button" onClick={() => { setGotoPosition(null); requestAnimationFrame(() => editor.current?.focus()); }}>Cancel</button><button type="submit" className="primary-button">Go</button></div></form></div>}
     {findAction && <FindActionDialog groups={menuGroups} dialog={actionDialog} onRun={runFoundAction}
       onClose={() => setFindAction(false)} onEscape={() => { setFindAction(false); editor.current?.focus(); }} />}
-    {unsavedTab && <div className="modal-backdrop"><section ref={unsavedDialog} tabIndex={-1} className="confirm-dialog" role="dialog" aria-modal="true" aria-label="Unsaved SQL changes"><h2>Save changes to {tabs.find(tab => tab.id === unsavedTab)?.name}.sql?</h2><p>Your SQL has unsaved changes.</p><div className="dialog-actions"><button className="subtle-button" disabled={fileBusy} onClick={() => { setUnsavedTab(null); setPendingClose([]); }}>Cancel</button><button className="subtle-button" disabled={fileBusy} onClick={() => closeTabs(pendingClose, unsavedTab)}>Discard</button><button className="primary-button" disabled={fileBusy} onClick={() => { void saveSqlFile(unsavedTab).then(saved => { if (saved) closeTabs(pendingClose, unsavedTab, saved); }); }}>Save</button></div></section></div>}
+    {unsavedTab && <div className="modal-backdrop"><section ref={unsavedDialog} tabIndex={-1} className="confirm-dialog" role="dialog" aria-modal="true" aria-label="Unsaved SQL changes">
+      <h2>Save changes to {tabAwaitingClose?.name}.sql?</h2>
+      <p>Your SQL has unsaved changes.</p>
+      {closeSaveError && <div className="connection-error" role="alert">{closeSaveError}</div>}
+      <div className="dialog-actions">
+        <button className="subtle-button" disabled={fileBusy} onClick={() => { setUnsavedTab(null); setPendingClose([]); }}>Cancel</button>
+        <button className="subtle-button" disabled={fileBusy} onClick={() => closeTabs(pendingClose, unsavedTab)}>Discard</button>
+        {closeSaveError && tabAwaitingClose?.path && <button className="subtle-button" disabled={fileBusy} onClick={() => void saveClosingTab(true)}>Save As…</button>}
+        <button className="primary-button" disabled={fileBusy} onClick={() => void saveClosingTab()}>Save</button>
+      </div>
+    </section></div>}
     <QueryExecutionDialogs actions={queryActions} />
     {schemaTools?.kind === 'design' && <SchemaDesigner sourceName={schemaTools.sources.find(source => source.id === schemaTools.sourceId)?.config.name ?? 'Data source'} schema={schemaTools.schema} table={schemaTools.table} readOnly={schemaTools.sources.find(source => source.id === schemaTools.sourceId)?.config.readOnly} onLoad={schema => loadToolSchema(schemaTools.sourceId, schema)} onOpenSql={sql => openSchemaSql(sql, schemaTools.sourceId, schemaTools.schema)} onClose={() => setSchemaTools(null)} />}
     {schemaTools?.kind === 'compare' && <SchemaCompare sources={schemaTools.sources.map(source => ({ id: source.id, name: source.config.name, readOnly: source.config.readOnly, schemas: schemaCache[source.id]?.schema.schemas }))} initialSourceId={schemaTools.sourceId} onLoad={loadToolSchema} onOpenSql={openSchemaSql} onClose={() => setSchemaTools(null)} />}

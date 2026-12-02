@@ -218,6 +218,53 @@ test('File menus open and save SQL and protect modified tabs from accidental clo
   await expect(page.getByRole('tab', { name: /^loaded\.sql/ })).toHaveCount(0);
 });
 
+test('a conflicting file can be saved under a new name while closing modified tabs', async ({ page }) => {
+  const fileMenu = page.getByRole('menuitem', { name: 'File', exact: true });
+  const editor = page.getByRole('textbox', { name: 'SQL editor' });
+  const dialog = page.getByRole('dialog', { name: 'Unsaved SQL changes' });
+  await fileMenu.click();
+  await page.getByRole('menuitem', { name: 'Open…', exact: true }).click();
+  await expect(editor).toContainText('SELECT 7;');
+  await editorText(page, 'SELECT 8;');
+
+  await page.evaluate(() => {
+    const native = (window as unknown as { __TAURI_INTERNALS__: { invoke(name: string, args?: Record<string, unknown>): Promise<unknown> } }).__TAURI_INTERNALS__;
+    const invoke = native.invoke;
+    let canceledOnce = false;
+    native.invoke = async (command, args) => {
+      if (command === 'save_sql_file') {
+        if (args?.path === '/fixture/loaded.sql') throw new Error('The SQL file changed or was removed since it was opened or last saved. Use Save As with a different name to keep your draft.');
+        if (!canceledOnce) { canceledOnce = true; return null; }
+      }
+      return invoke(command, args);
+    };
+  });
+  await fileMenu.click();
+  await page.getByRole('menuitem', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('SQL file changed');
+  await page.getByRole('button', { name: 'New query', exact: true }).click();
+  await editorText(page, 'SELECT 9;');
+  await page.getByRole('tab', { name: 'loaded.sql' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Close All Tabs', exact: true }).click();
+  await expect(dialog.getByRole('heading')).toHaveText('Save changes to loaded.sql?');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('SQL file changed');
+  const saveAs = dialog.getByRole('button', { name: 'Save As…', exact: true });
+  await saveAs.click();
+  await expect(dialog.getByRole('alert')).toContainText('SQL file changed');
+  await expect(page.getByRole('tab', { name: 'loaded.sql' })).toHaveCount(1);
+  await saveAs.click();
+  await expect(dialog.getByRole('heading')).toHaveText(/Save changes to Query \d+\.sql\?/);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(saveAs).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(editor).toContainText('SELECT 9;');
+  await expect(page.getByRole('tab', { name: 'loaded.sql' })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  const files = await page.evaluate(() => (window as unknown as { __fieldworkTest: { savedFiles: unknown[] } }).__fieldworkTest.savedFiles);
+  expect(files).toEqual([{ path: null, sql: 'SELECT 8;', baseline: { path: '/fixture/loaded.sql', sql: 'SELECT 7;\n' } }]);
+});
+
 test('editor, tab and cell context menus act on their respective targets', async ({ page }) => {
   await connect(page);
   await editorText(page, 'select id,display_name from public.customers where id=1;');
