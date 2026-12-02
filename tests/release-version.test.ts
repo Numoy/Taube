@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkVersions, setVersion } from '../scripts/version.mjs';
@@ -18,6 +18,12 @@ function fixture() {
   writeFileSync(join(root, 'src-tauri/Cargo.lock'), '[[package]]\nname = "fieldwork"\nversion = "0.1.14"\n\n[[package]]\nname = "other"\nversion = "0.1.14"\n');
   writeFileSync(join(root, 'docs/releases/0.1.14.txt'), 'Historical release');
   return root;
+}
+function commitFixture(root: string) {
+  const git = (args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'pipe' });
+  git(['init']);
+  git(['add', '.']);
+  git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Fixture']);
 }
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
@@ -47,11 +53,8 @@ describe('release identity', () => {
   });
   it('records exact source revisions and changes without including ignored files', () => {
     const root = fixture();
-    const git = (args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'pipe' });
-    git(['init']);
     writeFileSync(join(root, '.gitignore'), 'private.key\n');
-    git(['add', '.']);
-    git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Fixture']);
+    commitFixture(root);
     const before = readBuildInfo(root);
     expect(before.dirty).toBe(false);
     writeFileSync(join(root, 'private.key'), 'Synthetic ignored content');
@@ -66,6 +69,28 @@ describe('release identity', () => {
     expect(spaced).not.toBe(after.sourceHash);
     writeFileSync(join(root, ' leading file.txt'), 'Changed content at preserved path');
     expect(readBuildInfo(root).sourceHash).not.toBe(spaced);
+  });
+  it('hashes Git file types and executability consistently across checkout permissions', () => {
+    const root = fixture();
+    const path = join(root, 'source');
+    writeFileSync(path, 'package.json');
+    chmodSync(path, 0o644);
+    commitFixture(root);
+    const ordinary = readBuildInfo(root);
+    chmodSync(path, 0o600);
+    expect(readBuildInfo(root)).toEqual(ordinary);
+
+    chmodSync(path, 0o700);
+    const executable = readBuildInfo(root).sourceHash;
+    expect(executable).not.toBe(ordinary.sourceHash);
+    chmodSync(path, 0o755);
+    expect(readBuildInfo(root).sourceHash).toBe(executable);
+
+    unlinkSync(path);
+    symlinkSync('package.json', path);
+    const link = readBuildInfo(root).sourceHash;
+    expect(link).not.toBe(ordinary.sourceHash);
+    expect(link).not.toBe(executable);
   });
   it('rejects a release record attributed to another source revision', () => {
     const root = fixture();
