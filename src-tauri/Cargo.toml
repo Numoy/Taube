@@ -43,7 +43,7 @@ portable-pty = "0.9"
 security-framework = "3.7.0"
 
 [target."cfg(unix)".dependencies]
-nix = { version = "0.31", features = ["signal"] }
+nix = { version = "0.32", features = ["signal"] }
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
