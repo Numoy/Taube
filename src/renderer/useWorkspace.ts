@@ -30,6 +30,7 @@ export function useWorkspace(snapshot: ProjectSnapshot, restore: (project: Proje
   callbacks.current = { restore };
   const transitionRef = useRef(false);
   const reloadSequence = useRef(0);
+  const reloadPending = useRef(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -47,6 +48,22 @@ export function useWorkspace(snapshot: ProjectSnapshot, restore: (project: Proje
   }, []);
 
   const publish = useCallback((next: WorkspaceState) => { workspaceRef.current = next; setWorkspace(next); }, []);
+
+  const reloadProjects = useCallback(async () => {
+    reloadPending.current = true;
+    if (transitionRef.current || !workspaceRef.current) return;
+    const sequence = ++reloadSequence.current;
+    const response = await api.loadWorkspace();
+    if (sequence !== reloadSequence.current || transitionRef.current) return;
+    reloadPending.current = false;
+    const current = workspaceRef.current;
+    if (!response.ok || response.value.activeProjectId !== current.activeProjectId) return;
+    const active = current.projects.find(project => project.id === current.activeProjectId);
+    publish({
+      ...response.value,
+      projects: response.value.projects.map(project => project.id === active?.id ? { ...active, name: project.name } : project),
+    });
+  }, [publish]);
 
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
@@ -66,25 +83,18 @@ export function useWorkspace(snapshot: ProjectSnapshot, restore: (project: Proje
       publish(response.value);
       callbacks.current.restore(project);
       setReady(true);
+      if (reloadPending.current) void reloadProjects();
     });
     return () => { cancelled = true; clearTimeout(timer.current); };
-  }, [publish]);
+  }, [publish, reloadProjects]);
 
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    void listen('projects-changed', () => {
-      if (transitionRef.current) return;
-      const sequence = ++reloadSequence.current;
-      void api.loadWorkspace().then(response => {
-        if (disposed || !response.ok || sequence !== reloadSequence.current || transitionRef.current || !workspaceRef.current) return;
-        const current = capture();
-        if (!current) return;
-        publish({ ...response.value, projects: response.value.projects.map(project => project.id === current.activeProjectId ? { ...project, ...snapshotRef.current, profiles: cleanProfiles(snapshotRef.current.profiles) } : project) });
-      });
-    }).then(stop => { if (disposed) stop(); else unlisten = stop; });
-    return () => { disposed = true; unlisten?.(); };
-  }, [capture, publish]);
+    void listen('projects-changed', () => { if (!disposed) void reloadProjects(); })
+      .then(stop => { if (disposed) stop(); else unlisten = stop; });
+    return () => { disposed = true; reloadSequence.current++; reloadPending.current = false; unlisten?.(); };
+  }, [reloadProjects]);
 
   useEffect(() => {
     if (!ready || transitionRef.current) return;
@@ -122,8 +132,12 @@ export function useWorkspace(snapshot: ProjectSnapshot, restore: (project: Proje
       const project = next.projects.find(project => project.id === next.activeProjectId)!;
       if (project.id !== previousId) callbacks.current.restore(project);
       return true;
-    } finally { transitionRef.current = false; setSwitching(false); }
-  }, [flush, publish]);
+    } finally {
+      transitionRef.current = false;
+      setSwitching(false);
+      if (reloadPending.current) void reloadProjects();
+    }
+  }, [flush, publish, reloadProjects]);
 
   const clearWindowWarning = useCallback((id?: string) => setWindowWarning(current => !id || current?.projectId === id ? null : current), []);
   const select = useCallback(async (id: string) => {
@@ -146,14 +160,7 @@ export function useWorkspace(snapshot: ProjectSnapshot, restore: (project: Proje
     if (opened) clearWindowWarning(id);
     return opened;
   }, [transition, clearWindowWarning, windowWarning]);
-  const rename = useCallback(async (name: string) => {
-    if (transitionRef.current) return false;
-    if (!await flush()) return false;
-    const response = await api.renameProject(name);
-    if (!response.ok) { setError(response.error.message); return false; }
-    publish(response.value);
-    return true;
-  }, [flush, publish]);
+  const rename = useCallback((name: string) => transition(() => api.renameProject(name)), [transition]);
   const remove = useCallback(() => transition(() => api.removeProject(), true), [transition]);
 
   return { workspace, ready, switching, lockedRef: transitionRef, error, windowWarning, clearWindowWarning, flush, saveProfiles, select, add, importProject, rename, remove, openWindow };

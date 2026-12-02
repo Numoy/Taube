@@ -186,6 +186,53 @@ test('a saved project with a failed new window is visible in both windows and ca
   await second.close();
 });
 
+test('project changes arriving while another window takes focus reach the original project menu', async ({ page, context }) => {
+  await newProject(page, 'Analytics');
+  const otherId = await page.evaluate(() => (JSON.parse(localStorage.getItem('test-workspace')!) as WorkspaceState).activeProjectId);
+  await projects(page).click();
+  await page.getByRole('menuitem', { name: 'Open project Default', exact: true }).click();
+  await editorText(page, "SELECT 'original console';");
+
+  const second = await context.newPage();
+  await second.goto(`/?project=${encodeURIComponent(otherId)}`);
+  await expect(projects(second)).toContainText('Analytics');
+  interface FocusHost {
+    __TAURI_INTERNALS__: { invoke(name: string, args?: Record<string, unknown>): Promise<unknown> };
+    releaseFocus?: () => void;
+    renamed?: boolean;
+  }
+  await page.evaluate(() => {
+    const host = window as unknown as FocusHost;
+    const invoke = host.__TAURI_INTERNALS__.invoke;
+    host.__TAURI_INTERNALS__.invoke = async (name, args) => {
+      const result = await invoke(name, args);
+      if (name === 'switch_project' && result === null) await new Promise<void>(resolve => { host.releaseFocus = resolve; });
+      return result;
+    };
+    window.addEventListener('storage', event => {
+      if (event.key === 'test-workspace' && event.newValue) {
+        host.renamed = (JSON.parse(event.newValue) as WorkspaceState).projects.some(project => project.name === 'Reporting');
+      }
+    });
+  });
+  await projects(page).click();
+  await page.getByRole('menuitem', { name: 'Open project Analytics', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as FocusHost).releaseFocus)).toBe(true);
+  await second.evaluate(() => (window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }).__fieldworkTest.emitMenuAction('file.renameProject'));
+  const dialog = second.getByRole('dialog', { name: 'Rename Project' });
+  await dialog.getByLabel('Project name', { exact: true }).fill('Reporting');
+  await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
+  await expect(projects(second)).toContainText('Reporting');
+  await expect.poll(() => page.evaluate(() => (window as unknown as FocusHost).renamed)).toBe(true);
+  await page.evaluate(() => (window as unknown as FocusHost).releaseFocus!());
+
+  await expect(projects(page)).toContainText('Default');
+  await projects(page).click();
+  await expect(page.getByRole('menuitem', { name: 'Open project Reporting', exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'SQL editor' })).toHaveText("SELECT 'original console';");
+  await second.close();
+});
+
 test('retrying a saved project window reuses its identity and clears the warning only after opening', async ({ page }) => {
   await page.evaluate(() => (window as unknown as { __fieldworkTest: { setFailProjectWindow(value: boolean): void } }).__fieldworkTest.setFailProjectWindow(true));
   await projects(page).click();
