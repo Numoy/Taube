@@ -1647,7 +1647,7 @@ export function App() {
     if (tab.definition) { setStatusError('Copy the read-only definition to a SQL file to save a separate script.'); return false; }
     setFileBusy(true);
     try {
-    const response = await api.saveSqlFile(saveAs ? null : tab.path, tab.sql);
+    const response = await api.saveSqlFile(saveAs ? null : tab.path, tab.sql, tab.path ? { path: tab.path, sql: tab.savedSql } : null);
     if (!response.ok) { setStatusError(response.error.message); return false; }
     if (!response.value) return false;
     const file = response.value;

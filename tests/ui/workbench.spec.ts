@@ -210,7 +210,9 @@ test('File menus open and save SQL and protect modified tabs from accidental clo
   await expect(page.getByRole('textbox', { name: 'SQL editor' })).toContainText('SELECT 8;');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Save', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __fieldworkTest: { savedFiles: { sql: string }[] } }).__fieldworkTest.savedFiles.at(-1)?.sql)).toBe('SELECT 8;');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __fieldworkTest: { savedFiles: unknown[] } }).__fieldworkTest.savedFiles.at(-1))).toEqual({
+    path: '/fixture/loaded.sql', sql: 'SELECT 8;', baseline: { path: '/fixture/loaded.sql', sql: 'SELECT 7;\n' },
+  });
   await page.getByRole('button', { name: 'Close loaded', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Unsaved SQL changes' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: /^loaded\.sql/ })).toHaveCount(0);

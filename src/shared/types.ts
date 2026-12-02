@@ -379,7 +379,7 @@ export interface BirdSQLApi {
   recordCompletionSelection(scope: string, context: string, candidate: string, selectionId: string): Promise<Reply<CompletionLearningState>>;
   configureCompletionLearning(enabled: boolean | null, reset: boolean): Promise<Reply<CompletionLearningState>>;
   openSqlFile(): Promise<Reply<SqlFile | null>>;
-  saveSqlFile(path: string | null, sql: string): Promise<Reply<SavedSqlFile | null>>;
+  saveSqlFile(path: string | null, sql: string, baseline: Pick<SqlFile, 'path' | 'sql'> | null): Promise<Reply<SavedSqlFile | null>>;
   copyText(text: string): Promise<Reply<void>>;
   readText(): Promise<Reply<string>>;
   connect(config: ConnectionConfig): Promise<Reply<ConnectionInfo>>;
