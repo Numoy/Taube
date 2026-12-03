@@ -1,0 +1,34 @@
+.recovery-dialog {
+  width: min(850px, calc(100vw - 64px));
+  max-height: calc(100vh - 80px);
+  padding: 24px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.recovery-dialog h2 {
+  margin-top: 0;
+}
+.recovery-dialog p {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.recovery-dialog details {
+  min-height: 80px;
+  flex-shrink: 0;
+}
+.recovery-dialog summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+.recovery-dialog pre {
+  overflow: auto;
+  max-height: 40vh;
+  padding: 12px;
+  background: var(--editor);
+  font-size: 12px;
+  user-select: text;
+}

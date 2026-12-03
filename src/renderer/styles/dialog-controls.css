@@ -1,0 +1,354 @@
+.assistant-context-panel > .assistant-detail {
+  margin: 4px 0 16px;
+  font-size: 11px;
+}
+
+.assistant-schema,
+.assistant-draft {
+  padding: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--border-soft);
+  border-radius: 0;
+  background: transparent;
+}
+
+.assistant-draft pre {
+  padding: 12px;
+  border-radius: var(--radius-control);
+  background: var(--input);
+}
+
+.assistant-tables {
+  border-color: var(--border-soft);
+  border-radius: var(--radius-control);
+}
+
+.assistant-tables .checkbox-row {
+  min-height: 36px;
+  padding: 8px 10px;
+}
+
+.assistant-tables .checkbox-row + .checkbox-row {
+  border-color: var(--border-soft);
+}
+
+.assistant-preview {
+  margin-top: 24px;
+  padding-top: 6px;
+  border-color: var(--border-soft);
+}
+
+.query-assistant > .dialog-actions,
+.update-footer {
+  background: var(--side);
+  border-color: var(--border-soft);
+}
+
+.query-assistant > .dialog-actions {
+  padding: 16px 28px;
+  background: var(--chrome);
+}
+
+.confirm-dialog.completion-settings-dialog {
+  width: min(520px, calc(100vw - 48px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.completion-settings-header {
+  padding: 24px 24px 0;
+  border-bottom: 0;
+  flex-shrink: 0;
+}
+
+.completion-settings-header h2 {
+  margin-bottom: 6px;
+}
+
+.completion-settings-header p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.completion-settings-content {
+  padding: 20px 24px;
+  overflow: auto;
+  min-height: 0;
+}
+
+.completion-settings-content .checkbox-row {
+  color: var(--strong);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.completion-settings-content > p {
+  font-size: 12px;
+  line-height: 1.6;
+  margin-top: 10px;
+}
+
+.completion-settings-content .completion-settings-privacy {
+  margin-bottom: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.completion-settings-dialog > .dialog-actions {
+  margin: 0;
+  padding: 14px 24px;
+  border-top: 1px solid var(--border-soft);
+  flex-shrink: 0;
+}
+
+.completion-settings-dialog > .dialog-actions > button:first-child {
+  margin-right: auto;
+}
+
+.pg-tools-dialog .dialog-actions {
+  background: var(--side);
+}
+
+.recovery-dialog {
+  max-height: calc(100dvh - 48px);
+}
+
+.recovery-dialog .dialog-actions {
+  flex-shrink: 0;
+}
+
+@media (max-width: 1000px) {
+  .manager-sources {
+    width: 196px;
+  }
+  .manager-tabs {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+  .manager-form,
+  .import-panel {
+    padding: 6px 20px 20px;
+  }
+  .manager-form > .dialog-actions {
+    bottom: -20px;
+    margin: 18px -20px -20px;
+    padding: 12px 20px;
+  }
+  .connection-provider-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .assistant-content {
+    column-gap: 22px;
+    grid-template-columns: minmax(0, 1.4fr) minmax(240px, 1fr);
+  }
+  .assistant-context-panel {
+    padding-left: 20px;
+  }
+}
+
+@media (max-width: 700px) {
+  .manager-sources {
+    width: 160px;
+  }
+  .manager-tabs {
+    padding: 0 12px;
+    gap: 14px;
+  }
+  .connection-fields > .form-field,
+  .connection-fields > .form-row > .form-field,
+  .connection-fields > .advanced-connection > .form-field,
+  .ssh-properties .form-field,
+  .connection-fields .secret-input > .form-field {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .connection-fields > .host-row,
+  .ssh-properties .host-row {
+    grid-template-columns: minmax(0, 1fr) 90px;
+    gap: 12px;
+  }
+  .connection-fields > .host-row > .form-field:last-child,
+  .ssh-properties .host-row > .form-field:last-child {
+    grid-template-columns: 1fr;
+  }
+  .connection-fields .credential-note,
+  .connection-fields .secret-actions {
+    margin-left: 0;
+  }
+  .quick-connect-heading {
+    flex-wrap: wrap;
+  }
+  .quick-connect-heading span {
+    flex-basis: 100%;
+    margin-left: 22px;
+  }
+  .connection-details-grid,
+  .connection-fields .connection-general .secret-input,
+  .connection-general .connection-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .assistant-content {
+    display: block;
+  }
+  .assistant-context-panel {
+    margin-top: 24px;
+    padding: 20px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--border-soft);
+  }
+  .project-browser-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-preview {
+    display: none;
+  }
+}
+
+@media (max-height: 560px) {
+  .manager-heading {
+    height: 58px;
+  }
+  .manager-tabs {
+    height: 48px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+  .assistant-header,
+  .completion-settings-header {
+    padding-top: 16px;
+    padding-bottom: 14px;
+  }
+  .assistant-content,
+  .completion-settings-content {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+  .assistant-request textarea {
+    min-height: 136px;
+  }
+  .query-assistant > .dialog-actions {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  .project-dialog {
+    padding: 18px 20px;
+  }
+  .project-browser-dialog > .dialog-actions {
+    margin: 14px -20px -18px;
+    padding: 12px 20px;
+  }
+  .project-browser-description {
+    margin-bottom: 14px;
+  }
+  .project-browser-content {
+    margin-top: 12px;
+  }
+  .project-preview {
+    padding-top: 6px;
+  }
+  .project-preview > svg,
+  .project-preview .project-preview-note {
+    display: none;
+  }
+  .project-preview h3 {
+    font-size: 15px;
+  }
+  .project-preview dl {
+    margin: 16px 0 0;
+  }
+  .project-management-actions {
+    padding-top: 12px;
+  }
+}
+.find-action-heading {
+  flex-shrink: 0;
+}
+.find-action-results {
+  min-height: 0;
+}
+.find-action-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: 16px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--muted);
+  font-size: 11px;
+}
+.find-action-footer > span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.find-action-footer kbd {
+  padding: 1px 4px;
+  font-size: 10px;
+}
+.find-action-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 26px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.find-action-empty strong {
+  color: var(--strong);
+  font-size: 14px;
+}
+.find-action-empty p {
+  margin: 0 0 4px;
+  font-size: 12px;
+}
+
+.connection-route {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.connection-route > span,
+.connection-route > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.connection-route > span {
+  color: var(--strong);
+  font-weight: 600;
+}
+.connection-route > span svg {
+  color: var(--accent);
+}
+.connection-route > button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.connection-general .connection-section-label {
+  margin: 15px 0 8px;
+}
+.connection-general + .connection-quick-start {
+  margin: 16px 0;
+}
+.quick-connect-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.quick-connect-actions .quick-connect-heading {
+  flex: 1;
+  min-width: 0;
+}
+.quick-connect-actions > .subtle-button {
+  white-space: nowrap;
+}

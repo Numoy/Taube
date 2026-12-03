@@ -5,6 +5,9 @@ edition = "2024"
 license = "MIT"
 publish = false
 description = "A PostgreSQL desktop workspace with schema-aware SQL completion"
+homepage = "https://marvinmaerz.com/projects/birdsql/"
+repository = "https://github.com/Numoy/BirdSQL"
+readme = "../README.md"
 
 [lib]
 name = "fieldwork_lib"

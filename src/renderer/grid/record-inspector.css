@@ -1,0 +1,234 @@
+.grid-record-workspace {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.grid-record-workspace > .editable-grid {
+  min-width: 0;
+  flex: 1;
+}
+.record-inspector {
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  max-width: 55%;
+  flex: none;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--side);
+  color: var(--text);
+  font-size: 12px;
+}
+.record-inspector-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.record-inspector-heading > svg {
+  color: var(--accent);
+}
+.record-inspector-heading strong {
+  font-size: 12px;
+  font-weight: 600;
+  flex: 1;
+}
+.record-inspector .icon-button {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.record-inspector-navigation {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--muted);
+}
+.record-inspector-navigation > span {
+  flex: 1;
+  font-size: 11px;
+}
+.record-inspector-content {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  overscroll-behavior: contain;
+  padding: 0 12px 12px;
+}
+.record-inspector-notice,
+.record-inspector-hint,
+.record-inspector-empty {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin: 10px 0;
+}
+.record-inspector-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.record-inspector-notice svg {
+  flex: none;
+  margin-top: 2px;
+}
+.record-inspector-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 2px;
+}
+.record-inspector-field {
+  min-width: 0;
+}
+.record-inspector-field-heading {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 5px;
+}
+.record-inspector-field-heading > span {
+  min-width: 0;
+  flex: 1;
+}
+.record-inspector-field-heading strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+}
+.record-inspector-field-heading small {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+}
+.record-inspector-field textarea {
+  display: block;
+  resize: vertical;
+  width: 100%;
+  min-height: 28px;
+  max-height: 220px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 5px;
+  background: var(--editor);
+  color: var(--text);
+  font:
+    11px/1.5 Menlo,
+    monospace;
+  box-sizing: border-box;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.record-inspector-field textarea:focus {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.record-inspector-field.modified textarea {
+  border-color: color-mix(in srgb, #d5a151 70%, var(--border));
+}
+.record-inspector-field .record-inspector-sentinel {
+  font-style: italic;
+  color: var(--muted);
+}
+.record-inspector-relationships {
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.record-inspector-relationships h3 {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+.record-inspector-relationship-group h4 {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+  margin: 12px 0 5px;
+}
+.record-inspector-relationship-group > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 7px;
+  text-align: left;
+  border-radius: 5px;
+}
+.record-inspector-relationship-group > button:not(:disabled):hover {
+  background: var(--hover);
+}
+.record-inspector-relationship-group > button > span {
+  flex: 1;
+  min-width: 0;
+}
+.record-inspector-relationship-group > button > svg {
+  color: var(--accent);
+  flex: none;
+}
+.record-inspector-relationship-group strong,
+.record-inspector-relationship-group small {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.record-inspector-relationship-group strong {
+  font-size: 11px;
+  font-weight: 500;
+}
+.record-inspector-relationship-group small {
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.record-inspector-relationship-group > button:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+.record-inspector-unavailable {
+  line-height: 1.4;
+}
+.grid-record-workspace .editable-grid td,
+.grid-record-workspace .editable-grid th,
+.grid-record-workspace .editable-grid .row-number {
+  height: var(--grid-row-height, 27px);
+}
+.grid-record-workspace .editable-grid .row-number button,
+.grid-record-workspace .grid-column-header {
+  height: calc(var(--grid-row-height, 27px) - 1px);
+  line-height: calc(var(--grid-row-height, 27px) - 1px);
+}
+.grid-record-workspace .grid-column-header {
+  min-height: calc(var(--grid-row-height, 27px) - 1px);
+}
+.grid-data-tools > .icon-button[aria-pressed='true'] {
+  background: var(--selection);
+  color: var(--accent);
+}
+@container (max-width:600px) {
+  .record-inspector {
+    width: 280px;
+    max-width: 65%;
+  }
+  .record-inspector-content {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .record-inspector-heading {
+    gap: 5px;
+    padding-left: 8px;
+    padding-right: 6px;
+  }
+}

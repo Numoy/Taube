@@ -1,6 +1,6 @@
-use super::workspace::{profiles_path, workspace_path};
 #[cfg(test)]
-use crate::ipc_tests;
+use super::tests as ipc_tests;
+use super::workspace::{profiles_path, workspace_path};
 use crate::{portable_project, project_sql, sql_files, windows::ProjectWindows};
 use tauri::{Manager, Runtime, State, WebviewWindow};
 use tauri_plugin_clipboard_manager::ClipboardExt;

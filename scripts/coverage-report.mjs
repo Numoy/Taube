@@ -7,7 +7,7 @@ import reporting from 'istanbul-lib-report';
 import reports from 'istanbul-reports';
 import ts from 'typescript';
 
-const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
+const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 
 export async function combinedCoverage(directory) {
   const unit = coverage.createCoverageMap(readJson(join(directory, 'unit/coverage-final.json')));
@@ -15,7 +15,8 @@ export async function combinedCoverage(directory) {
   for (const file of readdirSync(join(directory, 'webkit'))) {
     if (/^webkit-\d+\.json$/.test(file)) webkit.merge(readJson(join(directory, 'webkit', file)));
   }
-  if (!unit.files().length || !webkit.files().length) throw new Error('Both unit and WebKit coverage are required. Run yarn test:coverage.');
+  if (!unit.files().length || !webkit.files().length)
+    throw new Error('Both unit and WebKit coverage are required. Run yarn test:coverage.');
   const sources = sourceMaps.createSourceMapStore();
   try {
     unit.merge(await sources.transformCoverage(webkit));
@@ -26,22 +27,31 @@ export async function combinedCoverage(directory) {
 }
 
 export function assertCoverageInventory(map, root) {
-  const reported = new Set(map.files().map(file => resolve(root, file)));
+  const reported = new Set(map.files().map((file) => resolve(root, file)));
   const missing = [];
-  for (const name of globSync(['src/**/*.{ts,tsx}', 'scripts/*.mjs'], { cwd: root, exclude: ['**/*.d.ts'] })) {
+  for (const name of globSync(['src/**/*.{ts,tsx}', 'scripts/*.mjs', 'scripts/release/*.mjs'], {
+    cwd: root,
+    exclude: ['**/*.d.ts'],
+  })) {
     const path = resolve(root, name);
     if (reported.has(path) || !statSync(path).isFile()) continue;
     if (!name.endsWith('.mjs')) {
       const { outputText } = ts.transpileModule(readFileSync(path, 'utf8'), {
         fileName: path,
-        compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, removeComments: true },
+        compilerOptions: {
+          target: ts.ScriptTarget.ES2023,
+          module: ts.ModuleKind.ESNext,
+          jsx: ts.JsxEmit.ReactJSX,
+          removeComments: true,
+        },
       });
       const emitted = outputText.trim();
       if (!emitted || emitted === 'export {};') continue;
     }
     missing.push(name);
   }
-  if (missing.length) throw new Error('Coverage is missing executable files:\n' + missing.sort().join('\n'));
+  if (missing.length)
+    throw new Error('Coverage is missing executable files:\n' + missing.sort().join('\n'));
 }
 
 export function reportCoverage(map, root, directory, floors) {
@@ -50,12 +60,14 @@ export function reportCoverage(map, root, directory, floors) {
   for (const [area, floor] of Object.entries(floors)) {
     const scoped = coverage.createCoverageMap({});
     for (const file of map.files()) {
-      if (relative(root, file).split(/[/\\]/)[0] === area) scoped.addFileCoverage(map.fileCoverageFor(file));
+      if (relative(root, file).split(/[/\\]/)[0] === area)
+        scoped.addFileCoverage(map.fileCoverageFor(file));
     }
     const lines = scoped.getCoverageSummary().lines;
     if (!lines.total) throw new Error(`No instrumented lines in ${area}`);
     const context = reporting.createContext({ dir: join(directory, area), coverageMap: scoped });
-    for (const format of ['html', 'lcovonly', 'json-summary']) reports.create(format).execute(context);
+    for (const format of ['html', 'lcovonly', 'json-summary'])
+      reports.create(format).execute(context);
     const result = `${area}: ${lines.covered}/${lines.total} lines covered (${lines.pct}%, minimum ${floor}%)`;
     if (100 * lines.covered < floor * lines.total) {
       console.error(result);

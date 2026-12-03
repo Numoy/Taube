@@ -1,31 +1,15 @@
 pub mod ai;
-pub mod ai_chat;
-mod ai_claude;
-mod ai_cloud;
-mod ai_grants;
-mod ai_inspection;
-mod ai_installed;
-mod ai_literals;
-mod ai_repair;
 pub mod assistant;
 pub mod completion_learning;
 pub mod credentials;
 pub mod database;
 pub mod datagrip;
-pub mod datagrip_batch;
-pub mod datagrip_credentials;
 pub mod ddl_export;
 pub mod definitions;
 mod diagnostics;
 pub mod grid;
 #[cfg(test)]
 extern crate self as fieldwork_lib;
-#[cfg(test)]
-mod ipc_database_tests;
-#[cfg(test)]
-mod ipc_tests;
-#[cfg(test)]
-mod ipc_transfer_tests;
 mod local_inference;
 mod mcp;
 pub mod pg_tools;
@@ -33,8 +17,6 @@ pub mod portable_project;
 #[cfg(test)]
 #[path = "../tests/support/mod.rs"]
 mod postgres_fixture;
-#[cfg(test)]
-mod project_creation_tests;
 pub mod project_sql;
 pub mod projects;
 pub mod result_export;
@@ -189,7 +171,7 @@ pub fn run() {
         })
         .on_page_load(|webview, event| {
             if matches!(event.event(), tauri::webview::PageLoadEvent::Started)
-                && let Some(sessions) = webview.try_state::<ai_claude::ClaudeTerminals>()
+                && let Some(sessions) = webview.try_state::<ai::claude::ClaudeTerminals>()
             {
                 sessions.close_window(webview.label());
             }
@@ -218,7 +200,7 @@ pub fn run() {
                     .state::<assistant::Assistant>()
                     .close_window(window.label());
                 window
-                    .state::<ai_claude::ClaudeTerminals>()
+                    .state::<ai::claude::ClaudeTerminals>()
                     .close_window(window.label());
                 let state = window.app_handle().state::<ProjectWindows>();
                 if let Ok(mut pending) = state.quit.lock() {
@@ -233,9 +215,9 @@ pub fn run() {
         .manage(pg_tools::ToolOperations::default())
         .manage(updates::Updates::default())
         .manage(assistant::Assistant::default())
-        .manage(ai_grants::Grants::default())
-        .manage(ai_claude::ClaudeTerminals::default())
-        .manage(ai_cloud::CloudState::default())
+        .manage(ai::grants::Grants::default())
+        .manage(ai::claude::ClaudeTerminals::default())
+        .manage(ai::cloud::CloudState::default())
         .manage(completion_learning::CompletionLearning::default())
         .invoke_handler(tauri::generate_handler![
             diagnostics::support_diagnostics,
@@ -246,13 +228,13 @@ pub fn run() {
             ipc::assistant::browse_onepassword,
             ipc::assistant::ai_inline,
             ipc::assistant::ai_chat,
-            ai_grants::installed_assistant_status,
-            ai_grants::configure_installed_assistant,
-            ai_claude::claude_terminal_start,
-            ai_claude::claude_terminal_write,
-            ai_claude::claude_terminal_read,
-            ai_claude::claude_terminal_resize,
-            ai_claude::claude_terminal_close,
+            ai::grants::installed_assistant_status,
+            ai::grants::configure_installed_assistant,
+            ai::claude::claude_terminal_start,
+            ai::claude::claude_terminal_write,
+            ai::claude::claude_terminal_read,
+            ai::claude::claude_terminal_resize,
+            ai::claude::claude_terminal_close,
             ipc::assistant::ai_cloud_status,
             ipc::assistant::configure_ai_cloud,
             ipc::assistant::assistant_status,

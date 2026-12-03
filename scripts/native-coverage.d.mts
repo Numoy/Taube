@@ -1,5 +1,12 @@
-export function resolveCoverageBinary(before: Map<string, number>, after: Map<string, number>): string;
-export function summarizeNativeCoverage(sourceRoot: string, productionReport: string, suiteReport: string): {
+export function resolveCoverageBinary(
+  before: Map<string, number>,
+  after: Map<string, number>,
+): string;
+export function summarizeNativeCoverage(
+  sourceRoot: string,
+  productionReport: string,
+  suiteReport: string,
+): {
   lcov: string;
   summary: {
     covered: number;

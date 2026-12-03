@@ -43,8 +43,8 @@ yarn install --immutable
 BIRDSQL_CREDENTIAL_BROKER="$PWD/.tools/birdsql-distribution/credentials/birdsql-credentials" FIELDWORK_POSTGRES_BIN="$(brew --prefix postgresql@17)/bin" RUST_TEST_THREADS=2 CARGO_BUILD_JOBS=2 yarn verify
 yarn exec playwright install webkit
 yarn test:ui
-yarn node scripts/test-credential-broker.mjs --distribution
-yarn node scripts/test-credential-broker.mjs --distribution --installed-helper
+yarn node scripts/release/test-credential-broker.mjs --distribution
+yarn node scripts/release/test-credential-broker.mjs --distribution --installed-helper
 CARGO_BUILD_JOBS=2 yarn distribution build
 yarn distribution notarize
 yarn distribution updater --notes "docs/releases/$(node scripts/version.mjs check).txt"

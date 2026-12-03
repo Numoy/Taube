@@ -1,9 +1,11 @@
 import { expect, test } from './fixture';
 import { gridCell, openEditableGrid } from './gridSupport';
 
-test('resizing the grid keeps the row-number gutter fixed before viewport measurements update', async ({ page }) => {
+test('resizing the grid keeps the row-number gutter fixed before viewport measurements update', async ({
+  page,
+}) => {
   await openEditableGrid(page, false, 1203);
-  const width = await page.locator('.editable-grid').evaluate(element => {
+  const width = await page.locator('.editable-grid').evaluate((element) => {
     const grid = element as HTMLElement;
     const previous = grid.style.width;
     grid.style.width = `${grid.clientWidth + 200}px`;
@@ -14,12 +16,15 @@ test('resizing the grid keeps the row-number gutter fixed before viewport measur
   expect(width).toBe(40);
 });
 
-test('result grid keeps its row density and a single compact editing strip in both themes', async ({ page }) => {
+test('result grid keeps its row density and a single compact editing strip in both themes', async ({
+  page,
+}) => {
   await openEditableGrid(page, false, 1203);
   await page.setViewportSize({ width: 1512, height: 890 });
   for (const theme of ['dark', 'light']) {
-    if (theme === 'light') await page.getByRole('button', { name: 'Switch to light theme', exact: true }).click();
-    const metrics = await page.locator('.editable-results').evaluate(element => {
+    if (theme === 'light')
+      await page.getByRole('button', { name: 'Switch to light theme', exact: true }).click();
+    const metrics = await page.locator('.editable-results').evaluate((element) => {
       const rect = (selector: string) => element.querySelector(selector)!.getBoundingClientRect();
       return {
         row: rect('tbody tr').height,
@@ -33,7 +38,9 @@ test('result grid keeps its row density and a single compact editing strip in bo
         filterTop: rect('.result-search').top,
         toolbarTop: rect('.grid-edit-toolbar').top,
         cornerLayer: Number(getComputedStyle(element.querySelector('thead .row-number')!).zIndex),
-        rowNumberLayer: Number(getComputedStyle(element.querySelector('tbody .row-number')!).zIndex),
+        rowNumberLayer: Number(
+          getComputedStyle(element.querySelector('tbody .row-number')!).zIndex,
+        ),
       };
     });
     expect(metrics.row).toBe(27);
@@ -54,7 +61,13 @@ test('result grid keeps its row density and a single compact editing strip in bo
   }
   await page.setViewportSize({ width: 900, height: 680 });
   const pagination = page.getByRole('toolbar', { name: 'Result pagination', exact: true });
-  await expect(pagination.getByText('1,203 rows · Server sorting/paging', { exact: true })).toBeInViewport();
-  await expect(page.getByRole('button', { name: 'Commit transaction', exact: true })).toBeInViewport();
-  await expect(page.getByRole('textbox', { name: 'Filter result rows', exact: true })).toBeInViewport();
+  await expect(
+    pagination.getByText('1,203 rows · Server sorting/paging', { exact: true }),
+  ).toBeInViewport();
+  await expect(
+    page.getByRole('button', { name: 'Commit transaction', exact: true }),
+  ).toBeInViewport();
+  await expect(
+    page.getByRole('textbox', { name: 'Filter result rows', exact: true }),
+  ).toBeInViewport();
 });

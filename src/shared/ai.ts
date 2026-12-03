@@ -3,10 +3,17 @@ import type { ForeignKeyInfo, SecretSource, TableInfo } from './types';
 export type InstalledAssistantId = 'codex' | 'gemini' | 'claude';
 export type AiProviderChoice = 'local' | 'cloud' | InstalledAssistantId;
 export type AiInlineProvider = { kind: 'local'; modelId: string } | { kind: 'cloud' };
-export type AiProvider = AiInlineProvider | { kind: 'installed'; provider: Exclude<InstalledAssistantId, 'claude'>; revision: number };
+export type AiProvider =
+  | AiInlineProvider
+  | { kind: 'installed'; provider: Exclude<InstalledAssistantId, 'claude'>; revision: number };
 export interface InstalledAssistantStatus {
   revision: number;
-  providers: { id: InstalledAssistantId; revision: number; installed: boolean; approved: boolean }[];
+  providers: {
+    id: InstalledAssistantId;
+    revision: number;
+    installed: boolean;
+    approved: boolean;
+  }[];
 }
 export interface AiSchemaContext {
   tables: TableInfo[];
@@ -23,7 +30,10 @@ export interface AiInlineResponse {
   elapsedMs: number;
   skipped: boolean;
 }
-export interface AiChatMessage { role: 'user' | 'assistant'; content: string }
+export interface AiChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
 export interface AiChatRequest extends AiSchemaContext {
   messages: AiChatMessage[];
   previousRelations?: Pick<TableInfo, 'schema' | 'name'>[];
@@ -42,8 +52,13 @@ export interface AiChatResponse {
   schemaInspected: boolean;
   catalogTableCount: number | null;
 }
-export type AiChatPhase = 'schema' | 'discover' | 'inspect' | 'generate' | 'review' | 'validate' | 'repair';
-export interface AiChatDelta { requestId: string; text: string; phase?: AiChatPhase }
+export type AiChatPhase =
+  'schema' | 'discover' | 'inspect' | 'generate' | 'review' | 'validate' | 'repair';
+export interface AiChatDelta {
+  requestId: string;
+  text: string;
+  phase?: AiChatPhase;
+}
 export interface AiCloudConfig {
   enabled: boolean;
   baseUrl: string;

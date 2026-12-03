@@ -3,21 +3,21 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: daily
+      interval: weekly
     groups:
       javascript-minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: cargo
     directory: /src-tauri
     schedule:
-      interval: daily
+      interval: weekly
     groups:
       rust-minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: daily
+      interval: weekly
     groups:
       actions-minor-and-patch:
         update-types: [minor, patch]

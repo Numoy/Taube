@@ -2,11 +2,30 @@ import type { RecoveredGridEdits } from './recovery';
 
 export type TlsMode = 'disable' | 'prefer' | 'verify' | 'verifyca' | 'require';
 export type ChannelBindingMode = 'disable' | 'prefer' | 'require';
-export type SecretSource = { provider: 'onepassword'; reference: string; account: string } | { provider: 'environment'; variable: string };
-export interface CredentialSources { databasePassword?: SecretSource | null; sshPassword?: SecretSource | null; sshPassphrase?: SecretSource | null }
-export interface PasswordManagerStatus { onepasswordAvailable: boolean; onepasswordVersion: string | null; message: string; onepasswordAgentSocket: string; onepasswordAgentAvailable: boolean }
-export interface SecretChoice { id: string; label: string; reference: string | null }
-export interface SecretBrowseResult { kind: 'vaults' | 'items' | 'fields'; choices: SecretChoice[] }
+export type SecretSource =
+  | { provider: 'onepassword'; reference: string; account: string }
+  | { provider: 'environment'; variable: string };
+export interface CredentialSources {
+  databasePassword?: SecretSource | null;
+  sshPassword?: SecretSource | null;
+  sshPassphrase?: SecretSource | null;
+}
+export interface PasswordManagerStatus {
+  onepasswordAvailable: boolean;
+  onepasswordVersion: string | null;
+  message: string;
+  onepasswordAgentSocket: string;
+  onepasswordAgentAvailable: boolean;
+}
+export interface SecretChoice {
+  id: string;
+  label: string;
+  reference: string | null;
+}
+export interface SecretBrowseResult {
+  kind: 'vaults' | 'items' | 'fields';
+  choices: SecretChoice[];
+}
 export type SshAuthMode = 'agent' | 'key' | 'password';
 export interface SshConfig {
   enabled: boolean;
@@ -100,8 +119,16 @@ export interface DatabaseTypeInfo {
   kind: string;
   values: string[];
 }
-export type CatalogLoadRequest = { mode: 'summary' } | { mode: 'full' } | { mode: 'details'; tables: { schema: string; name: string }[]; schemas: string[] };
-export interface CatalogState { complete: boolean; loadedTables: string[]; loadedSchemas: string[]; stale?: boolean }
+export type CatalogLoadRequest =
+  | { mode: 'summary' }
+  | { mode: 'full' }
+  | { mode: 'details'; tables: { schema: string; name: string }[]; schemas: string[] };
+export interface CatalogState {
+  complete: boolean;
+  loadedTables: string[];
+  loadedSchemas: string[];
+  stale?: boolean;
+}
 export interface SchemaInfo {
   catalog?: CatalogState;
   schemas: string[];
@@ -134,7 +161,10 @@ export interface GridDescriptor {
   columns: GridColumn[];
 }
 export type GridValue = { kind: 'value'; value: string } | { kind: 'null' } | { kind: 'default' };
-export type GridChange = { kind: 'update'; row: number; values: { column: number; value: GridValue }[] } | { kind: 'delete'; row: number } | { kind: 'insert'; values: { column: number; value: GridValue }[] };
+export type GridChange =
+  | { kind: 'update'; row: number; values: { column: number; value: GridValue }[] }
+  | { kind: 'delete'; row: number }
+  | { kind: 'insert'; values: { column: number; value: GridValue }[] };
 export interface TransactionStatus {
   state: 'idle' | 'transaction' | 'failed';
   gridPending: boolean;
@@ -157,14 +187,17 @@ export interface GridSort {
   column: number;
   direction: 'asc' | 'desc';
 }
-export type GridFilterOperator = 'eq' | 'neq' | 'contains' | 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'isNull' | 'isNotNull';
+export type GridFilterOperator =
+  'eq' | 'neq' | 'contains' | 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'isNull' | 'isNotNull';
 export interface GridFilter {
   column: number;
   operator: GridFilterOperator;
   value?: string;
   upper?: string;
 }
-export interface GridRestoreFilter extends Omit<GridFilter, 'column'> { column: string }
+export interface GridRestoreFilter extends Omit<GridFilter, 'column'> {
+  column: string;
+}
 export interface ResultExportRequest {
   exportId: string;
   format: 'csv' | 'json';
@@ -173,8 +206,16 @@ export interface ResultExportRequest {
   columns?: string[];
   rows?: unknown[][];
 }
-export interface ResultExportProgress { exportId: string; rows: number; bytes: number }
-export interface ResultExportResult { path: string; rows: number; bytes: number }
+export interface ResultExportProgress {
+  exportId: string;
+  rows: number;
+  bytes: number;
+}
+export interface ResultExportResult {
+  path: string;
+  rows: number;
+  bytes: number;
+}
 export interface GridPage {
   token: string;
   offset: number;
@@ -228,8 +269,15 @@ export interface AppError {
   position?: number;
 }
 export type Reply<T> = { ok: true; value: T } | { ok: false; error: AppError };
-export interface SqlFile { path: string; name: string; sql: string }
-export interface SavedSqlFile { path: string; name: string }
+export interface SqlFile {
+  path: string;
+  name: string;
+  sql: string;
+}
+export interface SavedSqlFile {
+  path: string;
+  name: string;
+}
 export interface EditorViewState {
   ranges: { anchor: number; head: number }[];
   mainIndex: number;
@@ -312,7 +360,11 @@ export interface ObjectDefinitionTarget {
   arguments?: string;
   routineKind?: 'function' | 'procedure' | 'aggregate' | 'window';
 }
-export interface ObjectDefinitionDeclaration { target: ObjectDefinitionTarget; from: number; to: number }
+export interface ObjectDefinitionDeclaration {
+  target: ObjectDefinitionTarget;
+  from: number;
+  to: number;
+}
 export interface ObjectDefinition {
   target: ObjectDefinitionTarget;
   title: string;
@@ -322,14 +374,45 @@ export interface ObjectDefinition {
   declarations: ObjectDefinitionDeclaration[];
   warnings: string[];
 }
-export interface ObjectUsage { target: ObjectDefinitionTarget; label: string; kind: string; description: string }
-export interface ObjectUsages { target: ObjectDefinitionTarget; entries: ObjectUsage[]; warnings: string[] }
-export interface ProjectSqlFile { path: string; name: string; sql: string }
-export interface ProjectSqlFiles { projectId: string; roots: string[]; files: ProjectSqlFile[]; aliases: Record<string, string>; warnings: string[]; truncated: boolean }
-export interface ProjectSqlFileRead extends ProjectSqlFile { projectId: string }
+export interface ObjectUsage {
+  target: ObjectDefinitionTarget;
+  label: string;
+  kind: string;
+  description: string;
+}
+export interface ObjectUsages {
+  target: ObjectDefinitionTarget;
+  entries: ObjectUsage[];
+  warnings: string[];
+}
+export interface ProjectSqlFile {
+  path: string;
+  name: string;
+  sql: string;
+}
+export interface ProjectSqlFiles {
+  projectId: string;
+  roots: string[];
+  files: ProjectSqlFile[];
+  aliases: Record<string, string>;
+  warnings: string[];
+  truncated: boolean;
+}
+export interface ProjectSqlFileRead extends ProjectSqlFile {
+  projectId: string;
+}
 export interface UpdateStatus {
   revision: number;
-  phase: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'preparing' | 'installing' | 'error';
+  phase:
+    | 'idle'
+    | 'checking'
+    | 'current'
+    | 'available'
+    | 'downloading'
+    | 'ready'
+    | 'preparing'
+    | 'installing'
+    | 'error';
   currentVersion: string;
   availableVersion: string | null;
   notes: string | null;
@@ -349,38 +432,96 @@ export interface LocalModelStatus {
   downloaded: number;
   error: string | null;
 }
-export interface AssistantStatus { models: LocalModelStatus[]; busy: boolean; memoryGB: number }
+export interface AssistantStatus {
+  models: LocalModelStatus[];
+  busy: boolean;
+  memoryGB: number;
+}
 export type AssistantMode = 'generate' | 'explain' | 'fix' | 'modify';
-export interface QueryAssistantRequest { automatic: boolean; prompt: string; tables: TableInfo[]; foreignKeys: ForeignKeyInfo[]; currentSql: string | null; connectionId: string | null; searchPath: string[]; mode?: AssistantMode; errorContext?: string | null }
-export interface QuerySuggestion { sql: string; modelId: string; elapsedMs: number; validated: boolean; contextTables: TableInfo[]; mode?: AssistantMode; explanation?: string | null }
+export interface QueryAssistantRequest {
+  automatic: boolean;
+  prompt: string;
+  tables: TableInfo[];
+  foreignKeys: ForeignKeyInfo[];
+  currentSql: string | null;
+  connectionId: string | null;
+  searchPath: string[];
+  mode?: AssistantMode;
+  errorContext?: string | null;
+}
+export interface QuerySuggestion {
+  sql: string;
+  modelId: string;
+  elapsedMs: number;
+  validated: boolean;
+  contextTables: TableInfo[];
+  mode?: AssistantMode;
+  explanation?: string | null;
+}
 export interface BirdSQLApi {
   supportDiagnostics(): Promise<Reply<import('./diagnostics').SupportDiagnostics>>;
   exportSupportDiagnostics(): Promise<Reply<boolean>>;
-  aiInline(requestId: string, provider: import('./ai').AiInlineProvider, request: import('./ai').AiInlineRequest): Promise<Reply<import('./ai').AiInlineResponse>>;
-  aiChat(requestId: string, provider: import('./ai').AiProvider, request: import('./ai').AiChatRequest): Promise<Reply<import('./ai').AiChatResponse>>;
+  aiInline(
+    requestId: string,
+    provider: import('./ai').AiInlineProvider,
+    request: import('./ai').AiInlineRequest,
+  ): Promise<Reply<import('./ai').AiInlineResponse>>;
+  aiChat(
+    requestId: string,
+    provider: import('./ai').AiProvider,
+    request: import('./ai').AiChatRequest,
+  ): Promise<Reply<import('./ai').AiChatResponse>>;
   installedAssistantStatus(): Promise<Reply<import('./ai').InstalledAssistantStatus>>;
-  configureInstalledAssistant(provider: import('./ai').InstalledAssistantId, approved: boolean, expectedRevision: number): Promise<Reply<import('./ai').InstalledAssistantStatus>>;
+  configureInstalledAssistant(
+    provider: import('./ai').InstalledAssistantId,
+    approved: boolean,
+    expectedRevision: number,
+  ): Promise<Reply<import('./ai').InstalledAssistantStatus>>;
   aiCloudStatus(): Promise<Reply<import('./ai').AiCloudStatus>>;
-  configureAiCloud(config: import('./ai').AiCloudConfig, sessionApiKey: string | null, expectedRevision: number): Promise<Reply<import('./ai').AiCloudStatus>>;
+  configureAiCloud(
+    config: import('./ai').AiCloudConfig,
+    sessionApiKey: string | null,
+    expectedRevision: number,
+  ): Promise<Reply<import('./ai').AiCloudStatus>>;
   onAiChatDelta(listener: (event: import('./ai').AiChatDelta) => void): Promise<() => void>;
   openConnectionHelp(provider: string): Promise<Reply<void>>;
   openPasswordManagerHelp(topic: 'cli' | 'ssh'): Promise<Reply<void>>;
   passwordManagerStatus(includeAgent?: boolean): Promise<Reply<PasswordManagerStatus>>;
-  browseOnepassword(request: { account: string; vaultId: string | null; itemId: string | null }): Promise<Reply<SecretBrowseResult>>;
+  browseOnepassword(request: {
+    account: string;
+    vaultId: string | null;
+    itemId: string | null;
+  }): Promise<Reply<SecretBrowseResult>>;
   assistantStatus(): Promise<Reply<AssistantStatus>>;
   downloadAssistantModel(requestId: string, modelId: string): Promise<Reply<void>>;
   removeAssistantModel(requestId: string, modelId: string): Promise<Reply<void>>;
   cancelAssistant(requestId: string): Promise<Reply<void>>;
-  generateQuery(requestId: string, modelId: string, request: QueryAssistantRequest): Promise<Reply<QuerySuggestion>>;
+  generateQuery(
+    requestId: string,
+    modelId: string,
+    request: QueryAssistantRequest,
+  ): Promise<Reply<QuerySuggestion>>;
   projectSqlFiles(openPaths?: string[]): Promise<Reply<ProjectSqlFiles>>;
   addProjectSqlFolder(): Promise<Reply<ProjectSqlFiles>>;
   removeProjectSqlFolder(path: string): Promise<Reply<ProjectSqlFiles>>;
   readProjectSqlFile(path: string): Promise<Reply<ProjectSqlFileRead>>;
   loadCompletionLearning(): Promise<Reply<CompletionLearningState>>;
-  recordCompletionSelection(scope: string, context: string, candidate: string, selectionId: string): Promise<Reply<CompletionLearningState>>;
-  configureCompletionLearning(enabled: boolean | null, reset: boolean): Promise<Reply<CompletionLearningState>>;
+  recordCompletionSelection(
+    scope: string,
+    context: string,
+    candidate: string,
+    selectionId: string,
+  ): Promise<Reply<CompletionLearningState>>;
+  configureCompletionLearning(
+    enabled: boolean | null,
+    reset: boolean,
+  ): Promise<Reply<CompletionLearningState>>;
   openSqlFile(): Promise<Reply<SqlFile | null>>;
-  saveSqlFile(path: string | null, sql: string, baseline: Pick<SqlFile, 'path' | 'sql'> | null): Promise<Reply<SavedSqlFile | null>>;
+  saveSqlFile(
+    path: string | null,
+    sql: string,
+    baseline: Pick<SqlFile, 'path' | 'sql'> | null,
+  ): Promise<Reply<SavedSqlFile | null>>;
   copyText(text: string): Promise<Reply<void>>;
   readText(): Promise<Reply<string>>;
   connect(config: ConnectionConfig): Promise<Reply<ConnectionInfo>>;
@@ -388,13 +529,32 @@ export interface BirdSQLApi {
   disconnect(): Promise<Reply<void>>;
   schema(request?: CatalogLoadRequest): Promise<Reply<SchemaInfo>>;
   setSearchPath(searchPath: string | null): Promise<Reply<string[]>>;
-  introspectSource(config: ConnectionConfig, request?: CatalogLoadRequest): Promise<Reply<SchemaInfo>>;
-  objectDefinition(config: ConnectionConfig, target: ObjectDefinitionTarget): Promise<Reply<ObjectDefinition>>;
-  objectUsages(config: ConnectionConfig, target: ObjectDefinitionTarget): Promise<Reply<ObjectUsages>>;
-  introspectTable(config: ConnectionConfig, schema: string, table: string): Promise<Reply<TableInfo | null>>;
+  introspectSource(
+    config: ConnectionConfig,
+    request?: CatalogLoadRequest,
+  ): Promise<Reply<SchemaInfo>>;
+  objectDefinition(
+    config: ConnectionConfig,
+    target: ObjectDefinitionTarget,
+  ): Promise<Reply<ObjectDefinition>>;
+  objectUsages(
+    config: ConnectionConfig,
+    target: ObjectDefinitionTarget,
+  ): Promise<Reply<ObjectUsages>>;
+  introspectTable(
+    config: ConnectionConfig,
+    schema: string,
+    table: string,
+  ): Promise<Reply<TableInfo | null>>;
   execute(sql: string): Promise<Reply<QueryResult>>;
   openTable(schema: string, table: string): Promise<Reply<QueryResult>>;
-  gridPage(token: string, offset: number, limit: number, sort: GridSort[], filters?: GridFilter[]): Promise<Reply<QueryResult>>;
+  gridPage(
+    token: string,
+    offset: number,
+    limit: number,
+    sort: GridSort[],
+    filters?: GridFilter[],
+  ): Promise<Reply<QueryResult>>;
   refreshGridResult(resultId: string): Promise<Reply<QueryResult>>;
   describeGridResult(resultId: string): Promise<Reply<GridRestoreSpec>>;
   restoreGridResult(spec: GridRestoreSpec): Promise<Reply<QueryResult>>;
@@ -404,20 +564,38 @@ export interface BirdSQLApi {
   finishTransaction(commit: boolean): Promise<Reply<TransactionStatus>>;
   cancel(): Promise<Reply<boolean>>;
   chooseSshKey(): Promise<Reply<string | null>>;
-  backupDatabase(requestId: string, config: ConnectionConfig, options: BackupOptions): Promise<Reply<DdlExportResult | null>>;
+  backupDatabase(
+    requestId: string,
+    config: ConnectionConfig,
+    options: BackupOptions,
+  ): Promise<Reply<DdlExportResult | null>>;
   serverActivity(config: ConnectionConfig): Promise<Reply<ServerActivity>>;
-  signalServerBackend(config: ConnectionConfig, signal: BackendSignal): Promise<Reply<ServerActivity>>;
+  signalServerBackend(
+    config: ConnectionConfig,
+    signal: BackendSignal,
+  ): Promise<Reply<ServerActivity>>;
   chooseBackupFile(): Promise<Reply<BackupFile | null>>;
   chooseBackupDirectory(): Promise<Reply<BackupFile | null>>;
   listBackupContents(file: BackupFile, toolPath: string | null): Promise<Reply<BackupEntry[]>>;
-  restoreDatabase(requestId: string, config: ConnectionConfig, options: RestoreOptions): Promise<Reply<RestoreResult>>;
+  restoreDatabase(
+    requestId: string,
+    config: ConnectionConfig,
+    options: RestoreOptions,
+  ): Promise<Reply<RestoreResult>>;
   cancelDatabaseTool(requestId: string): Promise<Reply<boolean>>;
-  exportDdl(config: ConnectionConfig, options: DdlExportOptions): Promise<Reply<DdlExportResult | null>>;
+  exportDdl(
+    config: ConnectionConfig,
+    options: DdlExportOptions,
+  ): Promise<Reply<DdlExportResult | null>>;
   exportResult(request: ResultExportRequest): Promise<Reply<ResultExportResult | null>>;
   cancelResultExport(exportId: string): Promise<Reply<boolean>>;
   exportCsv(csv: string): Promise<Reply<boolean>>;
   loadCredentials(profileId: string, config: ConnectionConfig): Promise<Reply<CredentialSecrets>>;
-  saveCredentials(profileId: string, config: ConnectionConfig, secrets: CredentialSecrets): Promise<Reply<void>>;
+  saveCredentials(
+    profileId: string,
+    config: ConnectionConfig,
+    secrets: CredentialSecrets,
+  ): Promise<Reply<void>>;
   deleteCredentials(profileId: string): Promise<Reply<void>>;
   importDataGripCredentials(profileIds: string[]): Promise<Reply<DataGripCredentialImportStatus[]>>;
   loadProfiles(): Promise<Reply<ImportedSource[]>>;
@@ -426,7 +604,10 @@ export interface BirdSQLApi {
   saveWorkspace(workspace: WorkspaceState): Promise<Reply<WorkspaceState>>;
   openProjectWindow(id: string): Promise<Reply<WorkspaceState>>;
   switchProject(id: string): Promise<Reply<WorkspaceState | null>>;
-  createProject(project: ProjectWorkspace, separateWindow: boolean): Promise<Reply<ProjectCreation>>;
+  createProject(
+    project: ProjectWorkspace,
+    separateWindow: boolean,
+  ): Promise<Reply<ProjectCreation>>;
   exportProjectPackage(packageValue: PortableProject): Promise<Reply<boolean>>;
   importProjectPackage(): Promise<Reply<PortableProject | null>>;
   renameProject(name: string): Promise<Reply<WorkspaceState>>;
@@ -462,17 +643,70 @@ export interface ConfigurationCandidate {
   count: number;
 }
 
-export type DdlScope = { kind: 'database' } | { kind: 'schema'; schema: string } | { kind: 'table'; schema: string; table: string };
-export interface DdlExportOptions { scope: DdlScope; includeOwner: boolean; includePrivileges: boolean; pgDumpPath: string | null }
-export interface DdlExportResult { path: string; bytes: number; warnings: string }
+export type DdlScope =
+  | { kind: 'database' }
+  | { kind: 'schema'; schema: string }
+  | { kind: 'table'; schema: string; table: string };
+export interface DdlExportOptions {
+  scope: DdlScope;
+  includeOwner: boolean;
+  includePrivileges: boolean;
+  pgDumpPath: string | null;
+}
+export interface DdlExportResult {
+  path: string;
+  bytes: number;
+  warnings: string;
+}
 
-export interface ServerBackend { pid: number; user: string; database: string; application: string; client: string; state: string; wait: string; stateSeconds: number; transactionSeconds: number | null; blockedBy: number[]; query: string }
-export interface ServerActivity { signalled: boolean | null; backends: ServerBackend[] }
-export interface BackendSignal { pid: number; terminate: boolean }
+export interface ServerBackend {
+  pid: number;
+  user: string;
+  database: string;
+  application: string;
+  client: string;
+  state: string;
+  wait: string;
+  stateSeconds: number;
+  transactionSeconds: number | null;
+  blockedBy: number[];
+  query: string;
+}
+export interface ServerActivity {
+  signalled: boolean | null;
+  backends: ServerBackend[];
+}
+export interface BackendSignal {
+  pid: number;
+  terminate: boolean;
+}
 export type BackupContent = 'all' | 'schema' | 'data';
 export type BackupFormat = 'plain' | 'custom' | 'tar' | 'directory';
-export interface BackupOptions extends DdlExportOptions { content: BackupContent; format: BackupFormat; jobs?: number | null; globals?: boolean }
-export interface BackupFile { path: string; format: BackupFormat; bytes: number }
-export interface RestoreOptions { file: BackupFile; content: BackupContent; clean: boolean; includeOwner: boolean; includePrivileges: boolean; toolPath: string | null; jobs?: number | null; selected?: number[] | null }
-export interface BackupEntry { id: number; label: string }
-export interface RestoreResult { warnings: string }
+export interface BackupOptions extends DdlExportOptions {
+  content: BackupContent;
+  format: BackupFormat;
+  jobs?: number | null;
+  globals?: boolean;
+}
+export interface BackupFile {
+  path: string;
+  format: BackupFormat;
+  bytes: number;
+}
+export interface RestoreOptions {
+  file: BackupFile;
+  content: BackupContent;
+  clean: boolean;
+  includeOwner: boolean;
+  includePrivileges: boolean;
+  toolPath: string | null;
+  jobs?: number | null;
+  selected?: number[] | null;
+}
+export interface BackupEntry {
+  id: number;
+  label: string;
+}
+export interface RestoreResult {
+  warnings: string;
+}

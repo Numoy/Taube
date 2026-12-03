@@ -1,10 +1,15 @@
 import { connect, editorText, expect, test } from './fixture';
 
-test('font size supports sequential typing while incomplete and invalid drafts never replace valid preferences', async ({ page }) => {
+test('font size supports sequential typing while incomplete and invalid drafts never replace valid preferences', async ({
+  page,
+}) => {
   await page.keyboard.press('Meta+,');
   const dialog = page.getByRole('dialog', { name: 'Preferences', exact: true });
   const fontSize = dialog.getByLabel('Editor font size', { exact: true });
-  const storedSize = () => page.evaluate(() => JSON.parse(localStorage.getItem('birdsql-preferences')!).editorFontSize as number);
+  const storedSize = () =>
+    page.evaluate(
+      () => JSON.parse(localStorage.getItem('birdsql-preferences')!).editorFontSize as number,
+    );
   await fontSize.click();
   await fontSize.press('Meta+A');
   await fontSize.pressSequentially('15');
@@ -38,7 +43,9 @@ test('font size supports sequential typing while incomplete and invalid drafts n
   await expect.poll(storedSize).toBe(13);
 });
 
-test('workspace preferences persist and restore the editor and interface after restart', async ({ page }) => {
+test('workspace preferences persist and restore the editor and interface after restart', async ({
+  page,
+}) => {
   await page.keyboard.press('Meta+,');
   const dialog = page.getByRole('dialog', { name: 'Preferences', exact: true });
   await expect(dialog).toBeVisible();
@@ -54,7 +61,9 @@ test('workspace preferences persist and restore the editor and interface after r
   await page.keyboard.press('Meta+,');
   await expect(dialog.getByLabel('Editor font size', { exact: true })).toHaveValue('18');
   await expect(dialog.getByLabel('Default rows per page', { exact: true })).toHaveValue('1000');
-  await expect(dialog.getByLabel('Run with no SQL selected', { exact: true })).toHaveValue('statement');
+  await expect(dialog.getByLabel('Run with no SQL selected', { exact: true })).toHaveValue(
+    'statement',
+  );
   await dialog.getByRole('button', { name: 'SQL completion', exact: true }).click();
   await expect(dialog.getByLabel('Learn from selected suggestions')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -70,28 +79,60 @@ test('explicit SQL selection takes priority over the whole-script preference', a
   await editorText(page, 'SELECT 101;\nSELECT 202;');
   await page.keyboard.press('Shift+Home');
   await page.keyboard.press('Meta+Enter');
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed.at(-1))).toBe('SELECT 202;');
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (
+          window as unknown as { __fieldworkTest: { executed: string[] } }
+        ).__fieldworkTest.executed.at(-1),
+      ),
+    )
+    .toBe('SELECT 202;');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Meta+Enter');
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed.at(-1))).toBe('SELECT 101;\nSELECT 202;');
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (
+          window as unknown as { __fieldworkTest: { executed: string[] } }
+        ).__fieldworkTest.executed.at(-1),
+      ),
+    )
+    .toBe('SELECT 101;\nSELECT 202;');
 });
 
-test('connection policy and environment travel with the connection and remain visible', async ({ page }) => {
+test('connection policy and environment travel with the connection and remain visible', async ({
+  page,
+}) => {
   await page.getByRole('button', { name: 'Connect database' }).click();
   const manager = page.getByRole('dialog', { name: 'Data Sources', exact: true });
   await manager.getByLabel('Connection name', { exact: true }).fill('Protected production');
   await manager.getByLabel('Connection environment', { exact: true }).selectOption('production');
   await expect(manager.getByLabel('Read-only connection', { exact: true })).toBeChecked();
   await manager.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __fieldworkTest: { connected: { environment?: string; readOnly?: boolean }[] } }).__fieldworkTest.connected.at(-1))).toMatchObject({ environment: 'production', readOnly: true });
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (
+          window as unknown as {
+            __fieldworkTest: { connected: { environment?: string; readOnly?: boolean }[] };
+          }
+        ).__fieldworkTest.connected.at(-1),
+      ),
+    )
+    .toMatchObject({ environment: 'production', readOnly: true });
   const source = page.getByRole('button', { name: 'Choose data source', exact: true });
   await expect(source).toContainText('Prod');
   await source.click();
   await page.getByRole('textbox', { name: 'Search data sources', exact: true }).fill('production');
-  await expect(page.getByRole('menuitemcheckbox', { name: /Protected production/ })).toContainText('Read only');
+  await expect(page.getByRole('menuitemcheckbox', { name: /Protected production/ })).toContainText(
+    'Read only',
+  );
 });
 
-test('saved read-only changes do not label an existing writable session as protected', async ({ page }) => {
+test('saved read-only changes do not label an existing writable session as protected', async ({
+  page,
+}) => {
   await connect(page);
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Data Sources…', exact: true }).click();
@@ -103,11 +144,21 @@ test('saved read-only changes do not label an existing writable session as prote
   const source = page.getByRole('button', { name: 'Choose data source', exact: true });
   await expect(source.locator('.readonly-badge')).toHaveCount(0);
   await source.click();
-  await expect(page.getByRole('menuitemcheckbox', { name: /Verification workspace/ })).toContainText('Read only');
-  expect(await page.evaluate(() => (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest.connected.length)).toBe(1);
+  await expect(
+    page.getByRole('menuitemcheckbox', { name: /Verification workspace/ }),
+  ).toContainText('Read only');
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest
+          .connected.length,
+    ),
+  ).toBe(1);
 });
 
-test('MCP database access is off by default and saved only when enabled in Data Sources', async ({ page }) => {
+test('MCP database access is off by default and saved only when enabled in Data Sources', async ({
+  page,
+}) => {
   await connect(page);
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Data Sources…', exact: true }).click();
@@ -117,6 +168,18 @@ test('MCP database access is off by default and saved only when enabled in Data 
   await access.check();
   await manager.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(manager.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
-  await expect.poll(() => page.evaluate(() => JSON.stringify(localStorage)).then(saved => saved.includes('mcpAccess'))).toBe(true);
-  expect(await page.evaluate(() => (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest.connected.length)).toBe(1);
+  await expect
+    .poll(() =>
+      page
+        .evaluate(() => JSON.stringify(localStorage))
+        .then((saved) => saved.includes('mcpAccess')),
+    )
+    .toBe(true);
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest
+          .connected.length,
+    ),
+  ).toBe(1);
 });

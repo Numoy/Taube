@@ -188,7 +188,7 @@ async fn details(
             complete: false,
             loaded_tables: relations
                 .iter()
-                .map(|table| serde_json::to_string(&[&table.schema, &table.name]).unwrap())
+                .map(|table| serde_json::json!([&table.schema, &table.name]).to_string())
                 .collect(),
             loaded_schemas: schemas,
             stale: false,

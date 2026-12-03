@@ -1,7 +1,5 @@
 BirdSQL
 
-The application name requested by the user.
-
 An original bird silhouette represents a light, focused PostgreSQL desktop tool. Its three wing feathers are horizontal table-row shapes, connecting the bird to SQL results. A mint beak provides a small recognizable accent. The supplied SVG artwork is original rather than a stock or borrowed product logo.
 
 Palette
@@ -14,7 +12,7 @@ Palette
 Assets
   birdsql-icon.svg: native app-icon source with transparent outer canvas
   ../src/renderer/assets/birdsql-mark.svg: simplified 32px UI mark
-  ../src-tauri/icons: generated PNG, ICNS and platform icon families
+  ../src-tauri/icons: application PNG, ICNS and SVG icon assets
   BirdSQL-brand.png: identity preview
 
 Compatibility

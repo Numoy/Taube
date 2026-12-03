@@ -1,7 +1,9 @@
 import { expect, test } from './fixture';
 import { cellMenu, gridCell, menuAction, openEditableGrid } from './gridSupport';
 
-test('an open grid menu keeps its highlighted action through a workspace rerender and Escape restores the cell', async ({ page }) => {
+test('an open grid menu keeps its highlighted action through a workspace rerender and Escape restores the cell', async ({
+  page,
+}) => {
   await openEditableGrid(page);
   await cellMenu(page, 0, 1);
   const menu = page.getByRole('menu', { name: 'Result cell actions', exact: true });
@@ -15,7 +17,9 @@ test('an open grid menu keeps its highlighted action through a workspace rerende
   await expect(gridCell(page, 0, 1)).toBeFocused();
 });
 
-test('a menu shortcut acts on the grid selection and retains its clipboard value', async ({ page }) => {
+test('a menu shortcut acts on the grid selection and retains its clipboard value', async ({
+  page,
+}) => {
   await openEditableGrid(page);
   await cellMenu(page, 0, 1);
   const copy = page.getByRole('menuitem', { name: 'Copy', exact: true });
@@ -23,7 +27,15 @@ test('a menu shortcut acts on the grid selection and retains its clipboard value
   await copy.focus();
   await page.keyboard.press('Meta+c');
   await expect(page.getByRole('menu', { name: 'Result cell actions', exact: true })).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(-1))).toBe('Ada Lovelace');
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
+          -1,
+        ),
+      ),
+    )
+    .toBe('Ada Lovelace');
   await expect(gridCell(page, 0, 1)).toBeFocused();
 });
 

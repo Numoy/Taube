@@ -17,7 +17,9 @@ test('Go to Line keeps focus inside and returns typing to the editor', async ({ 
   await expect(page.locator('.titlebar')).not.toHaveAttribute('inert', '');
 });
 
-test('Find Action wraps keyboard focus and closing restores the focused opener', async ({ page }) => {
+test('Find Action wraps keyboard focus and closing restores the focused opener', async ({
+  page,
+}) => {
   const opener = page.getByRole('button', { name: 'Find Action', exact: true });
   await opener.focus();
   await opener.click();
@@ -31,7 +33,9 @@ test('Find Action wraps keyboard focus and closing restores the focused opener',
   await expect(opener).toBeFocused();
 });
 
-test('unsaved changes start on Cancel and keep destructive choices inside the dialog', async ({ page }) => {
+test('unsaved changes start on Cancel and keep destructive choices inside the dialog', async ({
+  page,
+}) => {
   await editorText(page, 'SELECT 42;');
   await page.getByRole('button', { name: 'Close Query 1', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Unsaved SQL changes', exact: true });
@@ -46,28 +50,55 @@ test('unsaved changes start on Cancel and keep destructive choices inside the di
 });
 
 test('About and completion settings isolate the workspace and toolbar', async ({ page }) => {
-  await page.evaluate(() => (window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }).__fieldworkTest.emitMenuAction('help.about'));
+  await page.evaluate(() =>
+    (
+      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
+    ).__fieldworkTest.emitMenuAction('help.about'),
+  );
   const about = page.getByRole('dialog', { name: 'About BirdSQL', exact: true });
   const close = about.getByRole('button', { name: 'Close about' });
   await expect(close).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(close).toBeFocused();
   await expect(page.locator('.workspace-body')).toHaveAttribute('inert', '');
-  await page.evaluate(() => (window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }).__fieldworkTest.emitMenuAction('file.newQuery'));
+  await page.evaluate(() =>
+    (
+      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
+    ).__fieldworkTest.emitMenuAction('file.newQuery'),
+  );
   await expect(page.locator('.query-tab')).toHaveCount(1);
   await expect(about).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.evaluate(() => (window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }).__fieldworkTest.emitMenuAction('code.completionSettings'));
-  await expect(page.getByRole('dialog', { name: 'SQL Completion Settings', exact: true })).toBeVisible();
+  await page.evaluate(() =>
+    (
+      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
+    ).__fieldworkTest.emitMenuAction('code.completionSettings'),
+  );
+  await expect(
+    page.getByRole('dialog', { name: 'SQL Completion Settings', exact: true }),
+  ).toBeVisible();
   await expect(page.locator('.titlebar')).toHaveAttribute('inert', '');
   await expect(page.locator('.workspace-body')).toHaveAttribute('inert', '');
 });
 
-test('saving a closing SQL file keeps Tab inside while all actions are disabled', async ({ page }) => {
+test('saving a closing SQL file keeps Tab inside while all actions are disabled', async ({
+  page,
+}) => {
   await page.evaluate(() => {
-    const host = window as unknown as { __TAURI_INTERNALS__: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> }; __releaseSqlSave(): void };
+    const host = window as unknown as {
+      __TAURI_INTERNALS__: {
+        invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+      };
+      __releaseSqlSave(): void;
+    };
     const invoke = host.__TAURI_INTERNALS__.invoke;
-    host.__TAURI_INTERNALS__.invoke = (command, args) => command === 'save_sql_file' ? new Promise(resolve => { host.__releaseSqlSave = () => resolve({ path: '/fixture/saved.sql', name: 'saved.sql' }); }) : invoke(command, args);
+    host.__TAURI_INTERNALS__.invoke = (command, args) =>
+      command === 'save_sql_file'
+        ? new Promise((resolve) => {
+            host.__releaseSqlSave = () =>
+              resolve({ path: '/fixture/saved.sql', name: 'saved.sql' });
+          })
+        : invoke(command, args);
   });
   await editorText(page, 'SELECT 42;');
   await page.getByRole('button', { name: 'Close Query 1', exact: true }).click();
@@ -84,7 +115,13 @@ test('updates and completion settings restore the focused opener', async ({ page
   const editor = page.getByRole('textbox', { name: 'SQL editor', exact: true });
   for (const command of ['help.checkUpdates', 'code.completionSettings']) {
     await editor.click();
-    await page.evaluate(id => (window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }).__fieldworkTest.emitMenuAction(id), command);
+    await page.evaluate(
+      (id) =>
+        (
+          window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
+        ).__fieldworkTest.emitMenuAction(id),
+      command,
+    );
     await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
     await expect(editor).toBeFocused();
   }

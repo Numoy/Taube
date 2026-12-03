@@ -1,3 +1,5 @@
+pub mod batch;
+pub mod credentials;
 mod files;
 mod profiles;
 mod ssh_import;

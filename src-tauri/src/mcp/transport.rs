@@ -42,9 +42,12 @@ pub fn listen(
     run: impl Fn(&str, &Value) -> Result<Value, String> + Send + 'static,
 ) {
     std::thread::spawn(move || {
-        let Ok(lock) =
-            fs::create_dir_all(&directory).and_then(|()| File::create(directory.join(LOCK)))
-        else {
+        if fs::create_dir_all(&directory).is_err()
+            || fs::set_permissions(&directory, Permissions::from_mode(0o700)).is_err()
+        {
+            return;
+        }
+        let Ok(lock) = File::create(directory.join(LOCK)) else {
             return;
         };
         if lock.lock().is_err() {

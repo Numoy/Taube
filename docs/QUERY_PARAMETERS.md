@@ -20,4 +20,4 @@ The substituted SQL is what PostgreSQL receives and what history, result refresh
 
 ## Verification
 
-`tests/sqlParameters.test.ts` covers detection, skipped contexts and literal escaping. `tests/ui/query-parameters.spec.ts` covers prompting before execution, the three kinds, remembered values, cancel, and Run as written.
+`tests/unit/sqlParameters.test.ts` covers detection, skipped contexts and literal escaping. `tests/ui/query-parameters.spec.ts` covers prompting before execution, the three kinds, remembered values, cancel, and Run as written.

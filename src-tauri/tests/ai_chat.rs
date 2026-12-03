@@ -6,8 +6,8 @@ mod review;
 #[allow(dead_code)]
 mod support;
 
+use fieldwork_lib::ai::chat::{ChatPass, ChatPhase, run};
 use fieldwork_lib::ai::{ChatMessage, ChatRequest, MessageRole};
-use fieldwork_lib::ai_chat::{ChatPass, ChatPhase, run};
 use fieldwork_lib::assistant::Cancellation;
 use fieldwork_lib::database::{CatalogRelation, ColumnInfo, TableInfo};
 use serde_json::{Value, json};

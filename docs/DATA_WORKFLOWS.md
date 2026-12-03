@@ -82,6 +82,6 @@ The shared SQL document analysis provides statement boundaries, scope informatio
 
 ## Verification and implementation
 
-Relevant automated checks include `tests/gridImport.test.ts`, `tests/pinnedResults.test.ts`, `tests/catalogCache.test.ts`, `tests/sessionController.test.ts`, `tests/ui/grid-data-tools.spec.ts`, existing grid/session/catalog UI suites, and native PostgreSQL filter/export tests. See [Verification](VERIFICATION.md) for the release's actual executed gates, and [Native smoke checks](NATIVE_SMOKE.md) for the isolated native workflow.
+Relevant automated checks include `tests/unit/gridImport.test.ts`, `tests/unit/pinnedResults.test.ts`, `tests/unit/catalogCache.test.ts`, `tests/unit/sessionController.test.ts`, `tests/ui/grid-data-tools.spec.ts`, existing grid/session/catalog UI suites, and native PostgreSQL filter/export tests. See [Verification](VERIFICATION.md) for the release's actual executed gates, and [Native smoke checks](NATIVE_SMOKE.md) for the isolated native workflow.
 
 Primary implementation files are `EditableGrid.tsx`, the `Grid*Dialog.tsx` components, `gridImport.ts`, `gridCellTypes.ts`, `catalogCache.ts`, `sessionController.ts`, `databaseSessionApi.ts`, and the Rust `grid.rs`, `result_export.rs`, `catalog.rs` and `database.rs` modules.

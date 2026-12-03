@@ -36,7 +36,7 @@ chmod 755 .tools/birdsql-credentials/birdsql-credentials
 security find-identity -v -p codesigning
 shasum -a 256 .tools/birdsql-credentials/birdsql-credentials
 codesign --verify --strict .tools/birdsql-credentials/birdsql-credentials
-yarn node scripts/protect-signing-key.mjs inspect
+yarn node scripts/release/protect-signing-key.mjs inspect
 ```
 
 Compare the certificate fingerprint to `identity` and the binary hash to `brokerHash`. The private key must be paired with that exact certificate. Inspect local trust and Keychain availability if the identity is missing or invalid; do not silently create a replacement. `inspect` reports policy and does not export the key. Signing-policy changes are a separate operation requiring local macOS authorization.

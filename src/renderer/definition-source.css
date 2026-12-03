@@ -1,7 +1,0 @@
-.definition-source-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 7px 12px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: 11px; color: var(--muted); }
-.definition-source-banner strong { color: var(--text); font-size: 11px; font-weight: 500; }
-.definition-source-banner > button { margin-left: auto; font-size: 11px; }
-.definition-source-banner details { flex-basis: 100%; }
-.definition-source-banner summary { cursor: pointer; }
-.definition-source-banner p { margin: 5px 0; }
-.definition-loading { display: flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 11px; color: var(--muted); }

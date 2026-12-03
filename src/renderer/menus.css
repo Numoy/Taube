@@ -1,6 +1,0 @@
-.menu-popup .menu-check { width: 16px; height: 16px; align-items: center; justify-content: center; color: var(--muted); }
-.menu-popup .menu-check > svg { width: 16px; height: 16px; }
-.menu-popup .menu-entry-wrap > button { min-height: 26px; padding: 4px 8px; gap: 8px; font-size: 13px; }
-.menu-popup .menu-entry-wrap > button > kbd { font-size: 11px; color: var(--muted); }
-.menu-popup .menu-entry-wrap > button:disabled { opacity: .45; }
-.menu-popup .menu-separator { margin: 4px 5px; }

@@ -3,10 +3,65 @@ import type { SchemaInfo } from '../../src/shared/types';
 import { expect, test } from './fixture';
 
 async function setup(page: Page, count = 5000) {
-  await page.evaluate(count => {
-    const profile = { id: 'large', config: { name: 'Large catalog', host: 'localhost', port: 5432, database: 'synthetic', user: 'postgres', password: '', tls: 'prefer', searchPath: 'public', ssh: null }, sourcePath: null, sourceId: null, warnings: [], requiresPassword: false };
-    const metadata: SchemaInfo = { schemas: ['public'], searchPath: ['public'], routines: [], tables: Array.from({ length: count }, (_, index) => ({ schema: 'public', name: `table_${String(index).padStart(5, '0')}`, kind: 'table', columns: [{ name: 'id', dataType: 'integer', nullable: false, primaryKey: true }] })) };
-    localStorage.setItem('test-workspace', JSON.stringify({ version: 1, activeProjectId: 'large', projects: [{ id: 'large', name: 'Large catalog', profiles: [profile], schemaCache: { large: { target: JSON.stringify({ ...profile.config, name: '' }), schema: metadata } }, tabs: [{ id: 'query', name: 'Query 1', sql: 'SELECT 1;', savedSql: 'SELECT 1;', path: null, dataSourceId: 'large' }], activeTabId: 'query', history: [] }] }));
+  await page.evaluate((count) => {
+    const profile = {
+      id: 'large',
+      config: {
+        name: 'Large catalog',
+        host: 'localhost',
+        port: 5432,
+        database: 'synthetic',
+        user: 'postgres',
+        password: '',
+        tls: 'prefer',
+        searchPath: 'public',
+        ssh: null,
+      },
+      sourcePath: null,
+      sourceId: null,
+      warnings: [],
+      requiresPassword: false,
+    };
+    const metadata: SchemaInfo = {
+      schemas: ['public'],
+      searchPath: ['public'],
+      routines: [],
+      tables: Array.from({ length: count }, (_, index) => ({
+        schema: 'public',
+        name: `table_${String(index).padStart(5, '0')}`,
+        kind: 'table',
+        columns: [{ name: 'id', dataType: 'integer', nullable: false, primaryKey: true }],
+      })),
+    };
+    localStorage.setItem(
+      'test-workspace',
+      JSON.stringify({
+        version: 1,
+        activeProjectId: 'large',
+        projects: [
+          {
+            id: 'large',
+            name: 'Large catalog',
+            profiles: [profile],
+            schemaCache: {
+              large: { target: JSON.stringify({ ...profile.config, name: '' }), schema: metadata },
+            },
+            tabs: [
+              {
+                id: 'query',
+                name: 'Query 1',
+                sql: 'SELECT 1;',
+                savedSql: 'SELECT 1;',
+                path: null,
+                dataSourceId: 'large',
+              },
+            ],
+            activeTabId: 'query',
+            history: [],
+          },
+        ],
+      }),
+    );
   }, count);
   await page.reload();
   const source = page.getByRole('treeitem', { name: 'Large catalog', exact: true });
@@ -16,12 +71,18 @@ async function setup(page: Page, count = 5000) {
 
 async function traffic(page: Page) {
   return page.evaluate(() => {
-    const fixture = (window as unknown as { __fieldworkTest: { connected: unknown[]; introspected: unknown[]; executed: unknown[] } }).__fieldworkTest;
+    const fixture = (
+      window as unknown as {
+        __fieldworkTest: { connected: unknown[]; introspected: unknown[]; executed: unknown[] };
+      }
+    ).__fieldworkTest;
     return [fixture.connected.length, fixture.introspected.length, fixture.executed.length];
   });
 }
 
-test('large catalogs render a bounded window and keyboard navigation reaches offscreen tables and columns', async ({ page }) => {
+test('large catalogs render a bounded window and keyboard navigation reaches offscreen tables and columns', async ({
+  page,
+}) => {
   await setup(page);
   await expect.poll(() => page.getByRole('treeitem').count()).toBeLessThan(80);
   const source = page.getByRole('treeitem', { name: 'Large catalog', exact: true });
@@ -37,12 +98,22 @@ test('large catalogs render a bounded window and keyboard navigation reaches off
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('treeitem', { name: 'id', exact: true })).toBeFocused();
   await page.keyboard.press('Meta+c');
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(-1))).toBe('"public"."table_04999"."id"');
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
+          -1,
+        ),
+      ),
+    )
+    .toBe('"public"."table_04999"."id"');
   await expect.poll(() => page.getByRole('treeitem').count()).toBeLessThan(80);
   expect(await traffic(page)).toEqual([0, 0, 0]);
 });
 
-test('search finds any cached object and dismissing the search restores its offscreen path', async ({ page }) => {
+test('search finds any cached object and dismissing the search restores its offscreen path', async ({
+  page,
+}) => {
   await setup(page);
   await page.getByRole('treeitem', { name: 'Large catalog', exact: true }).focus();
   await page.keyboard.press('t');
@@ -59,7 +130,9 @@ test('search finds any cached object and dismissing the search restores its offs
   expect(await traffic(page)).toEqual([0, 0, 0]);
 });
 
-test('expanded paths, selected object and scroll survive restarting without database traffic', async ({ page }) => {
+test('expanded paths, selected object and scroll survive restarting without database traffic', async ({
+  page,
+}) => {
   await setup(page);
   await page.getByRole('treeitem', { name: 'Large catalog', exact: true }).focus();
   await page.keyboard.press('End');
@@ -71,17 +144,36 @@ test('expanded paths, selected object and scroll survive restarting without data
   const selected = page.getByRole('treeitem', { name: 'id', exact: true });
   await expect(selected).toHaveAttribute('aria-selected', 'true');
   await expect(selected).toBeInViewport();
-  await expect(page.getByRole('treeitem', { name: 'table_04999', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('treeitem', { name: 'table_04999', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
   await expect.poll(() => page.getByRole('treeitem').count()).toBeLessThan(80);
   expect(await traffic(page)).toEqual([0, 0, 0]);
 });
 
-test('refreshing an offscreen object keeps its expansion and selection while updating only its columns', async ({ page }) => {
+test('refreshing an offscreen object keeps its expansion and selection while updating only its columns', async ({
+  page,
+}) => {
   await setup(page);
   await page.evaluate(() => {
-    const internal = (window as unknown as { __TAURI_INTERNALS__: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> } }).__TAURI_INTERNALS__;
+    const internal = (
+      window as unknown as {
+        __TAURI_INTERNALS__: {
+          invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+        };
+      }
+    ).__TAURI_INTERNALS__;
     const invoke = internal.invoke;
-    internal.invoke = (command, args) => command === 'introspect_table' ? Promise.resolve({ schema: 'public', name: 'table_04999', kind: 'table', columns: [{ name: 'refreshed', dataType: 'text', nullable: true, primaryKey: false }] }) : invoke(command, args);
+    internal.invoke = (command, args) =>
+      command === 'introspect_table'
+        ? Promise.resolve({
+            schema: 'public',
+            name: 'table_04999',
+            kind: 'table',
+            columns: [{ name: 'refreshed', dataType: 'text', nullable: true, primaryKey: false }],
+          })
+        : invoke(command, args);
   });
   await page.getByRole('treeitem', { name: 'Large catalog', exact: true }).focus();
   await page.keyboard.press('End');
@@ -101,11 +193,17 @@ test('refreshing an offscreen object keeps its expansion and selection while upd
   expect(await traffic(page)).toEqual([0, 0, 0]);
 });
 
-test('manual scrolling is flushed before a reload even when its debounced save is pending', async ({ page }) => {
+test('manual scrolling is flushed before a reload even when its debounced save is pending', async ({
+  page,
+}) => {
   await setup(page);
-  await page.locator('.explorer-tree').evaluate(element => { element.scrollTop = 42000; });
+  await page.locator('.explorer-tree').evaluate((element) => {
+    element.scrollTop = 42000;
+  });
   await page.reload();
-  await expect.poll(() => page.locator('.explorer-tree').evaluate(element => element.scrollTop)).toBe(42000);
+  await expect
+    .poll(() => page.locator('.explorer-tree').evaluate((element) => element.scrollTop))
+    .toBe(42000);
   await expect(page.getByRole('treeitem', { name: 'table_01750', exact: true })).toBeInViewport();
   expect(await traffic(page)).toEqual([0, 0, 0]);
 });

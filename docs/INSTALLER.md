@@ -22,7 +22,7 @@ Optionally pass a different existing signed `BirdSQL.app` path. The command copi
 
 ## Release integration
 
-`scripts/installer.mjs` uses the pinned, build-only `appdmg` dependency. The Yarn patch adapts its background image reader to the asynchronous file API in `image-size` 2. Finder metadata is written directly. Yarn permits compilation of its two native metadata dependencies, `fs-xattr` and `macos-alias`. Run `yarn installer:preview` on macOS to validate the mounted disk image after changing these dependencies.
+`scripts/release/installer.mjs` uses the pinned, build-only `appdmg` dependency. The Yarn patch adapts its background image reader to the asynchronous file API in `image-size` 2. Finder metadata is written directly. Yarn permits compilation of its two native metadata dependencies, `fs-xattr` and `macos-alias`. Run `yarn installer:preview` on macOS to validate the mounted disk image after changing these dependencies.
 
 The existing `yarn distribution notarize` workflow calls this builder after app notarization/stapling and before DMG signing/notarization. Signing, notarization, stapling and Gatekeeper checks run against a private attempt path; the final DMG is published atomically only after they pass. A failed attempt can be retried without overwriting a release. The builder stages a copy of the app, verifies the mounted compressed image against the original, and refuses to overwrite an existing installer. It verifies that only BirdSQL and the correct Applications link are visible. The release manifest records hashes for the Finder layout, Retina background and disk icon; `yarn distribution verify` compares them on a mounted image. Existing release manifests without the new layout record keep their historical verification behavior.
 

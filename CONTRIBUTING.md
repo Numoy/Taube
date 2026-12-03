@@ -22,4 +22,4 @@ To refresh the README screenshot, run `yarn test:ui tests/ui/execution-workspace
 
 Keep hand-written files at or below 1,000 physical lines. When a module outgrows one responsibility, give its related behavior and tests a home together. CI checks the limit and requires 95% line coverage on future changes to the renderer and Rust application.
 
-Run `yarn verify` for the frontend and backend gates, then `yarn test:ui` for WebKit. Both run in GitHub CI. The verification guide includes PostgreSQL setup, WebKit installation, focused test commands and the separate installed-app checks. [Verification](docs/VERIFICATION.md)
+Run `yarn format` to format frontend/script files and `yarn verify` for the frontend and backend gates, then `yarn test:ui` for WebKit. Both run in GitHub CI. The verification guide includes PostgreSQL setup, WebKit installation, focused test commands and the separate installed-app checks. [Verification](docs/VERIFICATION.md)
