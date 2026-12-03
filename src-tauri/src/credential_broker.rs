@@ -153,8 +153,14 @@ pub(super) fn request(
         let _ = child.wait();
         return Err(error);
     }
-    let mut input_pipe = child.stdin.take().unwrap();
-    let output_pipe = child.stdout.take().unwrap();
+    let mut input_pipe = child
+        .stdin
+        .take()
+        .ok_or("Cannot communicate with the signed BirdSQL credential broker.")?;
+    let output_pipe = child
+        .stdout
+        .take()
+        .ok_or("Cannot communicate with the signed BirdSQL credential broker.")?;
     let writer = std::thread::spawn(move || input_pipe.write_all(&input));
     let reader = std::thread::spawn(move || {
         let mut output = Vec::new();

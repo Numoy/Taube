@@ -11,9 +11,11 @@ async function dragDivider(page: Page, divider: Locator, target: { x: number; y:
   await page.mouse.up();
 }
 
-test('dragging the right-hand divider persists the AI width and stops resizing on release', async ({ page }) => {
+test('dragging the right-hand divider persists the AI width and stops resizing on release', async ({
+  page,
+}) => {
   const divider = page.getByRole('separator', { name: 'Resize AI chat' });
-  const bounds = await divider.evaluate(el => el.parentElement!.getBoundingClientRect().toJSON());
+  const bounds = await divider.evaluate((el) => el.parentElement!.getBoundingClientRect().toJSON());
   await dragDivider(page, divider, { x: bounds.right - 410, y: bounds.top + 55 });
   await expect(divider).toHaveAttribute('aria-valuenow', '410');
   await page.mouse.move(bounds.right - 300, bounds.top + 55);
@@ -24,11 +26,13 @@ test('dragging the right-hand divider persists the AI width and stops resizing o
   await expect(divider).toHaveAttribute('aria-valuenow', '430');
 });
 
-test('dragging the horizontal query results divider respects its upper and lower limits', async ({ page }) => {
+test('dragging the horizontal query results divider respects its upper and lower limits', async ({
+  page,
+}) => {
   await openEditableGrid(page);
   const divider = page.getByRole('separator', { name: 'Resize query results' });
   await expect(divider).toHaveAttribute('aria-orientation', 'horizontal');
-  const bounds = await divider.evaluate(el => el.parentElement!.getBoundingClientRect().toJSON());
+  const bounds = await divider.evaluate((el) => el.parentElement!.getBoundingClientRect().toJSON());
   const x = bounds.left + bounds.width / 2;
   await dragDivider(page, divider, { x, y: bounds.bottom - 3 });
   await expect(divider).toHaveAttribute('aria-valuenow', '75');

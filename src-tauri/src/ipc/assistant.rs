@@ -1,5 +1,6 @@
+use crate::ai::cloud as ai_cloud;
 use crate::database::AppError;
-use crate::{ai, ai_cloud, assistant, secret_sources};
+use crate::{ai, assistant, secret_sources};
 use tauri::{Runtime, State, WebviewWindow};
 
 #[tauri::command]

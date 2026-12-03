@@ -7,7 +7,7 @@ Use the [contributor guide](CONTRIBUTING.md) to set up the toolchain and choose 
 - Use the Yarn version in `package.json` and preserve both `yarn.lock` and `src-tauri/Cargo.lock`.
 - Use the `codex/` prefix for agent work branches. Keep commit messages short and omit attribution trailers. Ask the maintainer immediately before creating or pushing any Git tag.
 - Add source comments only when explicitly requested. Preserve required generated files.
-- Diagnose backend errors from logs and the PostgreSQL error response. If Sentry is configured, check the event first.
+- Diagnose backend errors from logs and the PostgreSQL error response.
 - Use disposable PostgreSQL fixtures for mutation tests. Run typechecking, lint, formatting, strict Clippy and the affected test suites. Keep native compilation concurrency bounded and run the full WebKit suite separately. Report any failed checks and their outcome. [Verification](docs/VERIFICATION.md)
 
 ## Compatibility

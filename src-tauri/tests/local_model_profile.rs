@@ -1,10 +1,10 @@
 #[allow(dead_code)]
 mod support;
 
+use fieldwork_lib::ai::chat::run;
 use fieldwork_lib::ai::{
     ChatMessage, ChatRequest, ChatResponse, MessageRole, infer_chat_pass_fixture,
 };
-use fieldwork_lib::ai_chat::run;
 use fieldwork_lib::assistant::{Cancellation, catalog, verify_model};
 use fieldwork_lib::database::DatabaseService;
 use serde_json::{Value, json};

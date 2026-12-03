@@ -21,7 +21,7 @@ These checks are not a substitute for PostgreSQL's syntax/type checking. The abs
 Run:
 
 ```sh
-yarn test tests/sql-analysis-benchmark.test.ts --disableConsoleIntercept
+yarn test tests/unit/sql-analysis-benchmark.test.ts --disableConsoleIntercept
 ```
 
 There are 18 typed query fixtures and a separate set of 18 ranking contexts. Ranking contexts include incomplete prefixes/SQL, predicates, assignment/value positions, polymorphic/named arguments, correlated aliases, CTEs, derived aggregates, LATERAL output, overloads, quoted aliases and output ordering. Each ranking context is evaluated against the small synthetic catalog ten times with a fresh editor document: 180 requests per run.

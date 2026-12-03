@@ -40,13 +40,12 @@ These are the observed baseline, not a claim that older macOS versions or Intel 
 Run these commands from the root of your Git checkout.
 
 ```sh
-rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
-rustup override set 1.99.1
+rustup toolchain install
 yarn --version
 yarn install --immutable
 ```
 
-`scripts/toolchain.mjs` uses the Rust tools on `PATH` in a fresh checkout.
+The repository pins Rust `1.99.1` with `rustfmt` and `clippy` in [rust-toolchain.toml](../rust-toolchain.toml), so `rustup` selects it automatically inside the checkout. `scripts/toolchain.mjs` uses the Rust tools on `PATH` in a fresh checkout.
 
 The on-device assistant adds a C++/CMake build for llama.cpp. Use a current Apple compiler/SDK pair and CMake (4.2.3 was verified). The native build resolves and statically links the active Apple compiler runtime for Metal availability checks. The toolchain wrapper selects the active `xcrun` SDK, passes it explicitly to CMake, defaults to the app's macOS 12 deployment target and bounds CMake concurrency to two jobs. This avoids mixing a newer Command Line Tools SDK with an older Xcode linker. End users do not need CMake, Ollama or Xcode; the runtime and Metal shader source are embedded in the application.
 

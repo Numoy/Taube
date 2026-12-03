@@ -1,0 +1,425 @@
+import type { MouseEvent, MutableRefObject, RefObject } from 'react';
+import { ArrowDown, ArrowUp, LockKeyhole } from 'lucide-react';
+import type { StatementResult } from '../../shared/types';
+import { ColumnIcon, PrimaryKeyIcon } from '../components/DatabaseIcons';
+import {
+  gridCellValue,
+  gridValueText,
+  setGridCell,
+  type GridDisplayRow,
+  type GridDraft,
+  type GridValue,
+} from './gridDrafts';
+import type { GridSort } from './gridView';
+import type { gridViewportSlots } from './gridViewport';
+import type { CellAddress, CellEditor, EditableStatement, StatementResultPage } from './gridTypes';
+
+type GridSlot = ReturnType<typeof gridViewportSlots>[number];
+
+interface GridTableProps {
+  viewportRef: RefObject<HTMLDivElement | null>;
+  cellsRef: MutableRefObject<Map<string, HTMLTableCellElement>>;
+  internalFocusRef: MutableRefObject<boolean>;
+  draggingRef: MutableRefObject<boolean>;
+  dragMovedRef: MutableRefObject<boolean>;
+  statement: StatementResult;
+  editable: EditableStatement | undefined;
+  draft: GridDraft;
+  rows: GridDisplayRow[];
+  visibleColumns: number[];
+  columnSizes: number[];
+  columnOffsets: number[];
+  rowSlots: GridSlot[];
+  columnSlots: GridSlot[];
+  rowHeight: number;
+  activeSort: GridSort[];
+  serverPage: StatementResultPage | null | undefined;
+  serverBlocked: boolean;
+  selectionMode: 'cells' | 'rows' | 'column';
+  selected: Set<string>;
+  columnSelection: number | null;
+  cell: CellAddress | null;
+  editor: CellEditor | null;
+  locked: boolean | undefined;
+  search: string;
+  applySort(column: number, direction: GridSort['direction'] | null, additive?: boolean): void;
+  setHeaderContext(menu: { x: number; y: number; column: number } | null): void;
+  selectRow(event: MouseEvent, row: GridDisplayRow): void;
+  isCellSelected(address: CellAddress): boolean;
+  selectCells(address: CellAddress, extend?: boolean, focus?: boolean): void;
+  focusAddress(address: CellAddress, immediate?: boolean): void;
+  setCell(address: CellAddress | null): void;
+  setContext(menu: { x: number; y: number } | null): void;
+  startEdit(row: GridDisplayRow, column: number, expanded?: boolean): void;
+  changeDraft(next: GridDraft, record?: boolean): void;
+  changeCell(value: GridValue): void;
+  setEditor(value: CellEditor | null | ((previous: CellEditor | null) => CellEditor | null)): void;
+  addRow(): void;
+}
+
+export function GridTable({
+  viewportRef,
+  cellsRef,
+  internalFocusRef,
+  draggingRef,
+  dragMovedRef,
+  statement,
+  editable,
+  draft,
+  rows,
+  visibleColumns,
+  columnSizes,
+  columnOffsets,
+  rowSlots,
+  columnSlots,
+  rowHeight,
+  activeSort,
+  serverPage,
+  serverBlocked,
+  selectionMode,
+  selected,
+  columnSelection,
+  cell,
+  editor,
+  locked,
+  search,
+  applySort,
+  setHeaderContext,
+  selectRow,
+  isCellSelected,
+  selectCells,
+  focusAddress,
+  setCell,
+  setContext,
+  startEdit,
+  changeDraft,
+  changeCell,
+  setEditor,
+  addRow,
+}: GridTableProps) {
+  return (
+    <div className="result-grid editable-grid" ref={viewportRef}>
+      <div style={{ minHeight: (rows.length + 1) * rowHeight }}>
+        <table
+          role="grid"
+          aria-label="Query result"
+          aria-readonly={!editable}
+          aria-multiselectable="true"
+          aria-rowcount={rows.length + 1}
+          aria-colcount={visibleColumns.length + 1}
+          style={{ tableLayout: 'fixed', width: 40 + columnOffsets.at(-1)! }}
+        >
+          <colgroup>
+            <col style={{ width: 40 }} />
+            {visibleColumns.map((index, position) => (
+              <col key={index} style={{ width: columnSizes[position] }} />
+            ))}
+          </colgroup>
+          <thead>
+            <tr>
+              <th className="row-number" scope="col">
+                #
+              </th>
+              {visibleColumns.map((index) => {
+                const column = statement.columns[index];
+                const ordering = activeSort.find((item) => item.column === index);
+                return (
+                  <th
+                    scope="col"
+                    key={index}
+                    aria-sort={ordering?.direction ?? 'none'}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      event.currentTarget.querySelector('button')?.focus();
+                      setHeaderContext({ x: event.clientX, y: event.clientY, column: index });
+                    }}
+                  >
+                    <button
+                      className="grid-column-header"
+                      aria-label={`Sort by ${column.name}`}
+                      disabled={!!serverPage && serverBlocked}
+                      title={
+                        serverPage
+                          ? 'Sort all rows on the database server. Shift-click adds a sort column.'
+                          : 'Sort loaded rows only. Shift-click adds a sort column. Right-click for column actions.'
+                      }
+                      onClick={(event) =>
+                        applySort(
+                          index,
+                          ordering?.direction === 'ascending'
+                            ? 'descending'
+                            : ordering?.direction === 'descending'
+                              ? null
+                              : 'ascending',
+                          event.shiftKey,
+                        )
+                      }
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === 'ContextMenu' ||
+                          (event.shiftKey && event.key === 'F10')
+                        ) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          setHeaderContext({ x: rect.left, y: rect.bottom, column: index });
+                        }
+                      }}
+                    >
+                      {statement.edit?.columns[index]?.primaryKey ? (
+                        <PrimaryKeyIcon className="grid-column-kind" size={14} />
+                      ) : (
+                        <ColumnIcon className="grid-column-kind" size={14} />
+                      )}
+                      {column.name}
+                      {ordering && (
+                        <>
+                          {ordering.direction === 'ascending' ? (
+                            <ArrowUp size={11} />
+                          ) : (
+                            <ArrowDown size={11} />
+                          )}
+                          {activeSort.length > 1 && (
+                            <small>{activeSort.indexOf(ordering) + 1}</small>
+                          )}
+                        </>
+                      )}
+                      {statement.edit?.columns[index]?.generated && (
+                        <LockKeyhole size={10} aria-label="Read-only column" />
+                      )}
+                    </button>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {rowSlots.map((slot) => {
+              if (slot.gap)
+                return (
+                  <tr key={`gap-${slot.index}`} aria-hidden="true">
+                    <td
+                      className="grid-viewport-gap"
+                      colSpan={visibleColumns.length + 1}
+                      style={{ height: slot.size, border: 0 }}
+                    />
+                  </tr>
+                );
+              const rowIndex = slot.index;
+              const row = rows[rowIndex];
+              return (
+                <tr
+                  key={row.id}
+                  aria-rowindex={rowIndex + 2}
+                  className={[
+                    selectionMode === 'rows' && selected.has(row.id) ? 'grid-row-selected' : '',
+                    row.deleted ? 'grid-row-deleted' : '',
+                    row.inserted ? 'grid-row-added' : '',
+                  ].join(' ')}
+                  aria-selected={selected.has(row.id)}
+                >
+                  <td className="row-number">
+                    <button
+                      aria-label={`Select row ${row.sourceIndex === null ? 'new ' + row.id.slice(4) : (serverPage?.offset ?? 0) + row.sourceIndex + 1}`}
+                      aria-pressed={selected.has(row.id)}
+                      onClick={(event) => selectRow(event, row)}
+                    >
+                      {row.inserted ? '+' : (serverPage?.offset ?? 0) + row.sourceIndex! + 1}
+                    </button>
+                  </td>
+                  {columnSlots.map((slot) => {
+                    if (slot.gap)
+                      return (
+                        <td
+                          key={`gap-${slot.index}`}
+                          className="grid-viewport-gap"
+                          colSpan={slot.count}
+                          aria-hidden="true"
+                        />
+                      );
+                    const columnIndex = visibleColumns[slot.index];
+                    const column = statement.columns[columnIndex];
+                    const value = gridCellValue(draft, row, columnIndex, statement.rows);
+                    const editing = editor?.row === row.id && editor.column === columnIndex;
+                    const active = cell?.row === row.id && cell.column === columnIndex;
+                    const modified =
+                      row.inserted || !!draft.updated[row.sourceIndex!]?.[columnIndex];
+                    const writable =
+                      !locked &&
+                      !row.deleted &&
+                      !!editable?.columns[columnIndex] &&
+                      !editable.columns[columnIndex].generated;
+                    return (
+                      <td
+                        key={columnIndex}
+                        aria-colindex={slot.index + 2}
+                        ref={(element) => {
+                          const key = `${row.id}:${columnIndex}`;
+                          if (element) cellsRef.current.set(key, element);
+                          else cellsRef.current.delete(key);
+                        }}
+                        tabIndex={
+                          active || (!cell && rowIndex === 0 && columnIndex === visibleColumns[0])
+                            ? 0
+                            : -1
+                        }
+                        data-row-id={row.id}
+                        data-column-index={columnIndex}
+                        aria-label={
+                          editable
+                            ? `${column.name}, row ${row.sourceIndex === null ? 'new ' + row.id.slice(4) : (serverPage?.offset ?? 0) + row.sourceIndex + 1}`
+                            : undefined
+                        }
+                        aria-readonly={!writable}
+                        aria-selected={isCellSelected({ row: row.id, column: columnIndex })}
+                        className={[
+                          value.kind !== 'value' ? 'null-value' : '',
+                          value.kind === 'default' ? 'default-value' : '',
+                          modified ? 'grid-cell-modified' : '',
+                          active ? 'grid-cell-active' : '',
+                          isCellSelected({ row: row.id, column: columnIndex })
+                            ? 'grid-cell-selected'
+                            : '',
+                          columnSelection === columnIndex ? 'grid-column-selected' : '',
+                        ].join(' ')}
+                        title={gridValueText(value)}
+                        onFocus={() => {
+                          if (
+                            !internalFocusRef.current &&
+                            !isCellSelected({ row: row.id, column: columnIndex })
+                          )
+                            selectCells({ row: row.id, column: columnIndex }, false, false);
+                        }}
+                        onMouseDown={(event) => {
+                          if (event.button !== 0 || editing) return;
+                          event.preventDefault();
+                          draggingRef.current = true;
+                          dragMovedRef.current = false;
+                          selectCells({ row: row.id, column: columnIndex }, event.shiftKey);
+                        }}
+                        onMouseEnter={() => {
+                          if (!draggingRef.current || editing) return;
+                          dragMovedRef.current = true;
+                          selectCells({ row: row.id, column: columnIndex }, true);
+                        }}
+                        onClick={(event) => {
+                          if (!editing && !dragMovedRef.current)
+                            selectCells({ row: row.id, column: columnIndex }, event.shiftKey);
+                          dragMovedRef.current = false;
+                        }}
+                        onDoubleClick={() => startEdit(row, columnIndex)}
+                        onContextMenu={(event) => {
+                          if (editing) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const address = { row: row.id, column: columnIndex };
+                          if (!isCellSelected(address)) {
+                            selectCells(address, false, false);
+                            focusAddress(address, true);
+                          } else if (selectionMode !== 'cells') {
+                            setCell(address);
+                            focusAddress(address, true);
+                          } else if (cell) focusAddress(cell, true);
+                          setContext({ x: event.clientX, y: event.clientY });
+                        }}
+                      >
+                        {editing && editable?.columns[columnIndex]?.enumValues?.length ? (
+                          <select
+                            className="grid-cell-input"
+                            aria-label={`Edit ${column.name}`}
+                            autoFocus
+                            value={value.kind === 'value' ? value.value : ''}
+                            onChange={(event) => {
+                              if (writable)
+                                changeDraft(
+                                  setGridCell(
+                                    draft,
+                                    row,
+                                    columnIndex,
+                                    { kind: 'value', value: event.target.value },
+                                    statement.rows,
+                                  ),
+                                );
+                            }}
+                            onDoubleClick={(event) => event.stopPropagation()}
+                            onBlur={(event) => {
+                              if (
+                                !(event.relatedTarget instanceof Element) ||
+                                event.relatedTarget.closest(
+                                  '[role="menu"], [role="menubar"], .action-menu',
+                                )
+                              )
+                                return;
+                              setEditor((previous) =>
+                                previous?.row === row.id && previous.column === columnIndex
+                                  ? null
+                                  : previous,
+                              );
+                            }}
+                          >
+                            {(value.kind !== 'value' ||
+                              !editable.columns[columnIndex].enumValues?.includes(value.value)) && (
+                              <option value="">
+                                {value.kind === 'value' ? 'Choose a value' : gridValueText(value)}
+                              </option>
+                            )}
+                            {editable.columns[columnIndex].enumValues?.map((option) => (
+                              <option key={option}>{option}</option>
+                            ))}
+                          </select>
+                        ) : editing ? (
+                          <input
+                            className="grid-cell-input"
+                            aria-label={`Edit ${column.name}`}
+                            autoFocus
+                            value={value.kind === 'value' ? value.value : ''}
+                            placeholder={value.kind === 'value' ? undefined : gridValueText(value)}
+                            onFocus={(event) => event.currentTarget.select()}
+                            onChange={(event) =>
+                              changeCell({ kind: 'value', value: event.target.value })
+                            }
+                            onBlur={(event) => {
+                              if (
+                                event.relatedTarget instanceof Element &&
+                                event.relatedTarget.closest(
+                                  '[role="menu"], [role="menubar"], .action-menu',
+                                )
+                              )
+                                return;
+                              setEditor((previous) =>
+                                previous?.row === row.id && previous.column === columnIndex
+                                  ? null
+                                  : previous,
+                              );
+                            }}
+                          />
+                        ) : (
+                          gridValueText(value)
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {!rows.length && (
+        <div className="no-rows">
+          {search
+            ? 'No rows match this filter.'
+            : statement.truncated && statement.rowCount > 0
+              ? 'No rows fit within the result display limit. Select fewer columns or smaller values.'
+              : 'The query returned no rows.'}
+          {editable && (
+            <button className="grid-empty-add" disabled={locked} onClick={addRow}>
+              Add a row
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

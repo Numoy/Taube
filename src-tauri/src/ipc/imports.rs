@@ -1,8 +1,9 @@
 use super::workspace::{profiles_path, workspace_path};
+use crate::datagrip::{batch as datagrip_batch, credentials as datagrip_credentials};
 use crate::{
     application_context, data_directory,
     datagrip::{self, ConfigurationCandidate, ImportResult, ImportedSource},
-    datagrip_batch, datagrip_credentials, home_and_identity,
+    home_and_identity,
     projects::{self, ProjectWorkspace},
     windows::ProjectWindows,
 };

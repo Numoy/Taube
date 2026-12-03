@@ -1,0 +1,555 @@
+.services-dock .services-heading {
+  background: var(--editor);
+  font-size: 13px;
+}
+
+.services-dock .services-heading > span > svg {
+  color: var(--accent);
+}
+
+.services-dock .services-tree-panel {
+  background: var(--side);
+}
+
+.services-dock .services-tree-toolbar {
+  gap: 3px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.services-tree-toolbar [aria-label='New service console'] {
+  color: var(--accent);
+  background: var(--selection);
+}
+
+.services-tree-toolbar [aria-label='Stop query']:not(:disabled) {
+  color: var(--error);
+}
+
+.services-dock .services-tree {
+  padding: 7px 8px;
+}
+
+.services-dock .service-tree-row {
+  gap: 7px;
+  border-radius: 5px;
+}
+
+.services-dock .service-database {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.services-dock .service-database > svg:nth-child(2) {
+  display: none;
+}
+
+.services-dock .service-source {
+  height: 28px;
+  padding-left: 12px;
+  font-weight: 550;
+  color: var(--strong);
+}
+
+.services-dock .service-source-count {
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  text-align: center;
+  font-size: 10px;
+  line-height: 17px;
+  background: var(--editor);
+  font-variant-numeric: tabular-nums;
+}
+
+.services-dock .service-console {
+  height: 28px;
+  padding-left: 42px;
+}
+
+.services-dock .service-console > svg {
+  --birdsql-source-icon: currentColor;
+  color: var(--muted);
+}
+
+.services-dock .service-console.selected {
+  background: var(--selection);
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.services-dock .service-console.selected > span {
+  font-weight: 550;
+}
+
+.services-dock .service-console.selected > svg,
+.services-dock .service-console[data-state='running'] > small {
+  color: var(--accent);
+}
+
+.services-dock .service-console[data-state='error'] > svg,
+.services-dock .service-console[data-state='error'] > small {
+  color: var(--error);
+}
+
+.services-dock .service-console > small {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.services-dock .services-search {
+  margin-top: 6px;
+  border-color: var(--border-soft);
+  background: var(--editor);
+}
+
+.services-body .results-toolbar {
+  padding: 0 10px 0 6px;
+  background: var(--chrome);
+  border-bottom-color: var(--border-soft);
+}
+
+.services-body .result-tab-strip {
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.services-body .result-tabs {
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.services-body .result-tab,
+.services-body .services-output-tab {
+  height: 29px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.services-body .result-tab {
+  gap: 6px;
+  padding: 0 8px 0 11px;
+}
+
+.services-body .result-tab.active,
+.services-body .services-output-tab.active {
+  color: var(--strong);
+  background: var(--editor);
+  border-color: var(--border-soft);
+  box-shadow: 0 1px var(--editor);
+}
+
+.services-body .result-tab-title {
+  height: 100%;
+  gap: 7px;
+  font-weight: 500;
+  color: inherit;
+}
+
+.services-body .result-tab.active .result-tab-title {
+  font-weight: 550;
+}
+
+.services-body .result-tab.active .result-tab-title > svg,
+.services-body .result-tab[data-pinned='true'] .result-tab-title > svg {
+  color: var(--accent);
+}
+
+.services-body .result-tab-title:focus-visible,
+.services-body .services-output-tab:focus-visible {
+  outline-offset: -3px;
+}
+
+.result-tab-name {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.services-body .result-tab-close {
+  color: var(--muted);
+  border-radius: 4px;
+}
+
+.services-body .results-actions {
+  color: var(--muted);
+}
+
+.services-body .results-actions > .subtle-button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text);
+}
+
+.services-body .results-actions > .subtle-button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.services-output {
+  padding: 14px 18px;
+}
+
+.services-output .output-sql {
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--side);
+  color: var(--text);
+}
+
+.services-output > [role='log'] > p {
+  padding: 3px 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.services-output > [role='log'] > p > svg {
+  color: var(--success);
+}
+
+.editable-results .grid-edit-toolbar {
+  container: result-grid / inline-size;
+  gap: 6px;
+  padding: 3px 8px;
+  background: var(--editor);
+  border-bottom-color: var(--border-soft);
+}
+
+.grid-edit-toolbar .grid-action-group {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+  height: 26px;
+  padding: 1px 2px;
+  border-radius: 5px;
+  background: var(--side);
+}
+
+.grid-edit-toolbar[data-has-work='true'] {
+  flex-wrap: wrap;
+  height: auto;
+  gap: 3px 6px;
+}
+
+.grid-edit-toolbar .grid-transaction-group {
+  gap: 3px;
+  background: transparent;
+}
+
+.grid-edit-toolbar[data-has-work='true'] .grid-transaction-group {
+  background: var(--side);
+}
+
+.grid-edit-toolbar .grid-data-tools {
+  padding: 0;
+  background: transparent;
+}
+
+.grid-edit-toolbar .icon-button,
+.grid-edit-toolbar .grid-action {
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+.grid-edit-toolbar .grid-transaction-group .grid-action {
+  color: var(--muted);
+}
+
+.grid-edit-toolbar svg,
+.grid-page-controls svg {
+  stroke-width: 1.6px;
+}
+
+.grid-edit-toolbar .grid-labeled-action {
+  width: auto;
+  min-width: 24px;
+  gap: 5px;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.grid-edit-toolbar .grid-labeled-action:not(:disabled) {
+  color: var(--text);
+}
+
+.grid-edit-toolbar .grid-submit-action:not(:disabled),
+.editable-results[data-pending-rows='false'] .grid-edit-toolbar .grid-commit-action:not(:disabled) {
+  color: #fff;
+  background: var(--button-accent);
+  font-weight: 600;
+}
+
+.grid-edit-toolbar .grid-submit-action:hover:not(:disabled),
+.editable-results[data-pending-rows='false']
+  .grid-edit-toolbar
+  .grid-commit-action:hover:not(:disabled) {
+  background: var(--button-hover);
+}
+
+.grid-toolbar-divider {
+  height: 14px;
+  margin: 0 4px;
+  background: var(--border-soft);
+}
+
+.editable-results[data-transaction-state='failed']
+  .grid-transaction-group
+  .grid-rollback-action:not(:disabled) {
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 13%, var(--side));
+  font-weight: 600;
+}
+
+.grid-add-label {
+  display: none;
+}
+
+.editable-results .grid-toolbar-filter {
+  margin-left: 0;
+  gap: 5px;
+}
+
+.grid-toolbar-filter .result-search {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: var(--side);
+}
+
+.grid-toolbar-filter .result-search:focus-within {
+  border-color: var(--accent);
+  background: var(--input);
+}
+
+.grid-toolbar-filter .result-search input {
+  min-width: 60px;
+  height: 20px;
+  border-radius: 0;
+}
+
+.grid-toolbar-filter .result-search input:focus-visible {
+  outline: none;
+}
+
+.editable-results .editable-grid td {
+  border-right-color: color-mix(in srgb, var(--border-soft) 55%, var(--editor));
+  border-bottom-color: color-mix(in srgb, var(--border-soft) 75%, var(--editor));
+}
+
+.editable-results .editable-grid th {
+  border-right-color: var(--border-soft);
+  border-bottom-color: var(--border-soft);
+  background: var(--side);
+  color: var(--strong);
+}
+
+.grid-column-header {
+  border-radius: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.grid-column-header:disabled {
+  opacity: 1;
+}
+
+.grid-column-header:disabled:hover {
+  background: transparent;
+}
+
+.editable-grid th[aria-sort]:not([aria-sort='none']) {
+  background: color-mix(in srgb, var(--accent) 8%, var(--side));
+}
+
+.editable-grid th[aria-sort]:not([aria-sort='none']) .grid-column-header {
+  color: var(--accent);
+}
+
+.editable-results .editable-grid .row-number {
+  background: color-mix(in srgb, var(--side) 60%, var(--editor));
+  border-right-color: var(--border-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.editable-results .editable-grid th.row-number {
+  background: var(--side);
+  font-size: 11px;
+}
+
+.editable-results .editable-grid .row-number button {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 11px;
+}
+
+.editable-grid .grid-row-selected td {
+  background: color-mix(in srgb, var(--selection) 65%, var(--editor));
+}
+
+.editable-results .editable-grid .grid-row-selected .row-number {
+  color: var(--accent);
+  background: var(--selection);
+}
+
+.editable-grid .grid-row-added td {
+  background: color-mix(in srgb, var(--success) 9%, var(--editor));
+}
+
+.editable-grid .grid-cell-modified {
+  background: color-mix(in srgb, var(--warning) 13%, var(--editor)) !important;
+}
+
+.editable-grid .grid-cell-modified::after {
+  border-top-color: var(--warning);
+}
+
+.editable-grid tr:has(.grid-cell-modified) > .row-number {
+  color: var(--warning);
+}
+
+.editable-grid .grid-cell-selected {
+  background: var(--selection);
+  color: var(--strong);
+}
+
+.editable-grid .grid-cell-selected.grid-cell-modified {
+  background: color-mix(in srgb, var(--selection) 82%, var(--warning)) !important;
+}
+
+.editable-grid .grid-cell-active {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.editable-grid .grid-row-deleted td {
+  background: color-mix(in srgb, var(--error) 11%, var(--editor)) !important;
+}
+
+.grid-readonly,
+.grid-edit-error,
+.grid-browse-status {
+  border-bottom-color: var(--border-soft);
+  font-size: 11px;
+}
+
+.grid-browse-status {
+  background: var(--editor);
+}
+
+.grid-browse-status button {
+  padding: 2px 4px;
+}
+
+.grid-cell-actions {
+  background: var(--editor);
+  border-top-color: var(--border-soft);
+}
+
+.grid-cell-actions > button {
+  border-color: var(--border-soft);
+  border-radius: 4px;
+  background: var(--side);
+  color: var(--text);
+}
+
+.editable-results .grid-server-pagination {
+  background: var(--side);
+  border-top-color: var(--border-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.grid-page-size select {
+  border-radius: 3px;
+  border-color: transparent;
+  background: var(--editor);
+}
+
+.grid-page-size select:hover:not(:disabled) {
+  border-color: var(--border);
+}
+
+.grid-transaction-group .grid-tx-status {
+  padding-inline: 5px 8px;
+  margin-right: 2px;
+  border-right: 1px solid var(--border-soft);
+}
+
+@media (max-width: 1100px) {
+  .services-dock .services-tree-toolbar {
+    gap: 1px;
+  }
+
+  .services-dock .service-source {
+    padding-left: 5px;
+  }
+
+  .services-dock .service-console {
+    padding-left: 26px;
+  }
+}
+
+@container result-grid (max-width: 740px) {
+  .grid-action-label {
+    display: none;
+  }
+
+  .grid-edit-toolbar .grid-labeled-action {
+    width: 24px;
+    padding: 0;
+  }
+}
+
+@container result-grid (max-width: 840px) {
+  .editable-results[data-pending-rows='false']
+    .grid-row-actions
+    :is(.grid-revert-local, .grid-revert-selected):disabled {
+    display: none;
+  }
+
+  .grid-edit-toolbar[data-has-work='true'] .grid-action-group {
+    gap: 0;
+  }
+
+  .grid-edit-toolbar[data-has-work='true'] .icon-button,
+  .grid-edit-toolbar[data-has-work='true'] .grid-action {
+    width: 22px;
+    min-width: 22px;
+  }
+
+  .grid-edit-toolbar[data-has-work='true'] .grid-toolbar-filter {
+    min-width: 108px;
+  }
+
+  .grid-edit-toolbar[data-has-work='true'] .result-search {
+    min-width: 65px;
+  }
+
+  .grid-edit-toolbar[data-has-work='true'] .grid-transaction-group .grid-action-label {
+    display: inline;
+  }
+
+  .grid-edit-toolbar[data-has-work='true'] .grid-transaction-group .grid-labeled-action {
+    width: auto;
+    padding-inline: 5px;
+  }
+
+  .grid-edit-toolbar[data-has-work='true'] .grid-transaction-group .grid-labeled-action svg {
+    display: none;
+  }
+}
+
+@container result-grid (min-width: 1000px) {
+  .grid-edit-toolbar .grid-add-action {
+    width: auto;
+    padding: 0 7px;
+    gap: 5px;
+    font-size: 11px;
+  }
+
+  .grid-add-label {
+    display: inline;
+  }
+}

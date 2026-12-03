@@ -8,7 +8,7 @@ When a user runs a query, the renderer captures the SQL, source and session befo
 
 | Area | Main files and responsibility |
 | --- | --- |
-| Workspace | `src/renderer/App.tsx` assembles the editor and panes. `useWorkbenchState.ts` groups their shared state. `useWorkbenchProject.ts`, `useDataSourceActions.ts` and `useConsoleExecution.ts` coordinate project changes, connection requests and execution. `useWorkbenchLayout.ts` owns pane sizing and visibility. `useWorkspaceShortcuts.ts` dispatches keyboard shortcuts and native menu actions. |
+| Workspace | `src/renderer/app/App.tsx` assembles the editor and panes. `useWorkbenchState.ts` groups their shared state. `useWorkbenchProject.ts`, `useDataSourceActions.ts` and `useConsoleExecution.ts` coordinate project changes, connection requests and execution. `useWorkbenchLayout.ts` owns pane sizing and visibility. `useWorkspaceShortcuts.ts` dispatches keyboard shortcuts and native menu actions. |
 | Query execution | `useQueryActions.tsx` captures the target console and SQL for the execution chooser, parameters and plan dialogs. `sessionController.ts`, `consoleSessions.ts` and `databaseSessionApi.ts` own session selection, connection transitions, result lifetimes and transaction guards. |
 | Editor | `Editor.tsx`, `editorViewState.ts`, `sqlAnalysis.ts`, `sqlDiagnostics.ts`, `sqlStatements.ts`, `ExecutionChooser.tsx`: CodeMirror sessions, persisted selection/scroll, exact selections, statement ranges, chooser and error positions. |
 | Result views | `EditableGrid.tsx`, `ResultTabs.tsx`, `gridDrafts.ts`, `gridSelection.ts`, `gridView.ts` and `pinnedResults.ts` keep drafts and view state by result identity. `gridImport.ts` stages imported cells against the captured row order. |
@@ -23,12 +23,12 @@ When a user runs a query, the renderer captures the SQL, source and session befo
 | Projects | renderer `useWorkspace.ts`; Rust `projects.rs`, `windows.rs`: atomic project storage, multiwindow ownership, merged saves and all-session transition guards. Project creation returns the saved workspace and an optional window warning so opening can be retried independently. |
 | External credentials | `secret_sources.rs`, renderer `SecretInput.tsx`: typed secret references, signed 1Password CLI calls, bounded metadata/secret resolution and environment sources. |
 | Credentials | `credentials.rs`, `credential_broker.rs`, `broker/BirdSQLCredentials.swift`: target-bound Keychain entries and verified helper IPC. |
-| Updates | renderer `useUpdates.ts`, `UpdateDialog.tsx`; Rust `updates.rs`, `shutdown.rs`: signed packages, exact helper/signature checks and coordinated save/restart; `scripts/updater.mjs`: post-stapling archive/feed generation. |
-| AI workspace | `AssistantPanel.tsx`, `inlineCompletion.ts`, `aiContext.ts`, `AiSettings.tsx`, `useAiWorkspace.ts`; Rust `ai.rs`, `ai_cloud.rs`, `assistant.rs`, `local_inference.rs`: automatic completion, captured contextual chat, provider consent, warm local inference and scoped cancellation. `QueryAssistant.tsx` retains the explicit Build Query workflow. |
-| Installed assistants | `ai_grants.rs` stores per-provider consent. `ai_installed.rs` routes SQL chat to Codex or Google Antigravity. `ClaudeTerminal.tsx` and `ai_claude.rs` manage the interactive Claude Code terminal. |
-| DataGrip import | `datagrip.rs`, `datagrip_batch.rs`, `datagrip_credentials.rs`: XML/ZIP/project discovery, SSH references and bounded Keychain migration. |
+| Updates | renderer `useUpdates.ts`, `UpdateDialog.tsx`; Rust `updates.rs`, `shutdown.rs`: signed packages, exact helper/signature checks and coordinated save/restart; `scripts/release/updater.mjs`: post-stapling archive/feed generation. |
+| AI workspace | `AssistantPanel.tsx`, `inlineCompletion.ts`, `aiContext.ts`, `AiSettings.tsx`, `useAiWorkspace.ts`; Rust `ai.rs`, `ai/cloud.rs`, `assistant.rs`, `local_inference.rs`: automatic completion, captured contextual chat, provider consent, warm local inference and scoped cancellation. `QueryAssistant.tsx` retains the explicit Build Query workflow. |
+| Installed assistants | `ai/grants.rs` stores per-provider consent. `ai/installed.rs` routes SQL chat to Codex or Google Antigravity. `ClaudeTerminal.tsx` and `ai/claude.rs` manage the interactive Claude Code terminal. |
+| DataGrip import | `datagrip.rs`, `datagrip/batch.rs`, `datagrip/credentials.rs`: XML/ZIP/project discovery, SSH references and bounded Keychain migration. |
 | Project MCP | `mcp.rs`, `ProjectWindows::with_open_projects`, `main.rs --mcp`: stdio tools for creating and editing projects, routed through the running application; see [Project MCP server](MCP.md). |
-| Build | `scripts/tauri.mjs`, `signing.mjs`, `credential-broker.mjs`, `toolchain.mjs`: persistent local signing, frozen helper and optional local Rust caches. |
+| Build | `scripts/tauri.mjs`, `scripts/release/signing.mjs`, `scripts/release/credential-broker.mjs`, `scripts/toolchain.mjs`: persistent local signing, frozen helper and optional local Rust caches. |
 
 ## Session and editing invariants
 

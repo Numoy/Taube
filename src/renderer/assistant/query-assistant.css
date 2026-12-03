@@ -1,0 +1,208 @@
+.confirm-dialog.query-assistant {
+  width: min(700px, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.assistant-header {
+  flex-shrink: 0;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.query-assistant .assistant-header h2 {
+  margin-bottom: 6px;
+}
+.query-assistant .assistant-header p {
+  margin: 0;
+  font-size: 12px;
+}
+.assistant-content {
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 24px 20px;
+  scrollbar-gutter: stable;
+}
+.query-assistant h2,
+.query-assistant .primary-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.assistant-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 16px 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--strong);
+}
+.assistant-field textarea,
+.assistant-field select,
+.assistant-schema > input {
+  width: 100%;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--input);
+  font: inherit;
+}
+.assistant-field textarea {
+  resize: vertical;
+  min-height: 86px;
+  line-height: 1.6;
+  font-weight: 400;
+}
+.assistant-model-panel {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--side);
+}
+.assistant-model-panel .assistant-field {
+  margin: 0 0 10px;
+}
+.assistant-model-panel .assistant-detail {
+  margin: 10px 0 0;
+}
+.assistant-model {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.assistant-model > span:not(.assistant-model-status) {
+  flex: 1 1 240px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.assistant-model-status {
+  flex-shrink: 0;
+  font-size: 11px;
+}
+.assistant-model-status.ready {
+  color: var(--success);
+}
+.assistant-model-actions {
+  margin-left: auto;
+}
+.assistant-model-actions:empty {
+  display: none;
+}
+.assistant-model-actions button {
+  font-size: 11px;
+  padding: 4px 7px;
+}
+.query-assistant .assistant-detail {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.assistant-schema,
+.assistant-draft {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+  margin: 14px 0;
+  font-size: 12px;
+}
+.assistant-schema summary,
+.assistant-draft summary {
+  cursor: pointer;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  color: var(--strong);
+}
+.assistant-schema > input {
+  margin: 10px 0;
+}
+.assistant-tables {
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--input);
+}
+.query-assistant .checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.query-assistant .checkbox-row input {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin: 0;
+}
+.assistant-tables .checkbox-row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  min-height: 34px;
+  padding: 7px 9px;
+}
+.assistant-tables .checkbox-row + .checkbox-row {
+  border-top: 1px solid var(--border);
+}
+.assistant-tables .checkbox-row:hover {
+  background: var(--hover);
+}
+.assistant-table-name {
+  overflow-wrap: anywhere;
+}
+.assistant-tables small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.query-assistant .assistant-table-empty {
+  padding: 14px 10px;
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.assistant-schema .assistant-detail {
+  margin: 10px 0 0;
+}
+.assistant-draft pre {
+  white-space: pre-wrap;
+  max-height: 120px;
+  overflow: auto;
+}
+.assistant-preview {
+  margin-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.assistant-preview textarea {
+  font-family: var(--mono, monospace);
+  font-size: 12px;
+  min-height: 150px;
+}
+.query-assistant progress {
+  width: 100%;
+  accent-color: var(--accent);
+  margin-top: 12px;
+}
+.assistant-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.query-assistant > .dialog-actions {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--chrome);
+}
+.query-assistant > .dialog-actions > button:first-child {
+  margin-right: auto;
+}

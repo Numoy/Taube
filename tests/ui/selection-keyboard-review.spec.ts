@@ -4,7 +4,22 @@ test('a focused datasource row follows the highlighted keyboard choice', async (
   await connect(page);
   await page.evaluate(() => {
     const workspace = JSON.parse(localStorage.getItem('test-workspace')!);
-    workspace.projects[0].profiles = ['Alpha', 'Beta'].map((name, index) => ({ id: `keyboard-source-${index}`, config: { name, host: 'localhost', port: 5432, database: 'postgres', user: 'postgres', password: '', tls: 'disable' }, sourcePath: null, sourceId: null, warnings: [], requiresPassword: false }));
+    workspace.projects[0].profiles = ['Alpha', 'Beta'].map((name, index) => ({
+      id: `keyboard-source-${index}`,
+      config: {
+        name,
+        host: 'localhost',
+        port: 5432,
+        database: 'postgres',
+        user: 'postgres',
+        password: '',
+        tls: 'disable',
+      },
+      sourcePath: null,
+      sourceId: null,
+      warnings: [],
+      requiresPassword: false,
+    }));
     localStorage.setItem('test-workspace', JSON.stringify(workspace));
   });
   await page.reload();
@@ -14,7 +29,9 @@ test('a focused datasource row follows the highlighted keyboard choice', async (
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitemcheckbox').nth(1)).toHaveClass(/keyboard-selected/);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Choose data source', exact: true })).toContainText('Beta');
+  await expect(page.getByRole('button', { name: 'Choose data source', exact: true })).toContainText(
+    'Beta',
+  );
 });
 
 test('a focused statement option executes the highlighted keyboard choice', async ({ page }) => {
@@ -28,5 +45,13 @@ test('a focused statement option executes the highlighted keyboard choice', asyn
   await page.keyboard.press('ArrowDown');
   await expect(choices.nth(1)).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Enter');
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed)).toEqual(['SELECT (SELECT 2) AS nested;']);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
+            .executed,
+      ),
+    )
+    .toEqual(['SELECT (SELECT 2) AS nested;']);
 });

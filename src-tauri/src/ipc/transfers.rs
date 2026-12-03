@@ -10,7 +10,7 @@ fn choose_file<R: Runtime>(
 ) -> Option<FilePath> {
     #[cfg(test)]
     if let Some(choices) =
-        tauri::Manager::try_state::<crate::ipc_tests::DialogChoices<&'static str>>(app)
+        tauri::Manager::try_state::<super::tests::DialogChoices<&'static str>>(app)
     {
         return choices.take(title).map(FilePath::Path);
     }

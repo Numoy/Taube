@@ -2,12 +2,23 @@ import type { Page } from '@playwright/test';
 import { connect, editorText, expect, test } from './fixture';
 import { menuAction } from './gridSupport';
 
-const executed = (page: Page) => page.evaluate(() => (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed);
-const parameters = (page: Page) => page.getByRole('dialog', { name: 'Query parameters', exact: true });
+const executed = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+  );
+const parameters = (page: Page) =>
+  page.getByRole('dialog', { name: 'Query parameters', exact: true });
 
-test('named parameters are requested before execution, bound safely and remembered for the console', async ({ page }) => {
+test('named parameters are requested before execution, bound safely and remembered for the console', async ({
+  page,
+}) => {
   await connect(page);
-  await editorText(page, "SELECT ':skipped', name::text FROM customers WHERE name = :name AND id IN (:ids) AND note IS :note", 0);
+  await editorText(
+    page,
+    "SELECT ':skipped', name::text FROM customers WHERE name = :name AND id IN (:ids) AND note IS :note",
+    0,
+  );
   await menuAction(page, 'run.statement');
   const dialog = parameters(page);
   await expect(dialog.locator('code')).toHaveText([':name', ':ids', ':note']);
@@ -19,7 +30,11 @@ test('named parameters are requested before execution, bound safely and remember
   await dialog.getByLabel('note kind').selectOption('null');
   await dialog.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect.poll(() => executed(page)).toEqual(["SELECT ':skipped', name::text FROM customers WHERE name = 'O''Brien' AND id IN (1, 2) AND note IS NULL"]);
+  await expect
+    .poll(() => executed(page))
+    .toEqual([
+      "SELECT ':skipped', name::text FROM customers WHERE name = 'O''Brien' AND id IN (1, 2) AND note IS NULL",
+    ]);
 
   await menuAction(page, 'run.statement');
   await expect(dialog.getByLabel('name', { exact: true })).toHaveValue("O'Brien");
@@ -48,5 +63,7 @@ test('Explain asks for parameters and plans the bound statement', async ({ page 
   const dialog = parameters(page);
   await dialog.getByLabel('minimum', { exact: true }).fill('10');
   await dialog.getByRole('button', { name: 'Run', exact: true }).click();
-  await expect.poll(async () => (await executed(page)).at(-1) ?? '').toMatch(/^EXPLAIN[\s\S]*WHERE id > '10'$/);
+  await expect
+    .poll(async () => (await executed(page)).at(-1) ?? '')
+    .toMatch(/^EXPLAIN[\s\S]*WHERE id > '10'$/);
 });

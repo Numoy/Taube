@@ -15,7 +15,8 @@ async function nativeWorkspace(page: Page) {
 }
 
 async function useTheme(page: Page, theme: 'dark' | 'light') {
-  if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: `Switch to ${theme} theme`, exact: true }).click();
+  if ((await page.locator('html').getAttribute('data-theme')) !== theme)
+    await page.getByRole('button', { name: `Switch to ${theme} theme`, exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 }
 
@@ -43,17 +44,28 @@ test.beforeAll(async () => {
   await mkdir(screenshots, { recursive: true });
 });
 
-test('SQL tab arrows keep keyboard focus through repeated navigation and preserve query drafts', async ({ page }) => {
+test('SQL tab arrows keep keyboard focus through repeated navigation and preserve query drafts', async ({
+  page,
+}) => {
   await openEditableGrid(page);
   await page.getByRole('button', { name: 'New query', exact: true }).click();
   await editorText(page, "SELECT 'second draft';");
   await page.getByRole('button', { name: 'New query', exact: true }).click();
   await editorText(page, "SELECT 'third draft';");
-  const tab = (number: number) => page.getByRole('tab', { name: `Query ${number}.sql`, exact: true });
+  const tab = (number: number) =>
+    page.getByRole('tab', { name: `Query ${number}.sql`, exact: true });
   await tab(1).click();
   await editGridCell(page, 0, 1, 'display_name', 'Draft survives keyboard navigation');
   await tab(1).focus();
-  for (const [key, number] of [['ArrowRight', 2], ['ArrowRight', 3], ['ArrowRight', 1], ['ArrowLeft', 3], ['Home', 1], ['End', 3], ['Home', 1]] as const) {
+  for (const [key, number] of [
+    ['ArrowRight', 2],
+    ['ArrowRight', 3],
+    ['ArrowRight', 1],
+    ['ArrowLeft', 3],
+    ['Home', 1],
+    ['End', 3],
+    ['Home', 1],
+  ] as const) {
     await page.keyboard.press(key);
     await expect(tab(number)).toHaveAttribute('aria-selected', 'true');
     await expect(tab(number)).toBeFocused();
@@ -66,12 +78,19 @@ test('SQL tab arrows keep keyboard focus through repeated navigation and preserv
   await tab(1).click();
   await expect(editor).toBeFocused();
   await expect(gridCell(page, 0, 1)).toHaveText('Draft survives keyboard navigation');
-  expect((await gridSnapshot(page)).executions).toEqual(['SELECT id, display_name, email FROM public.customers;']);
+  expect((await gridSnapshot(page)).executions).toEqual([
+    'SELECT id, display_name, email FROM public.customers;',
+  ]);
 });
 
-test('first-query actions remain fully reachable in a short Services pane at both window sizes', async ({ page }) => {
+test('first-query actions remain fully reachable in a short Services pane at both window sizes', async ({
+  page,
+}) => {
   await nativeWorkspace(page);
-  for (const viewport of [{ width: 900, height: 650 }, { width: 1512, height: 890 }]) {
+  for (const viewport of [
+    { width: 900, height: 650 },
+    { width: 1512, height: 890 },
+  ]) {
     await page.setViewportSize(viewport);
     await shortServices(page);
     for (const theme of ['dark', 'light'] as const) {
@@ -89,7 +108,9 @@ test('first-query actions remain fully reachable in a short Services pane at bot
   }
 });
 
-test('short Services panes keep Run first query and New Query Console usable in both themes', async ({ page }) => {
+test('short Services panes keep Run first query and New Query Console usable in both themes', async ({
+  page,
+}) => {
   await nativeWorkspace(page);
   await page.setViewportSize({ width: 900, height: 650 });
   await connect(page);
@@ -117,21 +138,29 @@ test('short Services panes keep Run first query and New Query Console usable in 
   }
 });
 
-test('opening Services preserves focus moved to its resize separator before the next frame', async ({ page }) => {
+test('opening Services preserves focus moved to its resize separator before the next frame', async ({
+  page,
+}) => {
   const show = page.getByRole('button', { name: 'Services', exact: true });
-  if (!await show.isVisible()) await page.getByRole('button', { name: 'Hide Services', exact: true }).click();
+  if (!(await show.isVisible()))
+    await page.getByRole('button', { name: 'Hide Services', exact: true }).click();
   await expect(show).toBeVisible();
-  await show.evaluate(button => new Promise<void>(resolve => {
-    const observer = new MutationObserver(() => {
-      const separator = document.querySelector<HTMLElement>('[aria-label="Resize query results"]');
-      if (!separator) return;
-      observer.disconnect();
-      separator.focus();
-      requestAnimationFrame(() => resolve());
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-    (button as HTMLButtonElement).click();
-  }));
+  await show.evaluate(
+    (button) =>
+      new Promise<void>((resolve) => {
+        const observer = new MutationObserver(() => {
+          const separator = document.querySelector<HTMLElement>(
+            '[aria-label="Resize query results"]',
+          );
+          if (!separator) return;
+          observer.disconnect();
+          separator.focus();
+          requestAnimationFrame(() => resolve());
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+        (button as HTMLButtonElement).click();
+      }),
+  );
   const divider = page.getByRole('separator', { name: 'Resize query results', exact: true });
   await expect(divider).toBeFocused();
   await page.keyboard.press('ArrowDown');

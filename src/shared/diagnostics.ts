@@ -13,5 +13,11 @@ export interface SupportDiagnostics {
   memoryGb: number | null;
   localAiAvailable: boolean;
   localAiBusy: boolean;
-  models: { id: string; ready: boolean; present: boolean; downloadedBytes: number; totalBytes: number }[];
+  models: {
+    id: string;
+    ready: boolean;
+    present: boolean;
+    downloadedBytes: number;
+    totalBytes: number;
+  }[];
 }

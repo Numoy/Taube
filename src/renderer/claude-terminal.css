@@ -1,8 +1,0 @@
-.claude-intro { padding: 18px 15px 3px; }
-.claude-intro h3 { margin: 0 0 8px; color: var(--strong); font-size: 13px; font-weight: 600; }
-.claude-intro p { margin: 0 0 9px; color: var(--muted); line-height: 1.55; }
-.claude-actions { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
-.claude-actions span { color: var(--muted); font-size: 11px; }
-.claude-feedback { margin: 4px 14px 10px; color: var(--text); line-height: 1.4; overflow-wrap: anywhere; }
-.claude-terminal-host { flex: 1; min-height: 0; min-width: 0; padding: 6px; border-top: 1px solid var(--border-soft); background: var(--editor); color: var(--text); overflow: hidden; }
-.claude-terminal-host .xterm { height: 100%; }

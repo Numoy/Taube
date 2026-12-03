@@ -11,8 +11,8 @@ static MODEL_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new((
 #[tokio::test]
 #[ignore = "requires an explicitly selected, downloaded model; uses only synthetic PostgreSQL"]
 async fn real_local_chat_reads_actual_schema_and_follows_up_on_a_current_value_query() {
+    use fieldwork_lib::ai::chat::run;
     use fieldwork_lib::ai::{ChatMessage, ChatRequest, MessageRole, infer_chat_pass_fixture};
-    use fieldwork_lib::ai_chat::run;
     use fieldwork_lib::assistant::Cancellation;
 
     let _runtime = ModelRuntime::new().await;
@@ -129,8 +129,8 @@ async fn real_local_chat_reads_actual_schema_and_follows_up_on_a_current_value_q
 #[tokio::test]
 #[ignore = "requires an explicitly selected, downloaded model; uses only synthetic PostgreSQL"]
 async fn real_local_chat_inspects_rank_history_and_clarifies_a_missing_baseline() {
+    use fieldwork_lib::ai::chat::run;
     use fieldwork_lib::ai::{ChatMessage, ChatRequest, MessageRole, infer_chat_pass_fixture};
-    use fieldwork_lib::ai_chat::run;
     use fieldwork_lib::assistant::Cancellation;
 
     let _runtime = ModelRuntime::new().await;
@@ -162,8 +162,8 @@ async fn real_local_chat_inspects_rank_history_and_clarifies_a_missing_baseline(
         |pass, prompt, started| {
             if matches!(
                 pass,
-                fieldwork_lib::ai_chat::ChatPass::Generate
-                    | fieldwork_lib::ai_chat::ChatPass::Compose
+                fieldwork_lib::ai::chat::ChatPass::Generate
+                    | fieldwork_lib::ai::chat::ChatPass::Compose
             ) {
                 let definitions = prompt
                     .split_once("<schema-definitions>\n")
@@ -243,8 +243,8 @@ async fn real_local_chat_inspects_rank_history_and_clarifies_a_missing_baseline(
         |pass, prompt, started| {
             if matches!(
                 pass,
-                fieldwork_lib::ai_chat::ChatPass::Generate
-                    | fieldwork_lib::ai_chat::ChatPass::Compose
+                fieldwork_lib::ai::chat::ChatPass::Generate
+                    | fieldwork_lib::ai::chat::ChatPass::Compose
             ) {
                 let definitions = prompt
                     .split_once("<schema-definitions>\n")

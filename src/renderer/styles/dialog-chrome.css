@@ -1,0 +1,387 @@
+.modal-backdrop {
+  background: color-mix(in srgb, var(--chrome) 58%, transparent);
+}
+
+.confirm-dialog,
+.project-dialog,
+.data-sources-dialog,
+.recovery-dialog {
+  background: var(--side);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-dialog);
+  box-shadow: var(--shadow-dialog);
+}
+
+.confirm-dialog h2,
+.project-dialog-title h2,
+.manager-heading h2,
+.recovery-dialog h2 {
+  color: var(--strong);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+  line-height: 1.4;
+}
+
+.modal-backdrop .dialog-actions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.modal-backdrop .dialog-actions > button {
+  min-height: 32px;
+  border-radius: var(--radius-control);
+  padding: 6px 12px;
+}
+
+.modal-backdrop :is(.form-field, .assistant-field) {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.modal-backdrop .form-field :is(input, select),
+.project-dialog .project-name-label input {
+  min-height: 34px;
+  border-color: var(--border);
+  border-radius: var(--radius-control);
+  background: var(--input);
+}
+
+.modal-backdrop :is(.connection-error, .import-warnings, .ssh-host-verification) {
+  border-radius: var(--radius-control);
+  line-height: 1.6;
+}
+
+.data-sources-dialog {
+  width: min(1020px, calc(100vw - 48px));
+  height: min(760px, calc(100dvh - 48px));
+}
+
+.manager-heading {
+  height: 58px;
+  min-height: 58px;
+  padding: 10px 26px;
+  border-color: var(--border-soft);
+}
+
+.manager-heading p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.manager-heading .icon-button {
+  width: 30px;
+  height: 30px;
+}
+
+.manager-sources {
+  width: 230px;
+  background: var(--chrome);
+  border-color: var(--border-soft);
+}
+
+.manager-source-tools {
+  gap: 4px;
+  padding: 10px 12px 6px;
+  border-bottom: 0;
+}
+
+.manager-source-tools .icon-button {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-control);
+}
+
+.manager-source-filter {
+  margin: 4px 12px 10px;
+  padding: 4px 8px;
+  min-height: 34px;
+  background: var(--input);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+}
+
+.manager-source-filter:focus-within,
+.project-browser-search:focus-within,
+.project-search:focus-within {
+  border-color: var(--border);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.manager-source-filter input:focus-visible,
+.project-browser-search input:focus-visible,
+.project-search input:focus-visible {
+  outline: none;
+}
+
+.manager-source-list {
+  padding: 0 8px 10px;
+}
+
+.manager-source-list > button {
+  min-height: 54px;
+  margin: 2px 0;
+  padding: 9px 10px;
+  gap: 11px;
+  border-radius: var(--radius-control);
+}
+
+.manager-source-list > button.selected {
+  background: var(--selection);
+  color: var(--strong);
+  box-shadow: none;
+}
+
+.manager-source-list > button > svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.manager-source-identity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+  text-align: left;
+}
+
+.manager-source-identity strong,
+.manager-source-identity small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manager-source-identity strong {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.manager-source-identity small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.manager-source-list > button.selected > svg {
+  color: var(--accent);
+}
+
+.manager-tabs {
+  height: 46px;
+  min-height: 46px;
+  align-items: center;
+  padding: 5px 26px;
+  gap: 4px;
+  border-bottom: 0;
+}
+
+.manager-tabs > button {
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+}
+
+.manager-tabs > button:hover:not(:disabled) {
+  color: var(--strong);
+  background: var(--hover);
+}
+
+.manager-tabs > button.active {
+  color: var(--strong);
+  background: var(--selection-inactive);
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.manager-form,
+.import-panel {
+  padding: 6px 26px 24px;
+  scrollbar-gutter: stable;
+}
+
+.connection-details-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px 16px;
+}
+
+.connection-details-grid > .connection-name-field,
+.connection-details-grid > .host-row {
+  grid-column: 1 / -1;
+}
+
+.connection-general .form-field,
+.connection-fields .connection-general .secret-input > .form-field,
+.ssh-properties .form-field,
+.connection-fields .ssh-properties .secret-input > .form-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+}
+
+.connection-general .form-field :is(input, select),
+.ssh-properties .form-field :is(input, select) {
+  height: 36px;
+  min-height: 36px;
+  font-size: 13px;
+  padding: 7px 10px;
+}
+
+.connection-details-grid > .host-row,
+.ssh-properties .host-row {
+  grid-template-columns: minmax(0, 1fr) 96px;
+  gap: 16px;
+}
+
+.connection-section-label {
+  margin: 22px 0 12px;
+  color: var(--strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.connection-fields .connection-general .secret-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.connection-general .secret-input > :not(.form-field),
+.connection-general .secret-input > .form-field:nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+.connection-fields .connection-general :is(.credential-note, .secret-actions, .secret-picker) {
+  margin-left: 0;
+}
+
+.connection-fields > .credential-note {
+  margin-left: 0;
+}
+
+.connection-general .connection-options {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.connection-general .advanced-connection .form-field {
+  margin: 12px 0;
+}
+
+.connection-fields > .form-field,
+.connection-fields > .form-row > .form-field,
+.connection-fields > .advanced-connection > .form-field,
+.ssh-properties .form-field {
+  margin-bottom: 14px;
+}
+
+.connection-fields .secret-input {
+  border-color: var(--border-soft);
+}
+
+.manager-form > .dialog-actions {
+  bottom: -24px;
+  margin: 20px -26px -24px;
+  padding: 14px 26px;
+  background: var(--side);
+  border-color: var(--border-soft);
+}
+
+.manager-form > .dialog-actions button {
+  height: 34px;
+}
+
+.connection-quick-start {
+  padding: 10px 0 18px;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
+  border-radius: 0;
+  background: transparent;
+}
+
+.quick-connect-heading {
+  min-height: 26px;
+}
+
+.quick-connect-heading > svg {
+  color: var(--accent);
+}
+
+.connection-provider-choices button {
+  flex-direction: row;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px;
+  border-radius: var(--radius-control);
+}
+
+.connection-provider-mark {
+  width: 19px;
+  height: 19px;
+  background: transparent;
+}
+
+.quick-connect-url input {
+  min-width: 0;
+  height: 34px;
+}
+
+.quick-connect-url .quick-connect-clear {
+  height: 30px;
+}
+
+.connection-pending {
+  background: var(--surface-raised);
+  padding: 18px 22px;
+}
+
+.connection-pending p {
+  color: var(--strong);
+}
+
+.ssh-properties h3,
+.import-panel h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ssh-properties > .ssh-enabled {
+  padding: 12px 0 4px;
+  font-size: 13px;
+}
+
+.ssh-properties fieldset > .form-field,
+.ssh-properties .form-row {
+  margin-bottom: 16px;
+}
+
+.ssh-properties .secret-input > .form-field + .form-field {
+  margin-top: 12px;
+}
+
+.ssh-properties .secret-actions,
+.ssh-properties .secret-picker {
+  margin-left: 0;
+}
+
+.ssh-properties h3 > svg {
+  color: var(--accent);
+}
+
+.secret-picker,
+.import-preview {
+  border-radius: var(--radius-panel);
+}

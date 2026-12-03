@@ -1,0 +1,70 @@
+.confirm-dialog.update-dialog {
+  width: min(520px, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+.update-header {
+  flex-shrink: 0;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.update-dialog .update-header h2 {
+  margin-bottom: 5px;
+}
+.update-dialog .update-header p {
+  margin: 0;
+}
+.update-content {
+  padding: 18px 24px 8px;
+  overflow: auto;
+  min-height: 0;
+}
+.update-dialog .update-message {
+  color: var(--strong);
+}
+.update-dialog .update-version {
+  color: var(--muted);
+  font-size: 12px;
+}
+.update-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  overflow: auto;
+  padding: 12px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--input);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.update-dialog progress {
+  display: block;
+  width: 100%;
+  accent-color: var(--accent);
+}
+.update-footer {
+  flex-shrink: 0;
+  padding: 14px 24px;
+  border-top: 1px solid var(--border);
+}
+.update-footer .checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.update-footer .checkbox-row input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+.update-footer .dialog-actions {
+  margin-top: 14px;
+  flex-wrap: wrap;
+}

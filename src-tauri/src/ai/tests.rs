@@ -8,7 +8,7 @@ async fn signed_in_codex_answers_one_synthetic_message() {
         Ok("1"),
         "Set BIRDSQL_TEST_CODEX_LIVE=1 only after approving this provider request."
     );
-    let response = crate::ai_installed::generate(
+    let response = crate::ai::installed::generate(
         "codex",
         "",
         "Return SELECT 1",
