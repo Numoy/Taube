@@ -10,6 +10,8 @@ The SQL editor handles large scripts more efficiently, recognizes more PostgreSQ
 
 Canceling an assistant SQL check releases its database session for the next operation. The catalog can load while a query transaction is in an error state. Closing a dialog with Escape returns keyboard focus to the control that opened it.
 
+Portable project exports omit local certificate paths, SSH key and agent paths, and password-manager references.
+
 ## 0.3.7
 
 The left tool rail has been removed to give SQL and results more room. Explorer sits beside the project name, AI chat opens from the upper right, and Services reopens from the bottom edge. Use the Explorer heading for Query History and Data Sources, and the menu beside AI chat for Files and Structure.
