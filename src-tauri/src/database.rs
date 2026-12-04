@@ -73,6 +73,7 @@ struct ServiceState {
 #[derive(Clone, Copy)]
 enum Operation {
     Query,
+    Transaction,
     Refresh,
     Transition,
     Cancel,
@@ -105,7 +106,7 @@ impl Drop for OperationGuard {
     fn drop(&mut self) {
         if let Ok(mut state) = self.state.lock() {
             match self.operation {
-                Operation::Query => {
+                Operation::Query | Operation::Transaction => {
                     state.querying = false;
                     state.result_export = None;
                 }
@@ -184,15 +185,12 @@ impl DatabaseService {
     fn begin(&self, operation: Operation) -> Result<(OperationGuard, Option<Connected>), AppError> {
         let mut state = self.lock()?;
         Self::idle(&state)?;
-        if matches!(operation, Operation::Transition) {
-            clear_dead_connection(&mut state);
-        }
         let connection = match operation {
-            Operation::Transition => state.connection.clone(),
+            Operation::Transition | Operation::Transaction => state.connection.clone(),
             _ => Some(Self::connected(&state)?),
         };
         match operation {
-            Operation::Query => state.querying = true,
+            Operation::Query | Operation::Transaction => state.querying = true,
             Operation::Refresh => state.refreshing = true,
             Operation::Transition => state.transitioning = true,
             Operation::Cancel => state.canceling = true,
@@ -303,11 +301,12 @@ impl DatabaseService {
 
     pub(crate) async fn prepare_transition(&self) -> Result<SessionTransition, AppError> {
         let (operation, connection) = self.begin(Operation::Transition)?;
+        let status = match connection {
+            Some(connection) => Some(self.inspect_transaction(&connection).await?),
+            None => None,
+        };
         ensure_grid_finished(&self.lock()?.grid)?;
-        if let Some(connection) = connection
-            && grid::transaction_state(&connection.control.client, connection.backend_pid).await?
-                != "idle"
-        {
+        if status.is_some_and(|status| status.state != "idle") {
             return Err(AppError::message(
                 "Commit or roll back the active transaction before closing this session, changing its connection, changing projects, or restoring a database.",
             ));
@@ -402,17 +401,6 @@ async fn rollback_query_transaction(connection: &Connected, cancel: bool) {
 
 fn driver_dead(driver: &ManagedConnection) -> bool {
     driver.client.is_closed() || driver.failure.lock().is_ok_and(|failure| failure.is_some())
-}
-
-fn clear_dead_connection(state: &mut ServiceState) -> bool {
-    let dead = state.connection.as_ref().is_some_and(|connection| {
-        driver_dead(&connection.query) || (!state.grid.pending && driver_dead(&connection.control))
-    });
-    if dead {
-        state.grid.clear();
-        state.connection = None;
-    }
-    dead
 }
 
 fn ensure_grid_finished(grid: &GridCache) -> Result<(), AppError> {

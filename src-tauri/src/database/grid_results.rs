@@ -1,7 +1,7 @@
 use super::ensure_grid_finished;
 use super::{
-    AppError, Connected, DatabaseService, Operation, OperationGuard, QueryResult, StatementResult,
-    clear_dead_connection, read_only, rollback_query_transaction,
+    AppError, Connected, DatabaseService, METADATA_TIMEOUT, Operation, QueryResult,
+    StatementResult, driver_dead, read_only, rollback_query_transaction,
 };
 use crate::grid;
 use crate::grid::{GridChange, GridFilter, GridRestoreSpec, GridSort, TransactionStatus};
@@ -290,34 +290,60 @@ impl DatabaseService {
     }
 
     pub async fn session_transaction_status(&self) -> Result<Option<TransactionStatus>, AppError> {
-        {
-            let mut service = self.lock()?;
-            Self::idle(&service)?;
-            if clear_dead_connection(&mut service) {
-                return Ok(Some(TransactionStatus {
-                    state: "idle".into(),
-                    grid_pending: false,
-                    connection_lost: true,
-                }));
-            }
-            if service.connection.is_none() {
-                return Ok(None);
-            }
+        let (_operation, connection) = self.begin(Operation::Transaction)?;
+        match connection {
+            Some(connection) => self.inspect_transaction(&connection).await.map(Some),
+            None => Ok(None),
         }
-        let (_operation, connection) = self.begin(Operation::Query)?;
-        let connection = connection
-            .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
-        let state =
-            grid::transaction_state(&connection.control.client, connection.backend_pid).await?;
+    }
+
+    pub(super) async fn inspect_transaction(
+        &self,
+        connection: &Connected,
+    ) -> Result<TransactionStatus, AppError> {
+        let query_lost = driver_dead(&connection.query);
+        let control_lost = driver_dead(&connection.control);
+        let state = if query_lost {
+            "idle".to_owned()
+        } else if control_lost {
+            let probe = timeout(
+                METADATA_TIMEOUT,
+                connection.query.client.batch_execute(
+                    "SAVEPOINT birdsql_check_transaction; RELEASE SAVEPOINT birdsql_check_transaction",
+                ),
+            ).await.map_err(|_| AppError::message("Checking the SQL transaction timed out."))?;
+            match probe {
+                Ok(()) => "transaction".into(),
+                Err(error)
+                    if error.code()
+                        == Some(&tokio_postgres::error::SqlState::NO_ACTIVE_SQL_TRANSACTION) =>
+                {
+                    "idle".into()
+                }
+                Err(error)
+                    if error.code()
+                        == Some(&tokio_postgres::error::SqlState::IN_FAILED_SQL_TRANSACTION) =>
+                {
+                    "failed".into()
+                }
+                Err(error) => return Err(error.into()),
+            }
+        } else {
+            grid::transaction_state(&connection.control.client, connection.backend_pid).await?
+        };
+        let connection_lost = query_lost || (control_lost && state == "idle");
         let mut service = self.lock()?;
-        if state == "idle" && service.grid.pending {
+        if connection_lost {
+            service.connection = None;
+            service.grid.clear();
+        } else if state == "idle" && service.grid.pending {
             service.grid.clear_edits();
         }
-        Ok(Some(TransactionStatus {
+        Ok(TransactionStatus {
             state,
             grid_pending: service.grid.pending,
-            connection_lost: false,
-        }))
+            connection_lost,
+        })
     }
 
     pub async fn submit_grid(
@@ -418,33 +444,15 @@ impl DatabaseService {
     }
 
     pub async fn finish_transaction(&self, commit: bool) -> Result<TransactionStatus, AppError> {
-        let (connection, _operation) = {
-            let mut state = self.lock()?;
-            Self::idle(&state)?;
-            if clear_dead_connection(&mut state) {
-                return Ok(TransactionStatus {
-                    state: "idle".into(),
-                    grid_pending: false,
-                    connection_lost: true,
-                });
+        let (_operation, connection) = self.begin(Operation::Transaction)?;
+        let connection = connection
+            .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
+        if commit || driver_dead(&connection.query) {
+            let before = self.inspect_transaction(&connection).await?;
+            if before.connection_lost {
+                return Ok(before);
             }
-            let connection = state
-                .connection
-                .clone()
-                .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
-            state.querying = true;
-            (
-                connection,
-                OperationGuard {
-                    state: self.state.clone(),
-                    operation: Operation::Query,
-                },
-            )
-        };
-        if commit {
-            let before =
-                grid::transaction_state(&connection.control.client, connection.backend_pid).await?;
-            if before == "failed" {
+            if before.state == "failed" {
                 return Err(AppError::message(
                     "The transaction has failed and cannot be committed. Roll it back instead.",
                 ));
@@ -472,12 +480,7 @@ impl DatabaseService {
                 }));
             }
         }
-        let connection_lost = connection.control.client.is_closed()
-            || connection
-                .control
-                .failure
-                .lock()
-                .is_ok_and(|failure| failure.is_some());
+        let connection_lost = driver_dead(&connection.control);
         let mut state = self.lock()?;
         state.grid.clear_edits();
         if connection_lost {

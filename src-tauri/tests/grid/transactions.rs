@@ -632,3 +632,58 @@ async fn submit_grid_clears_stale_notices_and_dead_idle_control_recovers() {
     assert_eq!(rows.statements[0].rows[0][0], json!("b"));
     service.disconnect().await.unwrap();
 }
+
+#[tokio::test]
+async fn losing_control_keeps_manual_writes_until_explicit_commit_or_rollback() {
+    let (fixture, service) = PostgresFixture::start().await;
+    service
+        .execute("CREATE TABLE manual_writes (id int PRIMARY KEY)".into())
+        .await
+        .unwrap();
+    let mut observer_config = tokio_postgres::Config::new();
+    observer_config
+        .host(&fixture.config.host)
+        .port(fixture.config.port)
+        .user(&fixture.config.user)
+        .dbname(&fixture.config.database);
+    let (observer, driver) = observer_config
+        .connect(tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    tokio::spawn(driver);
+    for id in 1..=2 {
+        service
+            .execute(format!("BEGIN; INSERT INTO manual_writes VALUES ({id})"))
+            .await
+            .unwrap();
+        if id == 2 {
+            assert!(service.execute("SELECT 1 / 0".into()).await.is_err());
+        }
+        let killed: bool = observer.query_one(
+            "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE application_name = 'BirdSQL' AND state = 'idle'",
+            &[],
+        ).await.unwrap().get(0);
+        assert!(killed);
+        let status = service.transaction_status().await.unwrap();
+        assert_eq!(status.state, if id == 1 { "transaction" } else { "failed" });
+        assert!(!status.connection_lost);
+        assert!(!status.grid_pending);
+        assert!(service.disconnect().await.is_err());
+        assert!(service.connect(fixture.config.clone()).await.is_err());
+        if id == 2 {
+            assert!(service.finish_transaction(true).await.is_err());
+        }
+        let ended = service.finish_transaction(id == 1).await.unwrap();
+        assert!(ended.connection_lost);
+        assert_eq!(ended.state, "idle");
+        let ids: Vec<i32> = observer
+            .query_one("SELECT array_agg(id ORDER BY id) FROM manual_writes", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(ids, vec![1]);
+        if id == 1 {
+            service.connect(fixture.config.clone()).await.unwrap();
+        }
+    }
+}
