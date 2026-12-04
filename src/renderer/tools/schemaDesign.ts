@@ -356,9 +356,11 @@ export function compareSchemaStructures(
                 same(key.referencedColumns, prior.columns),
             ),
           );
-        const keyWarning = referencedKeyChange
+        const constraintWarning = referencedKeyChange
           ? 'Changing a key referenced by existing foreign keys requires manual dependency ordering.'
-          : null;
+          : crossSchema && constraint.kind === 'c'
+            ? unmapped
+            : null;
         if (prior && definition) {
           const dropId = changeId(table.name, 'constraint', prior.name, 'remove');
           add(
@@ -370,7 +372,7 @@ export function compareSchemaStructures(
             prior.kind === 'f' ? 25 : 35,
             {
               destructive: true,
-              unsupported: keyWarning,
+              unsupported: constraintWarning,
               warning: 'Removing this constraint changes the guarantees enforced on table data.',
             },
           );
@@ -388,7 +390,7 @@ export function compareSchemaStructures(
                 ...(requiredTable ? [requiredTable] : []),
                 ...(requiredKey ? [requiredKey] : []),
               ],
-              unsupported: keyWarning ?? (crossSchema && constraint.kind === 'c' ? unmapped : null),
+              unsupported: constraintWarning,
               destructive: false,
               warning:
                 'Constraint validation may scan rows and acquire locks. Referenced tables and keys must exist.',
@@ -412,7 +414,7 @@ export function compareSchemaStructures(
               ],
               unsupported: !definition
                 ? 'This constraint kind requires manually reviewed DDL.'
-                : (keyWarning ?? (crossSchema && constraint.kind === 'c' ? unmapped : null)),
+                : constraintWarning,
               destructive: !!prior,
               warning:
                 'Constraint validation may scan rows and acquire locks. Referenced tables and keys must exist.',
@@ -578,6 +580,19 @@ export function compareSchemaStructures(
     ),
     warnings,
   };
+}
+
+export function nonDestructiveSchemaSelection(changes: SchemaChange[]): Set<string> {
+  const selected = new Set<string>();
+  for (const change of changes) {
+    if (
+      !change.destructive &&
+      !change.unsupported &&
+      change.requires.every((id) => selected.has(id))
+    )
+      selected.add(change.id);
+  }
+  return selected;
 }
 
 export function selectedSchemaSql(

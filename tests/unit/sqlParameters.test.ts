@@ -21,6 +21,16 @@ describe('sqlParameters', () => {
     expect(names('SELECT :a, :a, :b')).toEqual(['a', 'a', 'b']);
   });
 
+  it('binds array constructor elements and leaves omitted slice bounds alone', () => {
+    const sql = 'SELECT ARRAY[:n, :m], arr[:upper]';
+    expect(
+      bindSqlParameters(sql, { n: { mode: 'sql', text: '7' }, m: { mode: 'sql', text: '8' } }),
+    ).toBe('SELECT ARRAY[7, 8], arr[:upper]');
+    expect(
+      names('SELECT aRrAy /* nested */ [[:a], [ :b ]], ARRAY[items[ :upper ]], $1, :last'),
+    ).toEqual(['a', 'b', 'last']);
+  });
+
   it('skips strings, quoted identifiers, comments and dollar-quoted bodies', () => {
     expect(names("SELECT ':no', 'it''s :no', E'a\\' :no', \":no\", :yes")).toEqual(['yes']);
     expect(names('-- :no\nSELECT /* :no /* nested :no */ :no */ :yes')).toEqual(['yes']);
