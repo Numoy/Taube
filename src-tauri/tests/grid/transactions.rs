@@ -348,9 +348,15 @@ async fn terminated_control_sessions_still_allow_explicit_rollback_of_live_grid_
         .await
         .unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(30)).await;
-    assert!(service.transaction_status().await.is_err());
+    let status = service.transaction_status().await.unwrap();
+    assert_eq!(status.state, "transaction");
+    assert!(status.grid_pending);
+    assert!(!status.connection_lost);
     assert!(service.connect(fixture.config.clone()).await.is_err());
-    service.finish_transaction(false).await.unwrap();
+    let rolled_back = service.finish_transaction(false).await.unwrap();
+    assert_eq!(rolled_back.state, "idle");
+    assert!(!rolled_back.grid_pending);
+    assert!(rolled_back.connection_lost);
     service.connect(fixture.config.clone()).await.unwrap();
     assert_eq!(
         service
