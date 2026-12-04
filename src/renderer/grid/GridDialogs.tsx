@@ -8,6 +8,7 @@ import type {
 } from '../../shared/types';
 import type { EditableStatement, StatementResultPage } from './gridTypes';
 import { ContextMenu, type MenuEntry } from '../components/Menus';
+import { useDialogFocus } from '../components/useDialogFocus';
 import { GridCellDialog } from './GridCellDialog';
 import { GridFilterDialog } from './GridFilterDialog';
 import { GridExportDialog } from './GridExportDialog';
@@ -104,6 +105,8 @@ export function GridDialogs({
   onCloseContext,
   onContextAction,
 }: GridDialogsProps) {
+  const viewedFocus = useDialogFocus<HTMLElement>(viewedValue !== null);
+  const pageSizeFocus = useDialogFocus<HTMLFormElement>(customPageSize !== null);
   return (
     <>
       {dialogEditor && editable && (
@@ -181,10 +184,19 @@ export function GridDialogs({
       {viewedValue !== null && (
         <div className="modal-backdrop">
           <section
+            ref={viewedFocus}
+            tabIndex={-1}
             className="confirm-dialog"
             role="dialog"
             aria-modal="true"
             aria-label="View cell value"
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                onCloseViewedValue();
+              }
+            }}
           >
             <h2>{cell ? statement.columns[cell.column].name : 'Cell value'}</h2>
             <textarea
@@ -209,6 +221,8 @@ export function GridDialogs({
       {customPageSize !== null && (
         <div className="modal-backdrop">
           <form
+            ref={pageSizeFocus}
+            tabIndex={-1}
             className="confirm-dialog"
             role="dialog"
             aria-modal="true"

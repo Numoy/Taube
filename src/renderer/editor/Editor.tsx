@@ -435,7 +435,15 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
     const publishView = () => {
       latest.current.onViewChange?.(savedEditorView(editor));
     };
-    editor.scrollDOM.addEventListener('scroll', publishView);
+    let scrollFrame: number | null = null;
+    const schedulePublishView = () => {
+      if (scrollFrame !== null) return;
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = null;
+        if (view.current === editor) publishView();
+      });
+    };
+    editor.scrollDOM.addEventListener('scroll', schedulePublishView);
     if (!requested) {
       const scroll = restored ?? initialView;
       editor.scrollDOM.scrollTop = scroll.scrollTop;
@@ -452,6 +460,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
     }
     publishView();
     return () => {
+      if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
       dismissInlineCompletion(editor);
       dismissSqlCompletion(editor);
       closeCompletion(editor);
@@ -463,7 +472,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
         scrollLeft: editor.scrollDOM.scrollLeft,
         callbacks: restored?.callbacks ?? latest,
       });
-      editor.scrollDOM.removeEventListener('scroll', publishView);
+      editor.scrollDOM.removeEventListener('scroll', schedulePublishView);
       editor.destroy();
       view.current = null;
     };
@@ -629,15 +638,17 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
       focusExecutionError: (execution, position) => {
         const editor = view.current;
         if (!editor) return;
-        const anchor = sqlExecutionErrorPosition(editor.state.doc.toString(), execution, position);
+        const text = editor.state.doc.toString();
+        const anchor = sqlExecutionErrorPosition(text, execution, position);
         if (anchor === null) return;
         const from = Math.min(anchor, Math.max(0, editor.state.doc.length - 1));
+        const width = (text.codePointAt(from) ?? 0) > 0xffff ? 2 : 1;
         editor.dispatch({
           selection: { anchor },
           scrollIntoView: true,
           effects: sqlServerDiagnostic.of({
             from,
-            to: Math.min(from + 1, editor.state.doc.length),
+            to: Math.min(from + width, editor.state.doc.length),
             severity: 'error',
             message: 'PostgreSQL reported an error here. See the query output for details.',
           }),

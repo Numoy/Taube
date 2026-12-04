@@ -319,3 +319,51 @@ fn a_bundle_must_match_the_advertised_version_identifier_and_executable() {
         );
     }
 }
+
+#[test]
+fn unpack_archive_rejects_gzip_bombs_exceeding_expansion_limit() {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
+    let mut builder = tar::Builder::new(&mut encoder);
+    let oversized = MAX_EXPANDED + 4096;
+    let mut header = tar::Header::new_gnu();
+    header.set_entry_type(tar::EntryType::Regular);
+    header.set_mode(0o644);
+    header.set_size(oversized);
+    header.set_cksum();
+    builder
+        .append_data(
+            &mut header,
+            "BirdSQL.app/Contents/MacOS/fieldwork",
+            std::io::repeat(0).take(oversized),
+        )
+        .unwrap();
+    drop(builder);
+    let compressed = encoder.finish().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let error = unpack_archive(&compressed, directory.path()).unwrap_err();
+    assert!(error.contains("too large"), "{error}");
+}
+
+#[tokio::test]
+async fn failed_automatic_check_allows_immediate_retry_and_prepare_serializes_phases() {
+    let fixture = Fixture::new();
+    let app = fixture.app.handle();
+    let err = check_for_release(app, true, async {
+        Err(tauri_plugin_updater::Error::Network("offline".to_owned()))
+    })
+    .await
+    .err()
+    .expect("offline check should fail");
+    assert!(err.contains("Could not check for updates"), "{err}");
+    assert!(app.state::<Updates>().last_check.lock().unwrap().is_none());
+
+    let retry = check_for_release(app, true, async { Ok(None) })
+        .await
+        .unwrap();
+    assert_eq!(retry.phase, "current");
+    assert!(app.state::<Updates>().last_check.lock().unwrap().is_some());
+
+    app.state::<Updates>().status.lock().unwrap().phase = "preparing";
+    let prepare_err = prepare(app).unwrap_err();
+    assert!(prepare_err.contains("Download and verify"), "{prepare_err}");
+}

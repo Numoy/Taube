@@ -6,7 +6,7 @@ export function displayValue(value: unknown): string {
 }
 export function toCsv(result: StatementResult): string {
   const cell = (value: unknown) =>
-    '"' + (value == null ? '' : displayValue(value)).replaceAll('"', '""') + '"';
+    value == null ? '' : '"' + displayValue(value).replaceAll('"', '""') + '"';
   return [
     result.columns.map((column) => cell(column.name)).join(','),
     ...result.rows.map((row) => row.map(cell).join(',')),

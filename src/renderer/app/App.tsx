@@ -153,6 +153,7 @@ export function App() {
     setContextMenu(null);
     setSourceMenu(false);
     setResultMenu(null);
+    workspace.results.setRecoveryTabId(null);
     if (gotoPosition !== null) requestAnimationFrame(() => editor.current?.focus());
     if (unsavedTab && !fileBusy) {
       setUnsavedTab(null);
@@ -192,12 +193,12 @@ export function App() {
     );
     for (const id of gridSessions.current.keys())
       if (!retained.has(id)) gridSessions.current.delete(id);
-  }, [tabs]);
+  }, [tabs, gridSessions]);
   useEffect(() => {
     const retained = new Set([...tabs, ...closedTabs].map((tab) => tab.id));
     for (const id of editorStates.current.keys())
       if (!retained.has(id)) editorStates.current.delete(id);
-  }, [tabs, closedTabs]);
+  }, [tabs, closedTabs, editorStates]);
 
   async function copyText(text: string) {
     const response = await api.copyText(text);

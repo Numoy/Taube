@@ -309,4 +309,19 @@ describe('SQL analysis query benchmark', () => {
     expect(saved.contexts).toHaveLength(1);
     expect(JSON.stringify(saved)).not.toMatch(/items|SELECT|amount|renamed/);
   });
+
+  it('analyzes large >100 KB SQL scripts linearly without quadratic slicing', () => {
+    const stmt = 'SELECT id, title, amount FROM items WHERE id = 1;\n';
+    const doc = stmt.repeat(2600);
+    expect(doc.length).toBeGreaterThan(100_000);
+    const state = EditorState.create({
+      doc,
+      extensions: [sql(buildSqlConfig(schema))],
+    });
+    const started = performance.now();
+    const analysis = sqlDocumentAnalysis(state);
+    const elapsed = performance.now() - started;
+    expect(analysis.statements.length).toBe(2600);
+    expect(elapsed).toBeLessThan(500);
+  });
 });

@@ -131,7 +131,7 @@ export function ProjectSwitcher({
       cancelAnimationFrame(frame);
       if (!activeDialog.current) focusTrigger();
     };
-  }, [dialog, current?.id]);
+  }, [dialog, current?.id, current?.name]);
   const nameError = !name.trim()
     ? 'Enter a project name.'
     : name.trim().length > 120 ||

@@ -16,21 +16,34 @@ export function buildSelectedText(
   statementRows: StatementResult['rows'],
   copyFormat: 'tsv' | 'csv',
 ): string {
-  const active = document.activeElement;
-  if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)
+  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  if (
+    active &&
+    ((typeof HTMLInputElement !== 'undefined' && active instanceof HTMLInputElement) ||
+      (typeof HTMLTextAreaElement !== 'undefined' && active instanceof HTMLTextAreaElement))
+  )
     return active.value.slice(
       active.selectionStart ?? 0,
       active.selectionEnd ?? active.value.length,
     );
-  const values = selectedRows.map((row) =>
-    selectedColumns.map((column) =>
-      gridValueText(gridCellValue(draft, row, column, statementRows)),
-    ),
+  const rawValues = selectedRows.map((row) =>
+    selectedColumns.map((column) => gridCellValue(draft, row, column, statementRows)),
   );
-  if (values.length === 1 && values[0].length === 1) return values[0][0];
+  const values = rawValues.map((row) => row.map((cell) => gridValueText(cell)));
+  if (values.length === 1 && values[0].length === 1) {
+    const single = values[0][0];
+    if (copyFormat === 'tsv' && /["\t\r\n]/.test(single)) return gridClipboardText(values);
+    return single;
+  }
   return copyFormat === 'csv'
-    ? values
-        .map((row) => row.map((value) => `"${value.replace(/"/g, '""')}"`).join(','))
+    ? rawValues
+        .map((row) =>
+          row
+            .map((cell) =>
+              cell.kind === 'null' ? '' : `"${gridValueText(cell).replace(/"/g, '""')}"`,
+            )
+            .join(','),
+        )
         .join('\r\n')
     : gridClipboardText(values);
 }

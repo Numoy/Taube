@@ -6,7 +6,7 @@ import type { AssistantMode } from '../../shared/types';
 import { captureAssistantTarget, replaceAssistantTarget } from '../assistant/assistantTarget';
 import { redactAssistantError } from '../assistant/assistantReview';
 import { parseQueryPlan } from '../editor/queryPlan';
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { ConnectionConfig, Reply } from '../../shared/types';
 import { api, sessionApi, closeDatabaseSession } from '../api';
 import { SessionController } from './sessionController';
@@ -163,7 +163,10 @@ export function useWorkbenchAssistant(
       consoleSearchPath(selectedConnectionConfig, active?.schemaName)
       ? aiConnectionId
       : null;
-  const aiMetadataRevision = useMemo(() => crypto.randomUUID(), [selectedMetadata]);
+  const aiMetadataRevision = useMemo(() => {
+    void selectedMetadata;
+    return crypto.randomUUID();
+  }, [selectedMetadata]);
   const aiScopeKey = JSON.stringify([
     currentProject?.id,
     active?.id,
@@ -177,66 +180,74 @@ export function useWorkbenchAssistant(
     const plan = parseQueryPlan(active?.result?.statements[statementIndex]);
     return plan ? JSON.stringify(plan.raw) : null;
   }, [active?.result, statementIndex]);
-  function getAiChatContext(prompt?: string): AssistantPanelContext<AiWorkspaceTarget> | null {
-    if (
-      !ai.provider ||
-      !active ||
-      !currentProject ||
-      closing ||
-      projects.switching ||
-      !projects.ready
-    )
-      return null;
-    const snapshot = editor.current?.selectionSnapshot();
-    const matches = snapshot?.sessionId === active.id && snapshot.document === active.sql;
-    if (prompt !== undefined && !matches)
-      throw new Error('The query selection is still changing. Try sending again.');
-    const target = captureAssistantTarget(active.id, active.sql, matches ? snapshot : undefined);
-    const currentSql = target.document.slice(target.from, target.to);
-    return {
-      scopeKey: aiScopeKey,
-      preview: prompt === undefined,
-      hasDataSource: !!selectedSourceId,
-      availableTableCount: selectedMetadata?.tables.length ?? 0,
-      projectName,
-      sourceName: selectedConnectionConfig?.name || 'No data source',
-      schemaTargetLabel: selectedConnectionConfig ? schemaTargetLabel : undefined,
-      documentName: active.name,
-      target: {
-        target,
-        projectId: currentProject.id,
-        sourceId: selectedSourceId,
-        sourceIdentity: aiSourceIdentity,
-        schemaName: active.schemaName ?? null,
-      },
-      request: {
-        ...(prompt === undefined
-          ? { tables: [], foreignKeys: [], connectionId: aiChatConnectionId }
-          : aiSchemaContext(currentSql, selectedMetadata, aiChatConnectionId, prompt)),
-        searchPath: active.schemaName ? [active.schemaName] : [],
-        currentSql,
-        selectedSql: target.from !== 0 || target.to !== target.document.length,
-      },
-      errorContext: redactAssistantError(active.error),
-      planContext: aiPlanContext,
-    };
-  }
-  const aiChatContext = useMemo(
-    () => getAiChatContext(),
+  const getAiChatContext = useCallback(
+    (prompt?: string): AssistantPanelContext<AiWorkspaceTarget> | null => {
+      if (
+        !ai.provider ||
+        !active ||
+        !currentProject ||
+        closing ||
+        projects.switching ||
+        !projects.ready
+      )
+        return null;
+      const snapshot = editor.current?.selectionSnapshot();
+      const matches = snapshot?.sessionId === active.id && snapshot.document === active.sql;
+      if (prompt !== undefined && !matches)
+        throw new Error('The query selection is still changing. Try sending again.');
+      const target = captureAssistantTarget(active.id, active.sql, matches ? snapshot : undefined);
+      const currentSql = target.document.slice(target.from, target.to);
+      return {
+        scopeKey: aiScopeKey,
+        preview: prompt === undefined,
+        hasDataSource: !!selectedSourceId,
+        availableTableCount: selectedMetadata?.tables.length ?? 0,
+        projectName,
+        sourceName: selectedConnectionConfig?.name || 'No data source',
+        schemaTargetLabel: selectedConnectionConfig ? schemaTargetLabel : undefined,
+        documentName: active.name,
+        target: {
+          target,
+          projectId: currentProject.id,
+          sourceId: selectedSourceId,
+          sourceIdentity: aiSourceIdentity,
+          schemaName: active.schemaName ?? null,
+        },
+        request: {
+          ...(prompt === undefined
+            ? { tables: [], foreignKeys: [], connectionId: aiChatConnectionId }
+            : aiSchemaContext(currentSql, selectedMetadata, aiChatConnectionId, prompt)),
+          searchPath: active.schemaName ? [active.schemaName] : [],
+          currentSql,
+          selectedSql: target.from !== 0 || target.to !== target.document.length,
+        },
+        errorContext: redactAssistantError(active.error),
+        planContext: aiPlanContext,
+      };
+    },
     [
-      aiScopeKey,
-      active?.sql,
-      active?.error,
-      active?.result,
-      statementIndex,
-      selectedMetadata,
-      aiChatConnectionId,
-      cursor,
+      ai.provider,
+      active,
+      currentProject,
       closing,
       projects.switching,
       projects.ready,
+      editor,
+      aiScopeKey,
+      selectedSourceId,
+      selectedMetadata,
+      projectName,
+      selectedConnectionConfig,
+      schemaTargetLabel,
+      aiSourceIdentity,
+      aiChatConnectionId,
+      aiPlanContext,
     ],
   );
+  const aiChatContext = useMemo(() => {
+    void cursor;
+    return getAiChatContext();
+  }, [getAiChatContext, cursor]);
   async function prepareAiChatContext(
     snapshot: AssistantPanelContext<AiWorkspaceTarget>,
     isCurrent: () => boolean,
@@ -458,7 +469,16 @@ export function useWorkbenchAssistant(
         ? { ...previous, connectionId: connection.sessionId, schema: metadata }
         : previous,
     );
-  }, [assistantContext, connection, metadata, profileId, profiles, validSessionSource]);
+  }, [
+    assistantContext,
+    connection,
+    metadata,
+    profileId,
+    profiles,
+    validSessionSource,
+    projectGeneration,
+    setAssistantContext,
+  ]);
 
   async function connectAssistantSource(supplied?: ConnectionConfig): Promise<Reply<void>> {
     const previous = assistantContextRef.current;

@@ -197,6 +197,21 @@ async fn isolated_ssh_agent_authenticates_without_changing_the_parent_environmen
     })
     .await
     .unwrap();
+    let decoy_key = directory.path().join("decoy");
+    let generated = tokio::process::Command::new("/usr/bin/ssh-keygen")
+        .args(["-t", "ed25519", "-N", "", "-f"])
+        .arg(&decoy_key)
+        .output()
+        .await
+        .unwrap();
+    assert!(generated.status.success());
+    let added_decoy = tokio::process::Command::new("/usr/bin/ssh-add")
+        .arg(&decoy_key)
+        .env("SSH_AUTH_SOCK", &socket)
+        .output()
+        .await
+        .unwrap();
+    assert!(added_decoy.status.success());
     let added = tokio::process::Command::new("/usr/bin/ssh-add")
         .arg(&ssh.private_key)
         .env("SSH_AUTH_SOCK", &socket)

@@ -11,6 +11,7 @@ import {
   compareSchemaStructures,
   constraintSql,
   designTable,
+  nonDestructiveSchemaSelection,
   selectedSchemaSql,
   type ColumnEdit,
 } from '../../src/renderer/tools/schemaDesign';
@@ -331,6 +332,19 @@ describe('reviewable schema design SQL', () => {
       compareSchemaStructures(snapshot('source', [checked]), snapshot('target', [table('items')]))
         .changes[0].unsupported,
     ).toContain('manually mapped SQL');
+    const previous = {
+      ...table('items'),
+      constraints: [{ ...constraint('check_id', 'c'), definition: 'CHECK (id > 0)' }],
+    };
+    const replacement = compareSchemaStructures(
+      snapshot('source', [checked]),
+      snapshot('target', [previous]),
+    );
+    expect(replacement.changes.map((change) => change.action)).toEqual(['remove', 'add']);
+    for (const change of replacement.changes) {
+      expect(change.unsupported).toContain('manually mapped SQL');
+      expect(selectedSchemaSql(replacement.changes, new Set([change.id])).sql).toBe('');
+    }
     const safe = compareSchemaStructures(
       snapshot('source', [
         table('items', [column('title', 'text', { defaultExpression: "'hello'::text" })]),
@@ -359,5 +373,100 @@ describe('reviewable schema design SQL', () => {
     expect(removed.changes.find((change) => change.name === 'parent_key')?.unsupported).toContain(
       'manual dependency ordering',
     );
+  });
+
+  it('selects independent additions without selecting the add half of index or constraint replacements', () => {
+    const before = {
+      ...table('items', [column('id'), column('price')]),
+      indexes: [index('item_idx', ['id'])],
+      constraints: [constraint('item_key', 'u', ['id'])],
+    };
+    const after = {
+      ...before,
+      columns: [...before.columns, column('quantity')],
+      indexes: [index('item_idx', ['price'])],
+      constraints: [constraint('item_key', 'u', ['price'])],
+    };
+    const { changes } = compareSchemaStructures(
+      snapshot('target', [after]),
+      snapshot('target', [before]),
+    );
+    const selected = nonDestructiveSchemaSelection(changes);
+    const { sql, errors } = selectedSchemaSql(changes, selected);
+    expect(
+      changes.filter((change) => selected.has(change.id)).map((change) => change.name),
+    ).toEqual(['quantity']);
+    expect(errors).toEqual([]);
+    expect(sql).toContain('ADD COLUMN "quantity" integer');
+  });
+
+  it('orders dropped child tables before parents, drops modified indexes before DROP COLUMN, and normalizes cross-schema index definitions', () => {
+    const parent = { ...table('a_parent'), constraints: [constraint('pk_parent')] };
+    const child = {
+      ...table('z_child'),
+      constraints: [
+        {
+          ...constraint('fk_child', 'f'),
+          referencedSchema: 'target',
+          referencedTable: 'a_parent',
+          referencedColumns: ['id'],
+        },
+      ],
+    };
+    const drops = compareSchemaStructures(
+      snapshot('source', []),
+      snapshot('target', [parent, child]),
+    );
+    const dropSql = selectedSchemaSql(drops.changes, new Set(drops.changes.map((c) => c.id))).sql;
+    expect(dropSql.indexOf('DROP TABLE "target"."z_child"')).toBeLessThan(
+      dropSql.indexOf('DROP TABLE "target"."a_parent"'),
+    );
+
+    const before = {
+      ...table('items', [column('id'), column('old_col')]),
+      indexes: [index('idx_items', ['old_col'])],
+    };
+    const after = {
+      ...table('items', [column('id')]),
+      indexes: [index('idx_items', ['id'])],
+    };
+    const modified = compareSchemaStructures(
+      snapshot('source', [after]),
+      snapshot('target', [before]),
+    );
+    const modSql = selectedSchemaSql(
+      modified.changes,
+      new Set(modified.changes.map((c) => c.id)),
+    ).sql;
+    expect(modSql.indexOf('DROP INDEX "target"."idx_items"')).toBeLessThan(
+      modSql.indexOf('DROP COLUMN "old_col"'),
+    );
+    expect(modSql.indexOf('DROP COLUMN "old_col"')).toBeLessThan(
+      modSql.indexOf('CREATE INDEX "idx_items"'),
+    );
+
+    const exprSrc = {
+      ...table('items'),
+      indexes: [
+        {
+          ...index('expr_idx', []),
+          supported: false,
+          definition: 'CREATE INDEX expr_idx ON "source"."items" USING btree ((id + 1))',
+        },
+      ],
+    };
+    const exprDst = {
+      ...table('items'),
+      indexes: [
+        {
+          ...index('expr_idx', []),
+          supported: false,
+          definition: 'CREATE INDEX expr_idx ON target.items USING btree ((id + 1))',
+        },
+      ],
+    };
+    expect(
+      compareSchemaStructures(snapshot('source', [exprSrc]), snapshot('target', [exprDst])).changes,
+    ).toEqual([]);
   });
 });

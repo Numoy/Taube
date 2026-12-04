@@ -44,9 +44,14 @@ pub fn sanitize(mut package: PortableProject) -> Result<PortableProject, String>
     for profile in &mut package.project.profiles {
         profile.config.password.clear();
         profile.config.mcp_access = false;
+        profile.config.ssl_root_cert = None;
+        profile.config.credential_sources = None;
         if let Some(ssh) = &mut profile.config.ssh {
             ssh.password.clear();
             ssh.passphrase.clear();
+            ssh.private_key = None;
+            ssh.known_hosts_path = None;
+            ssh.agent_socket_path = None;
         }
         profile.source_path = None;
         profile.source_id = None;
@@ -203,6 +208,45 @@ mod tests {
         let mut missing_active = package();
         missing_active.project.active_tab_id = "missing".into();
         assert!(sanitize(missing_active).is_err());
+    }
+
+    #[test]
+    fn sanitize_clears_local_certificate_credential_and_ssh_paths() {
+        let mut portable = package();
+        portable.project.profiles[0].config.ssl_root_cert = Some("/private/ca.pem".into());
+        portable.project.profiles[0].config.credential_sources =
+            Some(crate::secret_sources::CredentialSources {
+                database_password: Some(crate::secret_sources::SecretSource::Onepassword {
+                    reference: "op://vault/item/password".into(),
+                    account: String::new(),
+                }),
+                ssh_password: None,
+                ssh_passphrase: None,
+            });
+        portable.project.profiles[0].config.ssh = Some(crate::ssh::SshConfig {
+            enabled: true,
+            host: "bastion.example.test".into(),
+            port: 22,
+            user: "bird".into(),
+            auth: crate::ssh::SshAuth::Key,
+            password: "ssh-password".into(),
+            passphrase: "ssh-passphrase".into(),
+            private_key: Some("/Users/private/.ssh/id_ed25519".into()),
+            known_hosts_path: Some("/Users/private/.ssh/known_hosts".into()),
+            agent_socket_path: Some("/private/tmp/agent.sock".into()),
+            host_key_fingerprint: Some("SHA256:abc".into()),
+        });
+        let sanitized = sanitize(portable).unwrap();
+        let config = &sanitized.project.profiles[0].config;
+        assert!(config.ssl_root_cert.is_none());
+        assert!(config.credential_sources.is_none());
+        let ssh = config.ssh.as_ref().unwrap();
+        assert!(ssh.private_key.is_none());
+        assert!(ssh.known_hosts_path.is_none());
+        assert!(ssh.agent_socket_path.is_none());
+        assert!(ssh.password.is_empty());
+        assert!(ssh.passphrase.is_empty());
+        assert_eq!(ssh.host_key_fingerprint.as_deref(), Some("SHA256:abc"));
     }
 
     #[test]

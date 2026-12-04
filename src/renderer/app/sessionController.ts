@@ -64,6 +64,15 @@ export class SessionController {
     );
   }
 
+  targetConfig(): ConnectionConfig | null {
+    if (!this.target.current) return null;
+    try {
+      return JSON.parse(this.target.current) as ConnectionConfig;
+    } catch {
+      return null;
+    }
+  }
+
   set<
     K extends
       | 'connection'

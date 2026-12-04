@@ -39,7 +39,7 @@ async fn signed_in(program: &Path, work: &Path) -> Result<(), String> {
         .await
         .map_err(|_| SIGN_IN)?;
     if status.len() >= 8192
-        || !session.child.wait().await.is_ok_and(|s| s.success())
+        || !session.wait_success().await
         || !String::from_utf8_lossy(&status).lines().any(|line| {
             matches!(
                 line.trim(),
@@ -109,7 +109,7 @@ async fn inspect(cmd: &mut Command) -> Result<String, String> {
         .read_to_end(&mut out)
         .await
         .map_err(|_| UPGRADE)?;
-    if out.len() > 128 * 1024 || !session.child.wait().await.is_ok_and(|s| s.success()) {
+    if out.len() > 128 * 1024 || !session.wait_success().await {
         return Err(UPGRADE.into());
     }
     String::from_utf8(out).map_err(|_| UPGRADE.into())
@@ -302,7 +302,7 @@ pub(super) async fn generate(
             _ => return Err(PROTOCOL_ERROR.into()),
         }
     }
-    if !complete || !session.child.wait().await.is_ok_and(|s| s.success()) {
+    if !complete || !session.wait_success().await {
         return Err(UPGRADE.into());
     }
     let answer = answer.filter(|v| !v.trim().is_empty()).ok_or(UPGRADE)?;

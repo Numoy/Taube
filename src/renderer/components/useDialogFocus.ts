@@ -2,7 +2,11 @@ import { useEffect, useRef } from 'react';
 
 export function useDialogFocus<T extends HTMLElement>(open: boolean) {
   const dialog = useRef<T>(null);
-  const previous = useRef<HTMLElement | null>(null);
+  const previous = useRef<HTMLElement | null>(
+    open && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
+  );
 
   useEffect(() => {
     if (open) return;
@@ -18,7 +22,11 @@ export function useDialogFocus<T extends HTMLElement>(open: boolean) {
   useEffect(() => {
     if (!open || !dialog.current) return;
     const root = dialog.current;
-    const returnTarget = previous.current;
+    const returnTarget =
+      previous.current ??
+      (document.activeElement instanceof HTMLElement && !root.contains(document.activeElement)
+        ? document.activeElement
+        : null);
     const controls = () =>
       [
         ...root.querySelectorAll<HTMLElement>(

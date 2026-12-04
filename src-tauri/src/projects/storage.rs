@@ -1,10 +1,8 @@
 use super::{WorkspaceState, default_workspace, prepare_workspace};
 use crate::datagrip::load_profiles;
-use std::fs;
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const WORKSPACE_LIMIT: usize = 32 * 1024 * 1024;
 
@@ -45,31 +43,23 @@ pub fn save_workspace(path: &Path, workspace: WorkspaceState) -> Result<Workspac
         .ok_or_else(|| "Project workspace storage requires a parent directory.".to_string())?;
     fs::create_dir_all(parent)
         .map_err(|_| "Could not create the project workspace directory.".to_string())?;
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|_| "Could not prepare the project workspace save.".to_string())?
-        .as_nanos();
-    let temporary = parent.join(format!(".projects-{}-{unique}.tmp", std::process::id()));
-    let outcome = (|| {
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options
-            .open(&temporary)
-            .map_err(|_| "Could not create a temporary project workspace file.".to_string())?;
-        file.write_all(&bytes)
-            .and_then(|()| file.sync_all())
-            .map_err(|_| "Could not save the project workspace.".to_string())?;
-        fs::rename(&temporary, path)
-            .map_err(|_| "Could not replace the saved project workspace.".to_string())?;
-        Ok(workspace)
-    })();
-    if outcome.is_err() {
-        let _ = fs::remove_file(temporary);
+    let mut staging = tempfile::Builder::new();
+    staging.prefix(".projects-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        staging.permissions(fs::Permissions::from_mode(0o600));
     }
-    outcome
+    let mut temporary = staging
+        .tempfile_in(parent)
+        .map_err(|_| "Could not create a temporary project workspace file.".to_string())?;
+    temporary
+        .as_file_mut()
+        .write_all(&bytes)
+        .and_then(|()| temporary.as_file().sync_all())
+        .map_err(|_| "Could not save the project workspace.".to_string())?;
+    temporary
+        .persist(path)
+        .map(|_| workspace)
+        .map_err(|_| "Could not replace the saved project workspace.".to_string())
 }

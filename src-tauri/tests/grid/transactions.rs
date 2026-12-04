@@ -348,9 +348,15 @@ async fn terminated_control_sessions_still_allow_explicit_rollback_of_live_grid_
         .await
         .unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(30)).await;
-    assert!(service.transaction_status().await.is_err());
+    let status = service.transaction_status().await.unwrap();
+    assert_eq!(status.state, "transaction");
+    assert!(status.grid_pending);
+    assert!(!status.connection_lost);
     assert!(service.connect(fixture.config.clone()).await.is_err());
-    service.finish_transaction(false).await.unwrap();
+    let rolled_back = service.finish_transaction(false).await.unwrap();
+    assert_eq!(rolled_back.state, "idle");
+    assert!(!rolled_back.grid_pending);
+    assert!(rolled_back.connection_lost);
     service.connect(fixture.config.clone()).await.unwrap();
     assert_eq!(
         service
@@ -563,4 +569,127 @@ async fn sql_commit_rollback_and_case_expressions_reconcile_pending_work_without
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn submit_grid_clears_stale_notices_and_dead_idle_control_recovers() {
+    let (fixture, service) = PostgresFixture::start().await;
+    service
+        .execute("CREATE TABLE notice_probe (id integer PRIMARY KEY, note text); INSERT INTO notice_probe VALUES (1, 'a')".into())
+        .await
+        .unwrap();
+    let table = service
+        .open_table("public".into(), "notice_probe".into())
+        .await
+        .unwrap();
+    let with_notice = service
+        .execute("DO $$ BEGIN RAISE NOTICE 'stale-prior-notice'; END $$".into())
+        .await
+        .unwrap();
+    assert!(!with_notice.notices.is_empty());
+
+    let updated = service
+        .submit_grid(
+            token(&table),
+            vec![GridChange::Update {
+                row: 0,
+                values: vec![value(1, "b")],
+            }],
+        )
+        .await
+        .unwrap();
+    assert!(
+        !updated
+            .notices
+            .iter()
+            .any(|n| n.contains("stale-prior-notice")),
+        "{:?}",
+        updated.notices
+    );
+    service.finish_transaction(true).await.unwrap();
+
+    let query_pid: i32 = service
+        .execute("SELECT pg_backend_pid()".into())
+        .await
+        .unwrap()
+        .statements[0]
+        .rows[0][0]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let observer = DatabaseService::default();
+    observer.connect(fixture.config.clone()).await.unwrap();
+    let terminated = observer
+        .execute(format!(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND pid <> {query_pid} AND application_name LIKE 'BirdSQL%'"
+        ))
+        .await
+        .unwrap();
+    assert!(!terminated.statements[0].rows.is_empty());
+    observer.disconnect().await.unwrap();
+
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    service.connect(fixture.config.clone()).await.unwrap();
+    let rows = service
+        .execute("SELECT note FROM notice_probe WHERE id = 1".into())
+        .await
+        .unwrap();
+    assert_eq!(rows.statements[0].rows[0][0], json!("b"));
+    service.disconnect().await.unwrap();
+}
+
+#[tokio::test]
+async fn losing_control_keeps_manual_writes_until_explicit_commit_or_rollback() {
+    let (fixture, service) = PostgresFixture::start().await;
+    service
+        .execute("CREATE TABLE manual_writes (id int PRIMARY KEY)".into())
+        .await
+        .unwrap();
+    let mut observer_config = tokio_postgres::Config::new();
+    observer_config
+        .host(&fixture.config.host)
+        .port(fixture.config.port)
+        .user(&fixture.config.user)
+        .dbname(&fixture.config.database);
+    let (observer, driver) = observer_config
+        .connect(tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    tokio::spawn(driver);
+    for id in 1..=2 {
+        service
+            .execute(format!("BEGIN; INSERT INTO manual_writes VALUES ({id})"))
+            .await
+            .unwrap();
+        if id == 2 {
+            assert!(service.execute("SELECT 1 / 0".into()).await.is_err());
+        }
+        let killed: bool = observer.query_one(
+            "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE application_name = 'BirdSQL' AND state = 'idle'",
+            &[],
+        ).await.unwrap().get(0);
+        assert!(killed);
+        let status = service.transaction_status().await.unwrap();
+        assert_eq!(status.state, if id == 1 { "transaction" } else { "failed" });
+        assert!(!status.connection_lost);
+        assert!(!status.grid_pending);
+        assert!(service.disconnect().await.is_err());
+        assert!(service.connect(fixture.config.clone()).await.is_err());
+        if id == 2 {
+            assert!(service.finish_transaction(true).await.is_err());
+        }
+        let ended = service.finish_transaction(id == 1).await.unwrap();
+        assert!(ended.connection_lost);
+        assert_eq!(ended.state, "idle");
+        let ids: Vec<i32> = observer
+            .query_one("SELECT array_agg(id ORDER BY id) FROM manual_writes", &[])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(ids, vec![1]);
+        if id == 1 {
+            service.connect(fixture.config.clone()).await.unwrap();
+        }
+    }
 }

@@ -12,7 +12,7 @@ A parameter used several times is asked once. **Run as written** sends the origi
 
 ## What counts as a parameter
 
-A colon followed by a letter or underscore and then letters, digits or underscores. Not treated as parameters: `::` casts, `:=`, array slices such as `a[1:n]`, positional `$1`, and anything inside string literals, quoted identifiers, line or nested block comments and dollar-quoted bodies. A slice written with an omitted lower bound and a name (`a[:n]`) is detected; use **Run as written**.
+A name starts with a colon followed by a letter or underscore, then letters, digits or underscores. Array constructors can contain parameters, as in `ARRAY[:first, :second]`. BirdSQL skips PostgreSQL array slices such as `a[1:n]` and `a[:n]`, casts (`::`), named argument assignments (`:=`), positional parameters (`$1`), string literals, quoted identifiers, comments and dollar-quoted bodies.
 
 ## Limits
 

@@ -68,21 +68,40 @@ impl Settings {
     }
 
     fn load(path: &Path) -> Result<Self, String> {
-        match std::fs::symlink_metadata(path) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Ok(entry) if entry.file_type().is_file() && entry.len() <= 4096 => {
-                let mut saved: Self = serde_json::from_slice(
-                    &std::fs::read(path)
-                        .map_err(|_| "Cannot read installed assistant permissions.")?,
-                )
-                .map_err(|_| "Installed assistant permissions are invalid.")?;
-                for agent in &saved.approved {
-                    saved.revisions.entry(*agent).or_insert(saved.revision);
-                }
-                Ok(saved)
+        use std::io::Read;
+        let entry = match std::fs::symlink_metadata(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self::default());
             }
-            _ => Err("Installed assistant permissions must be a readable regular file.".into()),
+            Ok(entry) if entry.file_type().is_file() && entry.len() <= 4096 => entry,
+            _ => {
+                return Err(
+                    "Installed assistant permissions must be a readable regular file.".into(),
+                );
+            }
+        };
+        let file = std::fs::File::open(path)
+            .map_err(|_| "Cannot read installed assistant permissions.")?;
+        if !file
+            .metadata()
+            .is_ok_and(|metadata| metadata.is_file() && metadata.len() <= 4096)
+            || !entry.file_type().is_file()
+        {
+            return Err("Installed assistant permissions must be a readable regular file.".into());
         }
+        let mut bytes = Vec::new();
+        file.take(4097)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "Cannot read installed assistant permissions.")?;
+        if bytes.len() > 4096 {
+            return Err("Installed assistant permissions must be a readable regular file.".into());
+        }
+        let mut saved: Self = serde_json::from_slice(&bytes)
+            .map_err(|_| "Installed assistant permissions are invalid.")?;
+        for agent in &saved.approved {
+            saved.revisions.entry(*agent).or_insert(saved.revision);
+        }
+        Ok(saved)
     }
 }
 

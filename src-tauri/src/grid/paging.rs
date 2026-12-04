@@ -298,7 +298,7 @@ fn filter_clause(
             quote(&format!("__birdsql_{}", filter.column))
         );
         let parameter = values.len() + 1;
-        let typed = format!("${parameter}::text::{}", attribute.sql_type);
+        let typed = format!("${parameter}::pg_catalog.text::{}", attribute.sql_type);
         if let Some(value) = &filter.value {
             values.push(value.clone());
         }
@@ -306,7 +306,9 @@ fn filter_clause(
             GridFilterOperator::Eq => format!("{column} = {typed}"),
             GridFilterOperator::Neq => format!("{column} <> {typed}"),
             GridFilterOperator::Contains => {
-                format!("pg_catalog.strpos({column}::text, ${parameter}::text) > 0")
+                format!(
+                    "pg_catalog.strpos({column}::pg_catalog.text, ${parameter}::pg_catalog.text) > 0"
+                )
             }
             GridFilterOperator::Gt => format!("{column} > {typed}"),
             GridFilterOperator::Gte => format!("{column} >= {typed}"),
@@ -317,7 +319,7 @@ fn filter_clause(
             GridFilterOperator::Between => {
                 values.push(filter.upper.clone().unwrap_or_default());
                 format!(
-                    "{column} BETWEEN {typed} AND ${}::text::{}",
+                    "{column} BETWEEN {typed} AND ${}::pg_catalog.text::{}",
                     parameter + 1,
                     attribute.sql_type
                 )

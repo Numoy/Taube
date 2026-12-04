@@ -170,13 +170,17 @@ export function useWorkbenchLayout({
       updateSize(pane, () => size);
     };
     const stop = () => {
+      if (element.hasPointerCapture(event.pointerId))
+        element.releasePointerCapture(event.pointerId);
       element.removeEventListener('pointermove', move);
       element.removeEventListener('pointerup', stop);
       element.removeEventListener('pointercancel', stop);
+      element.removeEventListener('lostpointercapture', stop);
     };
     element.addEventListener('pointermove', move);
     element.addEventListener('pointerup', stop);
     element.addEventListener('pointercancel', stop);
+    element.addEventListener('lostpointercapture', stop);
   }
 
   function divider(pane: Splitter): HTMLAttributes<HTMLDivElement> {

@@ -1,12 +1,52 @@
 use super::ensure_grid_finished;
 use super::{
-    AppError, ConnectionConfig, DatabaseService, METADATA_TIMEOUT, Operation, QueryResult,
-    read_only,
+    AppError, Connected, ConnectionConfig, DatabaseService, METADATA_TIMEOUT, Operation,
+    OperationGuard, QueryResult, read_only, rollback_query_transaction,
 };
 use crate::grid;
 use serde::Serialize;
 use std::time::Duration;
 use tokio::time::timeout;
+
+struct ValidationLease {
+    operation: Option<OperationGuard>,
+    connection: Connected,
+    active: bool,
+}
+
+impl Drop for ValidationLease {
+    fn drop(&mut self) {
+        if !self.active {
+            return;
+        }
+        let Some(operation) = self.operation.take() else {
+            return;
+        };
+        let connection = self.connection.clone();
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                let rolled_back = timeout(
+                    METADATA_TIMEOUT,
+                    connection.control.client.batch_execute("ROLLBACK"),
+                )
+                .await;
+                if !matches!(rolled_back, Ok(Ok(()))) {
+                    connection.control.driver.abort();
+                } else {
+                    let _ = timeout(
+                        METADATA_TIMEOUT,
+                        connection
+                            .control
+                            .client
+                            .batch_execute("DEALLOCATE birdsql_assistant_check"),
+                    )
+                    .await;
+                }
+                drop(operation);
+            });
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -116,7 +156,7 @@ impl DatabaseService {
                 "Choose a smaller query and a valid schema context.",
             ));
         }
-        let (_operation, connection) = self.begin(Operation::Refresh)?;
+        let (operation, connection) = self.begin(Operation::Refresh)?;
         let connection = connection.ok_or_else(|| {
             AppError::message("Connect to the selected data source to check generated SQL.")
         })?;
@@ -125,7 +165,12 @@ impl DatabaseService {
                 "The database connection changed. Reopen the query assistant.",
             ));
         }
-        let client = &connection.control.client;
+        let mut lease = ValidationLease {
+            operation: Some(operation),
+            connection: connection.clone(),
+            active: true,
+        };
+        let client = &lease.connection.control.client;
         let path = search_path
             .iter()
             .map(|name| grid::quote(name))
@@ -154,6 +199,7 @@ impl DatabaseService {
         )
         .await
         .map_err(|_| AppError::message("Cleaning up SQL validation timed out."))?;
+        lease.active = false;
         if let Err(error) = cleanup
             && error.code() != Some(&tokio_postgres::error::SqlState::INVALID_SQL_STATEMENT_NAME)
         {
@@ -184,14 +230,21 @@ impl DatabaseService {
                 "Commit or roll back the active transaction before changing the console schema.",
             ));
         }
-        timeout(METADATA_TIMEOUT, connection.query.client.query_one(
-            "SELECT set_config('search_path', COALESCE($1, reset_val), false) FROM pg_settings WHERE name = 'search_path'",
-            &[&search_path],
-        )).await.map_err(|_| AppError::message("Changing the console schema timed out."))??;
+        for client in [&connection.query.client, &connection.control.client] {
+            timeout(
+                METADATA_TIMEOUT,
+                client.query_one(
+                    "SELECT pg_catalog.set_config('search_path', COALESCE($1, reset_val), false) FROM pg_catalog.pg_settings WHERE name = 'search_path'",
+                    &[&search_path],
+                ),
+            )
+            .await
+            .map_err(|_| AppError::message("Changing the console schema timed out."))??;
+        }
         let row = connection
             .query
             .client
-            .query_one("SELECT current_schemas(false)::text[]", &[])
+            .query_one("SELECT pg_catalog.current_schemas(false)::text[]", &[])
             .await?;
         Ok(row.get(0))
     }
@@ -229,17 +282,16 @@ impl DatabaseService {
                 Duration::from_secs(65),
                 grid::initial_page(&connection.query.client, &sql),
             )
-            .await
-            .map_err(|_| AppError::message("Loading the result page timed out."));
+            .await;
             match page {
                 Ok(Ok(Some((mut result, snapshot)))) => {
                     let capacity = self.lock()?.grid.check_insert(&snapshot);
                     if let Err(error) = capacity {
-                        let _ = connection.query.client.batch_execute("ROLLBACK").await;
+                        rollback_query_transaction(&connection, false).await;
                         return Err(error);
                     }
                     if let Err(error) = connection.query.client.batch_execute("COMMIT").await {
-                        let _ = connection.query.client.batch_execute("ROLLBACK").await;
+                        rollback_query_transaction(&connection, false).await;
                         return Err(error.into());
                     }
                     self.lock()?.grid.insert(snapshot);
@@ -258,9 +310,13 @@ impl DatabaseService {
                 Ok(Ok(None)) => {
                     connection.query.client.batch_execute("ROLLBACK").await?;
                 }
-                Ok(Err(error)) | Err(error) => {
-                    let _ = connection.query.client.batch_execute("ROLLBACK").await;
+                Ok(Err(error)) => {
+                    rollback_query_transaction(&connection, false).await;
                     return Err(error);
+                }
+                Err(_) => {
+                    rollback_query_transaction(&connection, true).await;
+                    return Err(AppError::message("Loading the result page timed out."));
                 }
             }
         }

@@ -209,7 +209,15 @@ async fn read_only_rows_return_bounded_text_and_cannot_write_or_run_scripts() {
         "SELECT 1; DROP TABLE shared_rows",
         "SELECT 1) ; DROP TABLE shared_rows; --",
         "SELECT set_config('transaction_read_only', 'off', true), nextval(pg_get_serial_sequence('shared_rows', 'id'))",
+        "SELECT U&\"set\\005fconfig\"('transaction_read_only', 'off', true)",
         "CREATE TABLE forbidden(id integer)",
+        "CALL pg_sleep(0)",
+        "DO $$ BEGIN PERFORM 1; END $$",
+        "COPY shared_rows TO STDOUT",
+        "LOCK TABLE shared_rows IN ACCESS SHARE MODE",
+        "MERGE INTO shared_rows USING (SELECT 1 AS id) s ON shared_rows.id = s.id WHEN MATCHED THEN DO NOTHING",
+        "TRUNCATE shared_rows",
+        "EXPLAIN ANALYZE INSERT INTO shared_rows VALUES (10, 'no')",
         "",
     ] {
         assert!(
@@ -219,6 +227,39 @@ async fn read_only_rows_return_bounded_text_and_cannot_write_or_run_scripts() {
             "{sql}"
         );
     }
+    let comment_rows = DatabaseService::read_only_rows(
+        fixture.config.clone(),
+        "SELECT note, 'comment 42' ~ '\\d+' AS matched FROM shared_rows WHERE note IS NOT NULL ORDER BY id",
+        &[],
+        5,
+    )
+    .await
+    .unwrap();
+    assert_eq!(comment_rows.rows[0][1].as_deref(), Some("t"));
+    let mut ro_config = fixture.config.clone();
+    ro_config.read_only = true;
+    let ro_service = DatabaseService::default();
+    ro_service.connect(ro_config).await.unwrap();
+    ro_service
+        .execute("BEGIN TRANSACTION READ ONLY".into())
+        .await
+        .unwrap();
+    ro_service.execute("SELECT 1".into()).await.unwrap();
+    ro_service.execute("COMMIT".into()).await.unwrap();
+    ro_service
+        .execute("BEGIN WORK READ ONLY".into())
+        .await
+        .unwrap();
+    ro_service.execute("SELECT 2".into()).await.unwrap();
+    ro_service.execute("COMMIT".into()).await.unwrap();
+    assert!(ro_service.execute("SELECT E'\\\\x' ".into()).await.is_err());
+    assert!(
+        ro_service
+            .execute("SELECT 'comment' ~ '\\d+'".into())
+            .await
+            .is_ok()
+    );
+    ro_service.disconnect().await.unwrap();
     assert_eq!(
         owner.transaction_status().await.unwrap().state,
         "transaction"

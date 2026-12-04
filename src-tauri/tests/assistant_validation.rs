@@ -163,3 +163,36 @@ async fn validation_preserves_user_transactions_and_rejects_replaced_sessions() 
     observer.disconnect().await.unwrap();
     service.disconnect().await.unwrap();
 }
+
+#[tokio::test]
+async fn dropping_validate_query_mid_flight_releases_lease_for_subsequent_calls() {
+    let (fixture, service) = PostgresFixture::start().await;
+    let info = service.connect(fixture.config.clone()).await.unwrap();
+    let blocker = DatabaseService::default();
+    blocker.connect(fixture.config.clone()).await.unwrap();
+    blocker
+        .execute("CREATE TABLE val_cancel_t (id int)".into())
+        .await
+        .unwrap();
+    blocker
+        .execute("BEGIN; LOCK TABLE val_cancel_t IN ACCESS EXCLUSIVE MODE;".into())
+        .await
+        .unwrap();
+
+    let path = vec!["public".into()];
+    let timed_out = tokio::time::timeout(
+        std::time::Duration::from_millis(120),
+        service.validate_query(&info.session_id, &path, "SELECT id FROM val_cancel_t"),
+    )
+    .await;
+    assert!(timed_out.is_err());
+
+    blocker.finish_transaction(false).await.unwrap();
+    blocker.disconnect().await.unwrap();
+
+    service
+        .validate_query(&info.session_id, &path, "SELECT id FROM val_cancel_t")
+        .await
+        .unwrap();
+    service.disconnect().await.unwrap();
+}

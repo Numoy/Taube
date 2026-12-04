@@ -342,7 +342,7 @@ export function compareSchemaStructures(
           (!keyBefore ||
             constraintSql(keyBefore, target.schema, target.schema) !==
               constraintSql(key, desired.schema, target.schema))
-            ? changeId(reference!.name, 'constraint', key.name, keyBefore ? 'change' : 'add')
+            ? changeId(reference!.name, 'constraint', key.name, 'add')
             : null;
         const referencedKeyChange =
           !!prior &&
@@ -356,33 +356,71 @@ export function compareSchemaStructures(
                 same(key.referencedColumns, prior.columns),
             ),
           );
-        const sql = `${prior ? `ALTER TABLE ${full} DROP CONSTRAINT ${schemaIdentifier(prior.name)};\n` : ''}ALTER TABLE ${full} ADD CONSTRAINT ${schemaIdentifier(constraint.name)} ${definition};`;
-        add(
-          table.name,
-          'constraint',
-          constraint.name,
-          action,
-          definition ? sql : '',
-          constraint.kind === 'f' ? 70 : 55,
-          {
-            requires: [
-              ...(!existing ? [createId] : []),
-              ...addedColumns,
-              ...(requiredTable ? [requiredTable] : []),
-              ...(requiredKey ? [requiredKey] : []),
-            ],
-            unsupported: !definition
-              ? 'This constraint kind requires manually reviewed DDL.'
-              : referencedKeyChange
-                ? 'Changing a key referenced by existing foreign keys requires manual dependency ordering.'
-                : crossSchema && constraint.kind === 'c'
-                  ? unmapped
-                  : null,
-            destructive: !!prior,
-            warning:
-              'Constraint validation may scan rows and acquire locks. Referenced tables and keys must exist.',
-          },
-        );
+        const constraintWarning = referencedKeyChange
+          ? 'Changing a key referenced by existing foreign keys requires manual dependency ordering.'
+          : crossSchema && constraint.kind === 'c'
+            ? unmapped
+            : null;
+        if (prior && definition) {
+          const dropId = changeId(table.name, 'constraint', prior.name, 'remove');
+          add(
+            table.name,
+            'constraint',
+            prior.name,
+            'remove',
+            `ALTER TABLE ${full} DROP CONSTRAINT ${schemaIdentifier(prior.name)};`,
+            prior.kind === 'f' ? 25 : 35,
+            {
+              destructive: true,
+              unsupported: constraintWarning,
+              warning: 'Removing this constraint changes the guarantees enforced on table data.',
+            },
+          );
+          add(
+            table.name,
+            'constraint',
+            constraint.name,
+            'add',
+            `ALTER TABLE ${full} ADD CONSTRAINT ${schemaIdentifier(constraint.name)} ${definition};`,
+            constraint.kind === 'f' ? 70 : 55,
+            {
+              requires: [
+                dropId,
+                ...addedColumns,
+                ...(requiredTable ? [requiredTable] : []),
+                ...(requiredKey ? [requiredKey] : []),
+              ],
+              unsupported: constraintWarning,
+              destructive: false,
+              warning:
+                'Constraint validation may scan rows and acquire locks. Referenced tables and keys must exist.',
+            },
+          );
+        } else {
+          const sql = `${prior ? `ALTER TABLE ${full} DROP CONSTRAINT ${schemaIdentifier(prior.name)};\n` : ''}ALTER TABLE ${full} ADD CONSTRAINT ${schemaIdentifier(constraint.name)} ${definition};`;
+          add(
+            table.name,
+            'constraint',
+            constraint.name,
+            action,
+            definition ? sql : '',
+            constraint.kind === 'f' ? 70 : 55,
+            {
+              requires: [
+                ...(!existing ? [createId] : []),
+                ...addedColumns,
+                ...(requiredTable ? [requiredTable] : []),
+                ...(requiredKey ? [requiredKey] : []),
+              ],
+              unsupported: !definition
+                ? 'This constraint kind requires manually reviewed DDL.'
+                : constraintWarning,
+              destructive: !!prior,
+              warning:
+                'Constraint validation may scan rows and acquire locks. Referenced tables and keys must exist.',
+            },
+          );
+        }
       }
     }
     for (const constraint of existing?.constraints ?? [])
@@ -422,32 +460,57 @@ export function compareSchemaStructures(
         predicate: value.predicate,
         supported: value.supported,
       });
+      const normalizeIndexDef = (definition: string, schema: string) => {
+        const escaped = schema.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const quoted = schemaIdentifier(schema).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return definition.replace(
+          new RegExp(`\\bON\\s+(?:${quoted}|${escaped})\\.(?:"((?:[^"]|"")+)"|([^\\s(]+))`, 'i'),
+          (_match, q: string | undefined, u: string | undefined) =>
+            `ON ${q ? q.replaceAll('""', '"') : u}`,
+        );
+      };
       if (prior && same(comparable(prior), comparable(index)) && index.supported) continue;
-      if (prior && !index.supported && prior.definition === index.definition) continue;
+      if (
+        prior &&
+        !index.supported &&
+        normalizeIndexDef(prior.definition, target.schema) ===
+          normalizeIndexDef(index.definition, desired.schema)
+      )
+        continue;
       const sql = indexSql(index, table.name, target.schema);
-      add(
-        table.name,
-        'index',
-        index.name,
-        prior ? 'change' : 'add',
-        sql
-          ? `${prior ? `DROP INDEX ${schemaQualified(target.schema, prior.name)};\n` : ''}${sql}`
-          : '',
-        60,
-        {
-          requires: existing
-            ? index.columns
-                .filter((name) => !existing.columns.some((column) => column.name === name))
-                .map((name) => changeId(table.name, 'column', name, 'add'))
-            : [createId],
+      const addedIndexColumns = existing
+        ? index.columns
+            .filter((name) => !existing.columns.some((column) => column.name === name))
+            .map((name) => changeId(table.name, 'column', name, 'add'))
+        : [createId];
+      if (prior && sql) {
+        const dropId = changeId(table.name, 'index', prior.name, 'remove');
+        add(
+          table.name,
+          'index',
+          prior.name,
+          'remove',
+          `DROP INDEX ${schemaQualified(target.schema, prior.name)};`,
+          35,
+          { destructive: true },
+        );
+        add(table.name, 'index', index.name, 'add', sql, 60, {
+          requires: [dropId, ...addedIndexColumns],
+          destructive: false,
+          warning:
+            'A regular index build can block writes. Review table size and maintenance timing.',
+        });
+      } else {
+        add(table.name, 'index', index.name, prior ? 'change' : 'add', sql ?? '', 60, {
+          requires: addedIndexColumns,
           unsupported: sql
             ? null
             : 'Expression, partial, INCLUDE, custom ordering/opclass/collation, invalid or storage-specific indexes require manual DDL.',
           destructive: !!prior,
           warning:
             'A regular index build can block writes. Review table size and maintenance timing.',
-        },
-      );
+        });
+      }
     }
     for (const index of existing?.indexes ?? [])
       if (!table.indexes.some((value) => value.name === index.name))
@@ -460,16 +523,49 @@ export function compareSchemaStructures(
           5,
         );
   }
-  for (const table of target.tables.filter(
+  const droppedTables = target.tables.filter(
     (table) => !desired.tables.some((value) => value.name === table.name),
-  ))
+  );
+  const droppedNames = new Set(droppedTables.map((table) => table.name));
+  const droppedByName = new Map(droppedTables.map((table) => [table.name, table]));
+  const dropChildren = new Map<string, string[]>();
+  for (const table of droppedTables) {
+    for (const key of table.constraints) {
+      if (
+        key.kind === 'f' &&
+        key.referencedSchema === target.schema &&
+        key.referencedTable &&
+        key.referencedTable !== table.name &&
+        droppedNames.has(key.referencedTable)
+      ) {
+        const list = dropChildren.get(key.referencedTable) ?? [];
+        list.push(table.name);
+        dropChildren.set(key.referencedTable, list);
+      }
+    }
+  }
+  const dropDepth = new Map<string, number>();
+  const computeDropDepth = (name: string, visiting = new Set<string>()): number => {
+    const cached = dropDepth.get(name);
+    if (cached !== undefined) return cached;
+    if (visiting.has(name) || !droppedByName.has(name)) return 0;
+    visiting.add(name);
+    const children = dropChildren.get(name) ?? [];
+    const depth = children.length
+      ? 1 + Math.max(...children.map((child) => computeDropDepth(child, visiting)))
+      : 0;
+    visiting.delete(name);
+    dropDepth.set(name, depth);
+    return depth;
+  };
+  for (const table of droppedTables)
     add(
       table.name,
       'table',
       table.name,
       'remove',
       `DROP TABLE ${schemaQualified(target.schema, table.name)};`,
-      90,
+      90 + computeDropDepth(table.name),
       {
         unsupported: supportedTable(table)
           ? null
@@ -484,6 +580,19 @@ export function compareSchemaStructures(
     ),
     warnings,
   };
+}
+
+export function nonDestructiveSchemaSelection(changes: SchemaChange[]): Set<string> {
+  const selected = new Set<string>();
+  for (const change of changes) {
+    if (
+      !change.destructive &&
+      !change.unsupported &&
+      change.requires.every((id) => selected.has(id))
+    )
+      selected.add(change.id);
+  }
+  return selected;
 }
 
 export function selectedSchemaSql(

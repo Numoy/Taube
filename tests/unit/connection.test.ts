@@ -55,5 +55,5 @@ it('exports duplicate column names, nulls, quotes, and newlines without corrupti
       rowCount: 1,
       truncated: false,
     }),
-  ).toBe('"a","a"\r\n"quote""\nvalue",""');
+  ).toBe('"a","a"\r\n"quote""\nvalue",');
 });

@@ -42,14 +42,14 @@ export function GridImportDialog({
   }, [preview.text, delimiter]);
   const source = header ? parsed.rows.slice(1) : parsed.rows;
   const width = parsed.rows[0]?.length ?? 0;
-  const actualMapping = Array.from({ length: width }, (_, index) => mapping[index] ?? -1);
-  const validation = validateGridImport(
-    source,
-    actualMapping,
-    columns,
-    nullMarker,
-    defaultMarker,
-    emptyAsNull,
+  const actualMapping = useMemo(
+    () => Array.from({ length: width }, (_, index) => mapping[index] ?? -1),
+    [width, mapping],
+  );
+  const validation = useMemo(
+    () =>
+      validateGridImport(source, actualMapping, columns, nullMarker, defaultMarker, emptyAsNull),
+    [source, actualMapping, columns, nullMarker, defaultMarker, emptyAsNull],
   );
   const errors = [...(parsed.error ? [parsed.error] : []), ...validation.errors];
   if (!source.length && !parsed.error) errors.push('There are no data rows after the header.');
@@ -216,7 +216,15 @@ export function GridImportDialog({
                 {source.slice(0, 10).map((row, index) => (
                   <tr key={index}>
                     {row.map((cell, column) => (
-                      <td key={column}>{cell.text || <i>empty string</i>}</td>
+                      <td key={column}>
+                        {cell.text ? (
+                          cell.text
+                        ) : emptyAsNull && !cell.quoted ? (
+                          <i>NULL</i>
+                        ) : (
+                          <i>empty string</i>
+                        )}
+                      </td>
                     ))}
                   </tr>
                 ))}

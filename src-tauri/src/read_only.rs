@@ -34,6 +34,8 @@ pub(super) fn validate(sql: &str) -> Result<SqlMode, AppError> {
                 | ["BEGIN", "WORK"]
                 | ["BEGIN", "TRANSACTION"]
                 | ["BEGIN", "READ", "ONLY"]
+                | ["BEGIN", "WORK", "READ", "ONLY"]
+                | ["BEGIN", "TRANSACTION", "READ", "ONLY"]
                 | ["START", "TRANSACTION"]
                 | ["START", "TRANSACTION", "READ", "ONLY"]
         ) {
@@ -54,35 +56,44 @@ pub(super) fn validate(sql: &str) -> Result<SqlMode, AppError> {
         }
     }
     for statement in statements {
-        if !matches!(
-            statement.first().map(String::as_str),
-            Some("SELECT" | "WITH" | "VALUES" | "TABLE" | "SHOW" | "EXPLAIN")
-        ) || statement.iter().any(|token| {
-            matches!(
-                token.trim_matches('"').to_ascii_uppercase().as_str(),
-                "INSERT"
-                    | "UPDATE"
-                    | "DELETE"
-                    | "MERGE"
-                    | "INTO"
-                    | "CALL"
-                    | "DO"
-                    | "CREATE"
-                    | "ALTER"
-                    | "DROP"
-                    | "TRUNCATE"
-                    | "COPY"
-                    | "LOCK"
-                    | "GRANT"
-                    | "REVOKE"
-                    | "COMMENT"
-                    | "SET_CONFIG"
-                    | "EXECUTE"
-                    | "PREPARE"
-                    | "RESET"
-                    | "DISCARD"
+        let unicode_identifier = statement
+            .windows(3)
+            .any(|window| window[0] == "U" && window[1] == "&" && window[2].starts_with('"'));
+        if unicode_identifier
+            || !matches!(
+                statement.first().map(String::as_str),
+                Some("SELECT" | "WITH" | "VALUES" | "TABLE" | "SHOW" | "EXPLAIN")
             )
-        }) {
+            || statement.iter().any(|token| {
+                if token.starts_with('"') {
+                    token.trim_matches('"').eq_ignore_ascii_case("SET_CONFIG")
+                } else {
+                    matches!(
+                        token.as_str(),
+                        "INSERT"
+                            | "UPDATE"
+                            | "DELETE"
+                            | "MERGE"
+                            | "INTO"
+                            | "CALL"
+                            | "DO"
+                            | "CREATE"
+                            | "ALTER"
+                            | "DROP"
+                            | "TRUNCATE"
+                            | "COPY"
+                            | "LOCK"
+                            | "GRANT"
+                            | "REVOKE"
+                            | "SET_CONFIG"
+                            | "EXECUTE"
+                            | "PREPARE"
+                            | "RESET"
+                            | "DISCARD"
+                    )
+                }
+            })
+        {
             return Err(denied());
         }
     }

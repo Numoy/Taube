@@ -129,11 +129,14 @@ struct Session {
     output: BufReader<ChildStdout>,
     group: nix::unistd::Pid,
     bytes: usize,
+    reaped: bool,
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
-        let _ = nix::sys::signal::killpg(self.group, nix::sys::signal::Signal::SIGKILL);
+        if !self.reaped && !matches!(self.child.try_wait(), Ok(Some(_))) {
+            let _ = nix::sys::signal::killpg(self.group, nix::sys::signal::Signal::SIGKILL);
+        }
     }
 }
 
@@ -153,7 +156,16 @@ impl Session {
             output,
             group,
             bytes: 0,
+            reaped: false,
         })
+    }
+
+    async fn wait_success(&mut self) -> bool {
+        let status = self.child.wait().await;
+        if status.is_ok() {
+            self.reaped = true;
+        }
+        status.is_ok_and(|status| status.success())
     }
 
     async fn write(&mut self, data: &[u8]) -> Result<(), String> {

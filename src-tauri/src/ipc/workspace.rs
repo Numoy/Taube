@@ -114,6 +114,7 @@ pub(crate) async fn load_workspace<R: Runtime>(
     state: State<'_, ProjectWindows>,
     startup: State<'_, StartupImportError>,
 ) -> Result<WorkspaceState, String> {
+    let _operation = state.operations.lock().await;
     if let Some(error) = startup
         .0
         .lock()
@@ -129,6 +130,7 @@ pub(crate) async fn load_workspace<R: Runtime>(
         &profiles_path(&app)?,
         window.label(),
     )?;
+    super::files::authorize_workspace_tabs(&app, &workspace);
     workspace_title(&window, &workspace);
     Ok(workspace)
 }
@@ -140,11 +142,19 @@ pub(crate) async fn save_workspace<R: Runtime>(
     state: State<'_, ProjectWindows>,
     workspace: WorkspaceState,
 ) -> Result<WorkspaceState, String> {
+    let _operation = state.operations.lock().await;
     let project = workspace
         .projects
         .into_iter()
         .find(|project| project.id == workspace.active_project_id)
         .ok_or_else(|| "No active project was supplied.".to_string())?;
+    let saved = state.load(
+        &workspace_path(&app)?,
+        &profiles_path(&app)?,
+        window.label(),
+    )?;
+    super::files::authorize_workspace_tabs(&app, &saved);
+    super::files::validate_project_tab_paths(&app, &project)?;
     state.save_project(
         &workspace_path(&app)?,
         &profiles_path(&app)?,
@@ -321,6 +331,7 @@ pub(crate) async fn switch_project<R: Runtime>(
             )
         })
         .await?;
+    super::files::authorize_workspace_tabs(&app, &workspace);
     workspace_title(&window, &workspace);
     Ok(Some(workspace))
 }
@@ -348,6 +359,9 @@ pub(crate) async fn create_project_with_window<R: Runtime>(
     open_window: impl FnOnce(&str) -> Result<(), String>,
 ) -> Result<projects::ProjectCreation, String> {
     let _operation = state.operations.lock().await;
+    let saved = state.load(&workspace_path(app)?, &profiles_path(app)?, window.label())?;
+    super::files::authorize_workspace_tabs(app, &saved);
+    super::files::validate_project_tab_paths(app, &project)?;
     let id = project.id.clone();
     let mutate = || {
         state.add(
@@ -396,9 +410,9 @@ pub(crate) async fn rename_project<R: Runtime>(
 }
 
 #[tauri::command]
-pub(crate) async fn remove_project(
-    app: tauri::AppHandle,
-    window: WebviewWindow,
+pub(crate) async fn remove_project<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    window: WebviewWindow<R>,
     state: State<'_, ProjectWindows>,
 ) -> Result<Option<WorkspaceState>, String> {
     let _operation = state.operations.lock().await;
@@ -410,6 +424,7 @@ pub(crate) async fn remove_project(
                 let state = operation_app.state::<ProjectWindows>();
                 let path = workspace_path(&operation_app)?;
                 let legacy = profiles_path(&operation_app)?;
+                let sql_folders_path = super::files::project_sql_path(&operation_app)?;
                 let workspace = state.load(&path, &legacy, &label)?;
                 if workspace.projects.len() < 2 {
                     return Err("Keep at least one project.".into());
@@ -419,23 +434,31 @@ pub(crate) async fn remove_project(
                     .iter()
                     .find(|project| project.id == workspace.active_project_id)
                     .ok_or_else(|| "This project no longer exists.".to_string())?;
+                let removed_id = project.id.clone();
                 let profiles = project
                     .profiles
                     .iter()
                     .map(|profile| profile.id.clone())
                     .collect::<Vec<_>>();
-                credentials::remove_project(
+                let updated = credentials::remove_project(
                     &operation_app.config().identifier,
-                    &project.id,
+                    &removed_id,
                     &profiles,
                     || state.remove_project(&path, &legacy, &label),
-                )
+                )?;
+                if let Some(folders) =
+                    operation_app.try_state::<crate::project_sql::ProjectSqlFolders>()
+                {
+                    let _ = folders.remove_project(&sql_folders_path, &removed_id);
+                }
+                Ok(updated)
             })
             .await
             .map_err(|_| "The project removal could not complete.".to_string())?
         })
         .await?;
     if let Some(workspace) = &workspace {
+        super::files::authorize_workspace_tabs(&app, workspace);
         workspace_title(&window, workspace);
     }
     let _ = app.emit("projects-changed", ());

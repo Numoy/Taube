@@ -554,6 +554,31 @@ fn oversized_companion_settings_block_imported_connection() {
 }
 
 #[test]
+fn datagrip_import_rejects_non_regular_files_and_zip_bombs() {
+    use std::io::Write;
+    let directory = tempdir().unwrap();
+    assert!(import_file(directory.path()).is_err());
+
+    let zip_path = directory.path().join("bomb.zip");
+    let file = fs::File::create(&zip_path).unwrap();
+    let mut writer = zip::ZipWriter::new(file);
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    writer.start_file(".idea/dataSources.xml", options).unwrap();
+    let big = vec![b' '; 9 * 1024 * 1024];
+    writer.write_all(&big).unwrap();
+    writer.finish().unwrap();
+
+    let err = import_file(&zip_path)
+        .err()
+        .expect("zip bomb import should fail");
+    assert!(
+        err.contains("limit") || err.contains("large") || err.contains("size"),
+        "{err}"
+    );
+}
+
+#[test]
 #[ignore]
 fn verify_installed_datagrip_import_read_only() {
     let candidates = fieldwork_lib::datagrip::discover_datagrip().unwrap();

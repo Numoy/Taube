@@ -30,7 +30,7 @@ export function createResultActions(
   dataSources: Pick<DataSourceActions, 'refreshSchema'>,
   handlers: Pick<WorkbenchActionHandlers, 'runExecution'>,
 ) {
-  const { setTabs, tabsRef, active, currentId, publishTabs } = workspace.editor;
+  const { tabsRef, active, currentId, publishTabs } = workspace.editor;
   const {
     transactionRef,
     setTransaction,
@@ -87,7 +87,7 @@ export function createResultActions(
       setTunnel(null);
       setProfileId(null);
       setMetadata(null);
-      setTabs((previous) =>
+      publishTabs((previous) =>
         previous.map((tab) =>
           consoleSessionKey(tab) !== databaseSessionId
             ? tab
@@ -131,8 +131,16 @@ export function createResultActions(
     }
   }
   async function syncTransaction() {
+    const generation = projectGeneration.current;
+    const target = sessionTarget.current;
     const response = await databaseApi.transactionStatus();
-    if (response.ok && response.value) applyTransaction(response.value);
+    if (
+      generation === projectGeneration.current &&
+      target === sessionTarget.current &&
+      response.ok &&
+      response.value
+    )
+      applyTransaction(response.value);
     return response;
   }
   function gridResultId(tab: Tab, index: number) {
@@ -191,7 +199,7 @@ export function createResultActions(
       );
       return false;
     }
-    setTabs((previous) =>
+    publishTabs((previous) =>
       previous.map((item) =>
         item.id === id && item.result?.statements.includes(original)
           ? {
@@ -350,7 +358,7 @@ export function createResultActions(
         );
       await describePinnedPage(id, resultId);
       if (!current()) return;
-      setTabs((previous) =>
+      publishTabs((previous) =>
         previous.map((item) =>
           item.id === id && item.result?.statements[index] === result
             ? {
@@ -370,13 +378,16 @@ export function createResultActions(
         ),
       );
     } finally {
-      if (generation === projectGeneration.current && target === sessionTarget.current) {
-        await syncTransaction();
-        await manageGridResults();
+      try {
+        if (generation === projectGeneration.current && target === sessionTarget.current) {
+          await syncTransaction();
+          await manageGridResults();
+        }
+      } finally {
+        gridOperation.current = false;
+        gridOperationOwner.current = null;
+        setPageBusy(false);
       }
-      gridOperation.current = false;
-      gridOperationOwner.current = null;
-      setPageBusy(false);
     }
   }
   async function submitGridDraft(id: string, result: StatementResult, draft: GridDraft) {
@@ -428,13 +439,16 @@ export function createResultActions(
       setGridRevision((value) => value + 1);
       return true;
     } finally {
-      if (generation === projectGeneration.current && target === sessionTarget.current) {
-        await syncTransaction();
-        await manageGridResults();
+      try {
+        if (generation === projectGeneration.current && target === sessionTarget.current) {
+          await syncTransaction();
+          await manageGridResults();
+        }
+      } finally {
+        gridOperation.current = false;
+        gridOperationOwner.current = null;
+        setGridBusy(false);
       }
-      gridOperation.current = false;
-      gridOperationOwner.current = null;
-      setGridBusy(false);
     }
   }
   async function refreshGridTabs(items: Tab[]) {
@@ -476,7 +490,7 @@ export function createResultActions(
         if (!current()) continue;
         const replacement = refreshed.ok ? refreshed.value.statements[0] : null;
         if (refreshed.ok && replacement?.edit?.resultId === resultId) {
-          setTabs((previous) =>
+          publishTabs((previous) =>
             previous.map((item) =>
               item.id === tab.id && item.result?.statements[index] === result
                 ? {
@@ -499,7 +513,7 @@ export function createResultActions(
           const failure = refreshed.ok
             ? { message: 'The database returned a different or empty result.' }
             : refreshed.error;
-          setTabs((previous) =>
+          publishTabs((previous) =>
             previous.map((item) =>
               item.id === tab.id && item.result?.statements[index] === result
                 ? {
@@ -609,13 +623,16 @@ export function createResultActions(
       }
       return true;
     } finally {
-      if (generation === projectGeneration.current && target === sessionTarget.current) {
-        await syncTransaction();
-        await manageGridResults();
+      try {
+        if (generation === projectGeneration.current && target === sessionTarget.current) {
+          await syncTransaction();
+          await manageGridResults();
+        }
+      } finally {
+        gridOperation.current = false;
+        gridOperationOwner.current = null;
+        setGridBusy(false);
       }
-      gridOperation.current = false;
-      gridOperationOwner.current = null;
-      setGridBusy(false);
     }
   }
   function queryFailed(id: string, error: AppError, sql: string) {
@@ -625,7 +642,7 @@ export function createResultActions(
         previous,
         replaceResultTabs({ statements: [], durationMs: 0, notices: [] }, previous).resultIds,
       );
-    setTabs((previous) =>
+    publishTabs((previous) =>
       previous.map((tab) => {
         if (tab.id !== id) return tab;
         const retained = replaceResultTabs({ statements: [], durationMs: 0, notices: [] }, tab);
@@ -686,7 +703,7 @@ export function createResultActions(
           ? 'The original data source connection settings have changed. Open the original SQL and verify the target before running it.'
           : null;
     if (failure) {
-      setTabs((previous) =>
+      publishTabs((previous) =>
         previous.map((item) =>
           item.id === tabId
             ? { ...item, restoreErrors: { ...item.restoreErrors, [recipeId]: failure } }
@@ -753,7 +770,7 @@ export function createResultActions(
       );
     };
     const fail = (message: string) =>
-      setTabs((previous) =>
+      publishTabs((previous) =>
         previous.map((item) =>
           item.id === tabId
             ? { ...item, restoreErrors: { ...item.restoreErrors, [recipeId]: message } }
@@ -837,13 +854,16 @@ export function createResultActions(
           'Could not restore this pinned result. Its original SQL and page settings are preserved.',
         );
     } finally {
-      if (generation === projectGeneration.current && target === sessionTarget.current) {
-        await syncTransaction();
-        await manageGridResults();
+      try {
+        if (generation === projectGeneration.current && target === sessionTarget.current) {
+          await syncTransaction();
+          await manageGridResults();
+        }
+      } finally {
+        gridOperation.current = false;
+        gridOperationOwner.current = null;
+        setRunning(null);
       }
-      gridOperation.current = false;
-      gridOperationOwner.current = null;
-      setRunning(null);
     }
   }
   async function describePinnedPage(tabId: string, resultId: string) {
@@ -860,7 +880,7 @@ export function createResultActions(
       !response.ok
     )
       return;
-    setTabs((previous) =>
+    publishTabs((previous) =>
       previous.map((item) =>
         item.id === tabId && item.resultIds?.includes(resultId)
           ? {

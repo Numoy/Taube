@@ -66,13 +66,16 @@ pub async fn inspect_backup(path: PathBuf) -> Result<BackupFile, AppError> {
 }
 
 async fn stored_bytes(path: &Path) -> Result<u64, AppError> {
-    use std::os::unix::fs::PermissionsExt;
     let unreadable = |_| AppError::message("Cannot inspect the finished backup.");
     let metadata = tokio::fs::metadata(path).await.map_err(unreadable)?;
-    let owner_only = if metadata.is_dir() { 0o700 } else { 0o600 };
-    tokio::fs::set_permissions(path, std::fs::Permissions::from_mode(owner_only))
-        .await
-        .map_err(unreadable)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let owner_only = if metadata.is_dir() { 0o700 } else { 0o600 };
+        tokio::fs::set_permissions(path, std::fs::Permissions::from_mode(owner_only))
+            .await
+            .map_err(unreadable)?;
+    }
     if !metadata.is_dir() {
         std::fs::File::open(path)
             .and_then(|file| file.sync_all())

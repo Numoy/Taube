@@ -21,9 +21,13 @@ export function useUpdates(ready: boolean) {
   const snapshot = useRef(initial);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
-  const [automatic, setAutomatic] = useState(
-    () => localStorage.getItem('birdsql-auto-updates') !== 'false',
-  );
+  const [automatic, setAutomatic] = useState(() => {
+    try {
+      return localStorage.getItem('birdsql-auto-updates') !== 'false';
+    } catch {
+      return true;
+    }
+  });
   const checked = useRef(false);
   useEffect(() => {
     const changed = (event: StorageEvent) => {
@@ -83,7 +87,9 @@ export function useUpdates(ready: boolean) {
     }
   }
   function configureAutomatic(value: boolean) {
-    localStorage.setItem('birdsql-auto-updates', String(value));
+    try {
+      localStorage.setItem('birdsql-auto-updates', String(value));
+    } catch {}
     setAutomatic(value);
   }
   return {

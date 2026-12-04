@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { LoaderCircle, Plus } from 'lucide-react';
 import type {
   ConnectionInfo,
@@ -145,22 +153,28 @@ export function DatabaseExplorer(props: Props) {
     () => (showServers ? groupSourcesByServer(props.profiles) : new Map<string, ServerMember>()),
     [props.profiles, showServers],
   );
-  const serverKeys = (sourceId?: string | null) => {
-    const server = sourceId ? servers.get(sourceId) : undefined;
-    return server ? [`server:${server.serverId}`] : [];
-  };
+  const serverKeys = useCallback(
+    (sourceId?: string | null) => {
+      const server = sourceId ? servers.get(sourceId) : undefined;
+      return server ? [`server:${server.serverId}`] : [];
+    },
+    [servers],
+  );
   const closedKey = (serverKey: string) => `closed:${serverKey}`;
-  const openServers = (keys: string[]) =>
-    setExpandedSources((previous) =>
-      keys.some((key) => previous.has(closedKey(key)))
-        ? new Set([...previous].filter((item) => !keys.some((key) => item === closedKey(key))))
-        : previous,
-    );
+  const openServers = useCallback(
+    (keys: string[]) =>
+      setExpandedSources((previous) =>
+        keys.some((key) => previous.has(closedKey(key)))
+          ? new Set([...previous].filter((item) => !keys.some((key) => item === closedKey(key))))
+          : previous,
+      ),
+    [],
+  );
   const activeServerKey = props.connection ? serverKeys(props.profileId)[0] : undefined;
 
   useEffect(() => {
     if (activeServerKey) openServers([activeServerKey]);
-  }, [activeServerKey]);
+  }, [activeServerKey, openServers]);
 
   useEffect(() => {
     const additions = Object.entries(cache).filter(([id]) => !initializedSources.current.has(id));
@@ -206,7 +220,7 @@ export function DatabaseExplorer(props: Props) {
       );
     if (props.connection && additions.some(([id]) => id === (props.profileId ?? 'session')))
       setExpandedSources((previous) => new Set([...previous, props.profileId ?? 'session']));
-  });
+  }, [cache, props.connection, props.profileId]);
 
   useEffect(() => {
     for (const [sourceId, info] of Object.entries(cache)) {
@@ -232,20 +246,18 @@ export function DatabaseExplorer(props: Props) {
     }
   }, [cache, servers, expandedSources, expandedDatabases, expandedSchemas, expandedTables]);
 
-  const loadingTables = new Set(
-    props.catalogLoading?.flatMap((item) =>
-      item.request.mode === 'details'
-        ? item.request.tables.map((table) => `${item.sourceId}:${catalogTableKey(table)}`)
-        : [],
-    ) ?? [],
-  );
-  const loadingSchemas = new Set(
-    props.catalogLoading?.flatMap((item) =>
-      item.request.mode === 'details'
-        ? item.request.schemas.map((schema) => `${item.sourceId}:${schema}`)
-        : [],
-    ) ?? [],
-  );
+  const { loadingTables, loadingSchemas } = useMemo(() => {
+    const tables = new Set<string>();
+    const schemas = new Set<string>();
+    for (const item of props.catalogLoading ?? []) {
+      if (item.request.mode !== 'details') continue;
+      item.request.tables.forEach((table) =>
+        tables.add(`${item.sourceId}:${catalogTableKey(table)}`),
+      );
+      item.request.schemas.forEach((schema) => schemas.add(`${item.sourceId}:${schema}`));
+    }
+    return { loadingTables: tables, loadingSchemas: schemas };
+  }, [props.catalogLoading]);
 
   function toggle(set: React.Dispatch<React.SetStateAction<Set<string>>>, key: string) {
     set((previous) => {
@@ -255,12 +267,15 @@ export function DatabaseExplorer(props: Props) {
       return next;
     });
   }
-  function toggleSource(id: string) {
-    const opening = !expandedSources.has(id);
-    toggle(setExpandedSources, id);
-    if (opening && (!cache[id] || cache[id].catalog?.stale) && id !== 'session')
-      latestProps.current.onExpandSource?.(id);
-  }
+  const toggleSource = useCallback(
+    (id: string) => {
+      const opening = !expandedSources.has(id);
+      toggle(setExpandedSources, id);
+      if (opening && (!cache[id] || cache[id].catalog?.stale) && id !== 'session')
+        latestProps.current.onExpandSource?.(id);
+    },
+    [cache, expandedSources],
+  );
   function query(text: string, sourceId = props.profileId ?? undefined) {
     props.onQuery(text, sourceId);
   }
@@ -444,8 +459,10 @@ export function DatabaseExplorer(props: Props) {
       props.profileId,
       props.connection,
       props.loadingSourceIds,
-      props.catalogLoading,
       props.busy,
+      loadingSchemas,
+      loadingTables,
+      toggleSource,
       cache,
       servers,
       expandedSources,
@@ -532,20 +549,8 @@ export function DatabaseExplorer(props: Props) {
       setExpandedFolders(
         (previous) => new Set([...previous, `${request.sourceId}:${request.schema}:${group}`]),
       );
-  });
+  }, [props.reveal, props.projectId, cache, sources, openServers, serverKeys]);
 
-  function scrollToRow(key: string) {
-    const index = rowByKey.get(key)?.index;
-    const element = tree.current;
-    if (index === undefined || !element) return;
-    const top = offsets[index] + 4;
-    const bottom = offsets[index + 1] + 4;
-    if (top < element.scrollTop) element.scrollTop = top;
-    else if (bottom > element.scrollTop + element.clientHeight)
-      element.scrollTop = Math.max(0, bottom - element.clientHeight);
-    scrollPosition.current = element.scrollTop;
-    setViewport({ top: element.scrollTop, height: element.clientHeight });
-  }
   function focusRow(key: string) {
     pendingReveal.current = key;
     setSelected(key);
@@ -664,6 +669,25 @@ export function DatabaseExplorer(props: Props) {
     });
     return { offsets, positions };
   }, [rows, props.sourceErrors]);
+  const scrollToRow = useCallback(
+    (key: string) => {
+      const index = rowByKey.get(key)?.index;
+      const element = tree.current;
+      if (index === undefined || !element) return;
+      const top = offsets[index] + 4;
+      const bottom = offsets[index + 1] + 4;
+      if (top < element.scrollTop) element.scrollTop = top;
+      else if (bottom > element.scrollTop + element.clientHeight)
+        element.scrollTop = Math.max(0, bottom - element.clientHeight);
+      scrollPosition.current = element.scrollTop;
+      const topPos = element.scrollTop,
+        heightPos = element.clientHeight;
+      setViewport((p) =>
+        p.top === topPos && p.height === heightPos ? p : { top: topPos, height: heightPos },
+      );
+    },
+    [offsets, rowByKey],
+  );
   const visibleIndices = virtualized
     ? explorerWindow(offsets, viewport.top, viewport.height, [
         rowByKey.get(visibleSelected)?.index ?? 0,
@@ -673,7 +697,13 @@ export function DatabaseExplorer(props: Props) {
   useLayoutEffect(() => {
     const element = tree.current;
     if (!element) return;
-    const measure = () => setViewport({ top: element.scrollTop, height: element.clientHeight });
+    const measure = () => {
+      const top = element.scrollTop;
+      const height = element.clientHeight;
+      setViewport((previous) =>
+        previous.top === top && previous.height === height ? previous : { top, height },
+      );
+    };
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     measure();
@@ -685,7 +715,12 @@ export function DatabaseExplorer(props: Props) {
   useLayoutEffect(() => {
     if (!scrollRestored.current && rows.length && tree.current) {
       tree.current.scrollTop = scrollPosition.current;
-      setViewport({ top: tree.current.scrollTop, height: tree.current.clientHeight });
+      const element = tree.current;
+      const top = element.scrollTop;
+      const height = element.clientHeight;
+      setViewport((previous) =>
+        previous.top === top && previous.height === height ? previous : { top, height },
+      );
       scrollRestored.current = true;
     }
     if (treeHadFocus.current && document.activeElement === document.body) {
@@ -694,18 +729,18 @@ export function DatabaseExplorer(props: Props) {
       ).find((element) => element.dataset.key === visibleSelected);
       element?.focus();
     }
-    if (pendingReveal.current) {
+    if (pendingReveal.current && rowByKey.has(pendingReveal.current)) {
       scrollToRow(pendingReveal.current);
       const element = Array.from(
         tree.current?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [],
-      ).find((element) => element.dataset.key === pendingReveal.current);
+      ).find((item) => item.dataset.key === pendingReveal.current);
       if (element) {
         pendingReveal.current = null;
         element.focus();
         element.scrollIntoView({ block: 'nearest' });
       }
     }
-  });
+  }, [rows, visibleSelected, viewport, rowByKey, scrollToRow]);
   useLayoutEffect(() => {
     const input = searchInput.current;
     if (!showSearch || !searchFocusRequest || !input) return;
@@ -714,7 +749,7 @@ export function DatabaseExplorer(props: Props) {
     if (searchFocusRequest === 'select') input.select();
   }, [showSearch, searchFocusRequest]);
 
-  function saveTree() {
+  const saveTree = useCallback(() => {
     if (!props.projectId) return;
     try {
       localStorage.setItem(
@@ -727,7 +762,7 @@ export function DatabaseExplorer(props: Props) {
     } catch {
       return;
     }
-  }
+  }, [props.projectId]);
   useEffect(() => {
     const selection: string[] = [];
     let key: string | undefined = selected;
@@ -747,7 +782,7 @@ export function DatabaseExplorer(props: Props) {
     };
     saveTree();
   }, [
-    props.projectId,
+    saveTree,
     expandedSources,
     expandedDatabases,
     expandedSchemas,
@@ -763,7 +798,7 @@ export function DatabaseExplorer(props: Props) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTree();
     };
-  }, [props.projectId]);
+  }, [saveTree]);
 
   const selectedRow = rowByKey.get(visibleSelected)?.row;
   const hasSelectedRow = !!selectedRow;

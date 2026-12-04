@@ -98,65 +98,6 @@ export function handleGridKeyDown(event: KeyboardEvent, ctx: GridKeyboardContext
     if (ctx.pending && !ctx.locked) ctx.onAction('submit');
     return;
   }
-  if (primary && event.altKey && key === 'z') {
-    event.preventDefault();
-    event.stopPropagation();
-    ctx.revertSelection();
-    return;
-  }
-  if (
-    (event.metaKey || event.ctrlKey) &&
-    !event.altKey &&
-    event.key.toLowerCase() === 'z' &&
-    event.target !== ctx.searchInput
-  ) {
-    event.preventDefault();
-    event.stopPropagation();
-    ctx.undoRedo(event.shiftKey);
-    return;
-  }
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
-    event.preventDefault();
-    event.stopPropagation();
-    ctx.searchInput?.focus();
-    ctx.searchInput?.select();
-    return;
-  }
-  if (primary && event.altKey && (key === 'n' || key === 'd')) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (key === 'n') ctx.changeSelectedCells({ kind: 'null' });
-    if (key === 'd') ctx.changeSelectedCells({ kind: 'default' });
-    return;
-  }
-  if (
-    !ctx.editor &&
-    !(event.target instanceof HTMLInputElement) &&
-    primary &&
-    !event.altKey &&
-    !event.shiftKey &&
-    ['n', 'd'].includes(key)
-  ) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (key === 'n') ctx.addRow();
-    else ctx.cloneRows();
-    return;
-  }
-  if (
-    !ctx.editor &&
-    (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) &&
-    ctx.cell
-  ) {
-    const element = ctx.cells.get(`${ctx.cell.row}:${ctx.cell.column}`);
-    if (element) {
-      event.preventDefault();
-      event.stopPropagation();
-      const rect = element.getBoundingClientRect();
-      ctx.setContext({ x: rect.left, y: rect.bottom });
-    }
-    return;
-  }
   if (ctx.editor) {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -173,6 +114,60 @@ export function handleGridKeyDown(event: KeyboardEvent, ctx: GridKeyboardContext
       event.preventDefault();
       event.stopPropagation();
       if (ctx.finishEditor()) ctx.moveCell(event.shiftKey ? -1 : 1, 0, true, false, true);
+    }
+    return;
+  }
+  if (primary && event.altKey && key === 'z') {
+    event.preventDefault();
+    event.stopPropagation();
+    ctx.revertSelection();
+    return;
+  }
+  if (
+    primary &&
+    !event.altKey &&
+    event.key.toLowerCase() === 'z' &&
+    event.target !== ctx.searchInput
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    ctx.undoRedo(event.shiftKey);
+    return;
+  }
+  if (primary && event.key.toLowerCase() === 'f') {
+    event.preventDefault();
+    event.stopPropagation();
+    ctx.searchInput?.focus();
+    ctx.searchInput?.select();
+    return;
+  }
+  if (primary && event.altKey && (key === 'n' || key === 'd')) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (key === 'n') ctx.changeSelectedCells({ kind: 'null' });
+    if (key === 'd') ctx.changeSelectedCells({ kind: 'default' });
+    return;
+  }
+  if (
+    !(event.target instanceof HTMLInputElement) &&
+    primary &&
+    !event.altKey &&
+    !event.shiftKey &&
+    ['n', 'd'].includes(key)
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (key === 'n') ctx.addRow();
+    else ctx.cloneRows();
+    return;
+  }
+  if ((event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) && ctx.cell) {
+    const element = ctx.cells.get(`${ctx.cell.row}:${ctx.cell.column}`);
+    if (element) {
+      event.preventDefault();
+      event.stopPropagation();
+      const rect = element.getBoundingClientRect();
+      ctx.setContext({ x: rect.left, y: rect.bottom });
     }
     return;
   }
@@ -231,6 +226,7 @@ export function handleGridKeyDown(event: KeyboardEvent, ctx: GridKeyboardContext
     ctx.setSelectionMode('rows');
     ctx.setColumnSelection(null);
     ctx.setCellAnchor(null);
+    ctx.setSelected(new Set([ctx.cell.row]));
     ctx.selectionAnchorRef.current = ctx.cell.row;
   } else if (event.altKey && !primary && !event.shiftKey && event.key === 'ArrowUp' && ctx.cell) {
     event.preventDefault();

@@ -64,13 +64,23 @@ fn related_ssh_records(path: &Path, home: Option<&Path>) -> (SshRecords, bool) {
 }
 
 pub(super) fn read_xml(path: &Path) -> Result<String, String> {
+    let metadata = std::fs::metadata(path)
+        .map_err(|_| "The selected DataGrip configuration could not be opened.".to_string())?;
+    if !metadata.is_file() {
+        return Err("The selected DataGrip configuration must be a regular file.".into());
+    }
+    if metadata.len() > XML_LIMIT as u64 {
+        return Err("DataGrip XML exceeds the 8 MiB import limit.".into());
+    }
     let file = File::open(path)
         .map_err(|_| "The selected DataGrip configuration could not be opened.".to_string())?;
     let size = file
         .metadata()
-        .map_err(|_| "Could not inspect the selected file.".to_string())?
-        .len();
-    if size > XML_LIMIT as u64 {
+        .map_err(|_| "Could not inspect the selected file.".to_string())?;
+    if !size.is_file() {
+        return Err("The selected DataGrip configuration must be a regular file.".into());
+    }
+    if size.len() > XML_LIMIT as u64 {
         return Err("DataGrip XML exceeds the 8 MiB import limit.".into());
     }
     let mut bytes = Vec::new();
@@ -251,19 +261,23 @@ fn import_zip(path: &Path, home: Option<&Path>) -> Result<ImportResult, String> 
         if entry.enclosed_name().is_none() {
             return Err("The settings archive contains an unsafe XML entry path.".into());
         }
-        total = total
-            .checked_add(entry.size())
-            .ok_or_else(|| "The settings archive is too large.".to_string())?;
-        if entry.size() > XML_LIMIT as u64 || total > ARCHIVE_LIMIT {
+        if entry.size() > XML_LIMIT as u64 || total.saturating_add(entry.size()) > ARCHIVE_LIMIT {
             return Err("DataGrip settings archive exceeds the expanded XML size limit.".into());
         }
+        let remaining = (ARCHIVE_LIMIT - total).min(XML_LIMIT as u64);
         let mut bytes = Vec::new();
         entry
-            .take(XML_LIMIT as u64 + 1)
+            .take(remaining + 1)
             .read_to_end(&mut bytes)
             .map_err(|_| "Could not read settings archive XML.".to_string())?;
         if bytes.len() > XML_LIMIT {
             return Err("DataGrip XML exceeds the 8 MiB import limit.".into());
+        }
+        total = total
+            .checked_add(bytes.len() as u64)
+            .ok_or_else(|| "The settings archive is too large.".to_string())?;
+        if total > ARCHIVE_LIMIT {
+            return Err("DataGrip settings archive exceeds the expanded XML size limit.".into());
         }
         let text = String::from_utf8(bytes)
             .map_err(|_| "DataGrip settings archive XML must be UTF-8.".to_string())?;

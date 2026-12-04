@@ -1,7 +1,7 @@
 {
   "name": "birdsql",
   "productName": "BirdSQL",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "description": "A PostgreSQL desktop client with SSH tunnels and schema-aware SQL completion.",
   "author": "Marvin Marz",
   "homepage": "https://marvinmaerz.com/projects/birdsql/",
@@ -34,7 +34,7 @@
     "rust": "node scripts/rust.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "lint": "eslint src tests scripts",
+    "lint": "eslint --max-warnings=0 src tests scripts *.ts *.mjs",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,html}\" \"tests/**/*.{ts,tsx}\" \"scripts/**/*.{mjs,d.mts}\" \"*.{ts,mjs}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css,html}\" \"tests/**/*.{ts,tsx}\" \"scripts/**/*.{mjs,d.mts}\" \"*.{ts,mjs}\"",
     "verify": "yarn verify:static && yarn test && yarn rust test --manifest-path src-tauri/Cargo.toml --locked",

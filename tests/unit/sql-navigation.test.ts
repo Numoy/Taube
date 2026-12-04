@@ -66,6 +66,13 @@ const metadata: SchemaInfo = {
       returnType: 'void',
       kind: 'procedure',
     },
+    {
+      schema: 'public',
+      name: 'log_many',
+      arguments: 'label text, VARIADIC counts integer[]',
+      returnType: 'void',
+      kind: 'procedure',
+    },
     { schema: 'pg_catalog', name: 'count', arguments: '', returnType: 'bigint', kind: 'aggregate' },
     {
       schema: 'pg_catalog',
@@ -273,5 +280,10 @@ describe('SQL symbol navigation from lexical scope and cached metadata', () => {
       'public.customers.id · c',
       'public.customers.id · d',
     ]);
+  });
+
+  it('resolves CALL procedures with multiple positional arguments bound to VARIADIC', () => {
+    expect(symbols("CALL log_ma|ny('items', 1, 2, 3)")[0]?.routineInfo?.name).toBe('log_many');
+    expect(symbols("CALL log_ma|ny('items', 1)")[0]?.routineInfo?.name).toBe('log_many');
   });
 });

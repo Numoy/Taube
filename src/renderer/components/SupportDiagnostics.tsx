@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, FileText, RefreshCw, X } from 'lucide-react';
 import type { SupportDiagnostics as DiagnosticReport } from '../../shared/diagnostics';
 import { api } from '../api';
@@ -7,6 +7,7 @@ import './support-diagnostics.css';
 
 export function SupportDiagnostics({ onClose }: { onClose: () => void }) {
   const dialog = useDialogFocus<HTMLElement>(true);
+  const alive = useRef(true);
   const [report, setReport] = useState<DiagnosticReport | null>(null);
   const [request, setRequest] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -14,13 +15,26 @@ export function SupportDiagnostics({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  useEffect(() => {
     let disposed = false;
-    void api.supportDiagnostics().then((response) => {
-      if (disposed) return;
-      setLoading(false);
-      if (response.ok) setReport(response.value);
-      else setError('The diagnostic report could not be loaded. Try again.');
-    });
+    void api
+      .supportDiagnostics()
+      .then((response) => {
+        if (disposed) return;
+        setLoading(false);
+        if (response.ok) setReport(response.value);
+        else setError('The diagnostic report could not be loaded. Try again.');
+      })
+      .catch(() => {
+        if (disposed) return;
+        setLoading(false);
+        setError('The diagnostic report could not be loaded. Try again.');
+      });
     return () => {
       disposed = true;
     };
@@ -30,13 +44,23 @@ export function SupportDiagnostics({ onClose }: { onClose: () => void }) {
     setSaving(true);
     setError('');
     setNotice('');
-    const response = await api.exportSupportDiagnostics();
-    setSaving(false);
-    if (!response.ok)
-      setError(
-        'The diagnostic report could not be saved. Choose another destination and try again.',
-      );
-    else if (response.value) setNotice('Diagnostic report saved. Nothing was sent automatically.');
+    try {
+      const response = await api.exportSupportDiagnostics();
+      if (!alive.current) return;
+      if (!response.ok)
+        setError(
+          'The diagnostic report could not be saved. Choose another destination and try again.',
+        );
+      else if (response.value)
+        setNotice('Diagnostic report saved. Nothing was sent automatically.');
+    } catch {
+      if (alive.current)
+        setError(
+          'The diagnostic report could not be saved. Choose another destination and try again.',
+        );
+    } finally {
+      if (alive.current) setSaving(false);
+    }
   }
   return (
     <div className="modal-backdrop">

@@ -6,40 +6,88 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub(super) const SOCKET: &str = "mcp.sock";
 pub(super) const LOCK: &str = "mcp.lock";
 const REQUEST_LIMIT: u64 = 8 * 1024 * 1024;
+const MAX_SOCKET_WORKERS: usize = 8;
+
+fn read_bounded_line(reader: &mut impl BufRead, limit: u64) -> io::Result<Option<String>> {
+    let mut bytes = Vec::new();
+    let count = reader.take(limit + 1).read_until(b'\n', &mut bytes)?;
+    if count == 0 {
+        return Ok(None);
+    }
+    if bytes.len() as u64 > limit || (!bytes.ends_with(b"\n") && bytes.len() as u64 == limit) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Request exceeds size limit.",
+        ));
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Request must be UTF-8."))
+}
 
 pub(super) fn answer(
     stream: &UnixStream,
     run: &impl Fn(&str, &Value) -> Result<Value, String>,
 ) -> io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    let mut line = String::new();
-    BufReader::new(stream.take(REQUEST_LIMIT)).read_line(&mut line)?;
-    let request: Value = serde_json::from_str(&line).unwrap_or_default();
-    let reply = match run(
-        request["tool"].as_str().unwrap_or_default(),
-        &request["arguments"],
-    ) {
-        Ok(value) => json!({ "ok": value }),
-        Err(error) => json!({ "error": error }),
+    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+    let mut reader = BufReader::new(stream);
+    let reply = match read_bounded_line(&mut reader, REQUEST_LIMIT) {
+        Ok(Some(line)) => {
+            let request: Value = serde_json::from_str(&line).unwrap_or_default();
+            match run(
+                request["tool"].as_str().unwrap_or_default(),
+                &request["arguments"],
+            ) {
+                Ok(value) => json!({ "ok": value }),
+                Err(error) => json!({ "error": error }),
+            }
+        }
+        Ok(None) => json!({ "error": "Empty request." }),
+        Err(error) => json!({ "error": error.to_string() }),
     };
     let mut stream = stream;
     writeln!(stream, "{reply}")
 }
 
-fn serve_socket(listener: &UnixListener, run: &impl Fn(&str, &Value) -> Result<Value, String>) {
+fn serve_socket(
+    listener: &UnixListener,
+    run: Arc<impl Fn(&str, &Value) -> Result<Value, String> + Send + Sync + 'static>,
+) {
+    let active = Arc::new((Mutex::new(0usize), std::sync::Condvar::new()));
     for stream in listener.incoming().flatten() {
-        let _ = answer(&stream, run);
+        let Ok(mut guard) = active.0.lock() else {
+            break;
+        };
+        while *guard >= MAX_SOCKET_WORKERS {
+            let Ok(next) = active.1.wait(guard) else {
+                return;
+            };
+            guard = next;
+        }
+        *guard += 1;
+        drop(guard);
+        let active = Arc::clone(&active);
+        let run = Arc::clone(&run);
+        std::thread::spawn(move || {
+            let _ = answer(&stream, run.as_ref());
+            if let Ok(mut guard) = active.0.lock() {
+                *guard = guard.saturating_sub(1);
+                active.1.notify_one();
+            }
+        });
     }
 }
 
 pub fn listen(
     directory: PathBuf,
-    run: impl Fn(&str, &Value) -> Result<Value, String> + Send + 'static,
+    run: impl Fn(&str, &Value) -> Result<Value, String> + Send + Sync + 'static,
 ) {
     std::thread::spawn(move || {
         if fs::create_dir_all(&directory).is_err()
@@ -60,7 +108,7 @@ pub fn listen(
             return;
         };
         if fs::set_permissions(&socket, Permissions::from_mode(0o600)).is_ok() {
-            serve_socket(&listener, &run);
+            serve_socket(&listener, Arc::new(run));
         }
     });
 }
@@ -69,16 +117,22 @@ fn request(socket: &Path, tool: &str, arguments: &Value) -> Option<Result<Value,
     let mut stream = UnixStream::connect(socket).ok()?;
     let unanswered = |_| "BirdSQL did not answer. Retry.".to_string();
     Some((|| {
+        stream
+            .set_read_timeout(Some(Duration::from_secs(30)))
+            .map_err(unanswered)?;
+        stream
+            .set_write_timeout(Some(Duration::from_secs(5)))
+            .map_err(unanswered)?;
         writeln!(
             stream,
             "{}",
             json!({ "tool": tool, "arguments": arguments })
         )
         .map_err(unanswered)?;
-        let mut line = String::new();
-        BufReader::new(&stream)
-            .read_line(&mut line)
-            .map_err(unanswered)?;
+        let mut reader = BufReader::new(&stream);
+        let line = read_bounded_line(&mut reader, REQUEST_LIMIT)
+            .map_err(unanswered)?
+            .ok_or_else(|| "BirdSQL did not answer. Retry.".to_string())?;
         let reply: Value =
             serde_json::from_str(&line).map_err(|_| "BirdSQL did not answer. Retry.")?;
         match reply.get("ok") {
@@ -145,9 +199,22 @@ pub(super) fn respond(directory: &Path, line: &str) -> Option<Value> {
 }
 
 pub fn serve_stdio(directory: &Path) {
+    let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
-    for line in io::stdin().lock().lines() {
-        let Ok(line) = line else { break };
+    loop {
+        let line = match read_bounded_line(&mut input, REQUEST_LIMIT) {
+            Ok(Some(line)) => line,
+            Ok(None) => break,
+            Err(_) => {
+                let _ = writeln!(
+                    output,
+                    "{}",
+                    json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "Request exceeds size limit" } })
+                )
+                .and_then(|()| output.flush());
+                break;
+            }
+        };
         if let Some(reply) = respond(directory, &line)
             && writeln!(output, "{reply}")
                 .and_then(|()| output.flush())
@@ -155,5 +222,38 @@ pub fn serve_stdio(directory: &Path) {
         {
             break;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_bounded_line_rejects_oversized_single_line_frames() {
+        let oversized = vec![b'x'; REQUEST_LIMIT as usize + 1];
+        let mut reader = BufReader::new(oversized.as_slice());
+        assert!(read_bounded_line(&mut reader, REQUEST_LIMIT).is_err());
+
+        let exact_without_newline = vec![b'x'; REQUEST_LIMIT as usize];
+        let mut reader = BufReader::new(exact_without_newline.as_slice());
+        assert!(read_bounded_line(&mut reader, REQUEST_LIMIT).is_err());
+    }
+
+    #[test]
+    fn socket_answer_rejects_oversized_requests() {
+        let (mut client, server) = UnixStream::pair().unwrap();
+        let oversized = vec![b'x'; REQUEST_LIMIT as usize + 8];
+        let writer = std::thread::spawn(move || {
+            let _ = client.write_all(&oversized);
+            let _ = client.shutdown(std::net::Shutdown::Write);
+            let mut reply = String::new();
+            let _ = client.read_to_string(&mut reply);
+            reply
+        });
+        answer(&server, &|_tool, _args| Ok(json!({}))).unwrap();
+        drop(server);
+        let reply = writer.join().unwrap();
+        assert!(reply.contains("size limit"), "{reply}");
     }
 }

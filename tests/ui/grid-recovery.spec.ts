@@ -36,6 +36,14 @@ test('restart preserves unsent row changes for review without replaying SQL or s
   await expect(gridCell(page, 0, 1)).toHaveCount(0);
   await page.reload();
   await page.getByRole('button', { name: 'Review Recovered Edits', exact: true }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'Recovered row edits', exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Recovered row edits', exact: true })).toHaveCount(
+    0,
+  );
+  await page.getByRole('button', { name: 'Review Recovered Edits', exact: true }).click();
   await page.getByRole('button', { name: 'Discard Recovered Edits', exact: true }).click();
   await expect
     .poll(() =>

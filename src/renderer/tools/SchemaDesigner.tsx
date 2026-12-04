@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import type { Reply } from '../../shared/types';
 import type {
@@ -29,6 +29,8 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
   callbacks.current = props;
   const [snapshot, setSnapshot] = useState<SchemaSnapshot | null>(null);
   const [selected, setSelected] = useState(props.table ?? '');
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const [columns, setColumns] = useState<ColumnEdit[]>([]);
   const [indexes, setIndexes] = useState<SchemaIndex[]>([]);
   const [foreignKeys, setForeignKeys] = useState<SchemaConstraint[]>([]);
@@ -45,6 +47,17 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
     [referenceTable, setReferenceTable] = useState(''),
     [referenceColumn, setReferenceColumn] = useState(''),
     [deleteAction, setDeleteAction] = useState('a');
+  const clearDraftInputs = useCallback(() => {
+    setIndexName('');
+    setIndexColumns([]);
+    setUnique(false);
+    setForeignName('');
+    setForeignColumn('');
+    setReferenceSchema(props.schema);
+    setReferenceTable('');
+    setReferenceColumn('');
+    setDeleteAction('a');
+  }, [props.schema]);
   useEffect(() => {
     let live = true;
     void callbacks.current
@@ -57,14 +70,15 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
           return;
         }
         setSnapshot(response.value);
+        const preferred = selectedRef.current || callbacks.current.table;
         const table =
-          response.value.tables.find(
-            (table) => table.name === (callbacks.current.table ?? selected),
-          ) ?? response.value.tables[0];
+          (preferred ? response.value.tables.find((item) => item.name === preferred) : undefined) ??
+          response.value.tables[0];
         setSelected(table?.name ?? '');
         setColumns(editColumns(table));
         setIndexes([]);
         setForeignKeys([]);
+        clearDraftInputs();
         setError('');
       })
       .catch(() => {
@@ -76,7 +90,7 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
     return () => {
       live = false;
     };
-  }, [props.schema, revision]);
+  }, [props.schema, revision, clearDraftInputs]);
   const table = snapshot?.tables.find((table) => table.name === selected);
   const review = table
     ? designTable(table, columns, indexes, foreignKeys)
@@ -96,6 +110,7 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
     setColumns(editColumns(table));
     setIndexes([]);
     setForeignKeys([]);
+    clearDraftInputs();
   }
   function addIndex() {
     if (!indexName || !indexColumns.length) return;
@@ -139,6 +154,9 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
       },
     ]);
     setForeignName('');
+    setForeignColumn('');
+    setReferenceTable('');
+    setReferenceColumn('');
   }
   return (
     <div
@@ -184,6 +202,7 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
                 );
                 setIndexes([]);
                 setForeignKeys([]);
+                clearDraftInputs();
               }}
             >
               <option value="">Select a table</option>
@@ -226,12 +245,34 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
         ) : (
           <>
             <div className="schema-design-tabs" role="tablist" aria-label="Table properties">
-              {(['columns', 'indexes', 'references', 'sql'] as const).map((name) => (
+              {(['columns', 'indexes', 'references', 'sql'] as const).map((name, index, list) => (
                 <button
                   key={name}
                   role="tab"
                   aria-selected={tab === name}
+                  tabIndex={tab === name ? 0 : -1}
                   onClick={() => setTab(name)}
+                  onKeyDown={(event) => {
+                    const move =
+                      event.key === 'ArrowRight'
+                        ? 1
+                        : event.key === 'ArrowLeft'
+                          ? -1
+                          : event.key === 'Home'
+                            ? -index
+                            : event.key === 'End'
+                              ? list.length - 1 - index
+                              : null;
+                    if (move === null) return;
+                    event.preventDefault();
+                    const nextIndex = (index + move + list.length) % list.length;
+                    setTab(list[nextIndex]);
+                    const buttons =
+                      event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                        '[role="tab"]',
+                      );
+                    buttons?.[nextIndex]?.focus();
+                  }}
                 >
                   {name === 'sql'
                     ? 'SQL preview'

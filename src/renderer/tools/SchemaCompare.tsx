@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, RefreshCw, X } from 'lucide-react';
 import type { Reply } from '../../shared/types';
 import type { SchemaSnapshot } from '../../shared/schemaDesign';
-import { compareSchemaStructures, selectedSchemaSql } from './schemaDesign';
+import {
+  compareSchemaStructures,
+  nonDestructiveSchemaSelection,
+  selectedSchemaSql,
+} from './schemaDesign';
 import { useDialogFocus } from '../components/useDialogFocus';
 import './schema-design.css';
 
@@ -90,11 +94,7 @@ export function SchemaCompare(props: SchemaCompareProps) {
       }
       setCompared({ desired: desired.value, target: actual.value, ...captured });
       setSelected(
-        new Set(
-          compareSchemaStructures(desired.value, actual.value)
-            .changes.filter((change) => !change.destructive && !change.unsupported)
-            .map((change) => change.id),
-        ),
+        nonDestructiveSchemaSelection(compareSchemaStructures(desired.value, actual.value).changes),
       );
     } catch {
       if (live.current) setError('Could not load both schema snapshots. Try again.');
@@ -257,13 +257,7 @@ export function SchemaCompare(props: SchemaCompareProps) {
                   <div className="schema-change-actions">
                     <button
                       onClick={() => {
-                        setSelected(
-                          new Set(
-                            review.changes
-                              .filter((change) => !change.destructive && !change.unsupported)
-                              .map((change) => change.id),
-                          ),
-                        );
+                        setSelected(nonDestructiveSchemaSelection(review.changes));
                         setAcknowledged(false);
                       }}
                     >

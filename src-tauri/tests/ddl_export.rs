@@ -171,3 +171,36 @@ async fn schema_and_table_selection_are_exact_even_with_pattern_and_quote_charac
     assert_eq!(std::fs::read_to_string(&path).unwrap(), ddl);
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ddl_export_truncates_oversized_stderr_warnings_without_failing() {
+    use std::os::unix::fs::PermissionsExt;
+    let (fixture, _) = PostgresFixture::start().await;
+    let directory = tempfile::tempdir().unwrap();
+    let script = directory.path().join("pg_dump");
+    let dest = directory.path().join("out.sql");
+    std::fs::write(
+        &script,
+        r#"#!/bin/sh
+awk 'BEGIN { for (i = 0; i < 8000; i++) print "NOTICE: warn" }' >&2
+printf 'CREATE TABLE public.ok (id integer);\n'
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mut opts = options(DdlScope::Database);
+    opts.pg_dump_path = Some(script.display().to_string());
+    let result = export(fixture.config.clone(), opts, &dest).await.unwrap();
+    assert!(
+        std::fs::read_to_string(&dest)
+            .unwrap()
+            .contains("CREATE TABLE public.ok")
+    );
+    assert!(
+        result
+            .warnings
+            .contains("Additional diagnostics were omitted.")
+    );
+}

@@ -7,6 +7,7 @@ export default [
   { ignores: ['dist/**', 'release/**', 'node_modules/**', 'src/renderer/assets/**'] },
   js.configs.recommended,
   ...ts.configs.recommended,
+  { rules: { 'no-empty': ['error', { allowEmptyCatch: true }] } },
   {
     files: ['src/**/*.{ts,tsx}', 'tests/ui/inline-completion-harness.tsx'],
     plugins: { 'react-hooks': reactHooks },
@@ -15,5 +16,16 @@ export default [
       'react-hooks/exhaustive-deps': 'warn',
     },
   },
-  { languageOptions: { globals: { ...globals.node, ...globals.browser } } },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ['scripts/**/*.{mjs,mts}', '*.{ts,mjs}'],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    files: ['tests/**/*.{ts,tsx}'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
 ];

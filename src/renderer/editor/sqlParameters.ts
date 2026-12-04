@@ -9,7 +9,8 @@ export interface ParameterBinding {
   text: string;
 }
 
-const TOKEN = /--[^\n]*|\/\*|'|"(?:[^"]|"")*"|\$(?:[A-Za-z_]\w*)?\$|:([A-Za-z_]\w*)/g;
+const TOKEN =
+  /--[^\n]*|\/\*|'|"(?:[^"]|"")*(?:"|$)|\$(?:[A-Za-z_\u0080-\uffff][A-Za-z_0-9\u0080-\uffff]*)?\$|:([A-Za-z_]\w*)|[A-Za-z_\u0080-\uffff][A-Za-z_0-9$\u0080-\uffff]*|\d+|\S/g;
 const PLAIN_STRING = /(?:[^']|'')*'/y;
 const ESCAPE_STRING = /(?:[^'\\]|\\[\s\S]|'')*'/y;
 
@@ -36,19 +37,37 @@ function stringEnd(sql: string, quote: number): number {
 }
 
 export function sqlParameters(sql: string): SqlParameter[] {
+  if (!sql.includes(':')) return [];
   const found: SqlParameter[] = [];
+  const arrayConstructors: boolean[] = [];
+  let previous = '';
   TOKEN.lastIndex = 0;
   for (let match = TOKEN.exec(sql); match; match = TOKEN.exec(sql)) {
     const text = match[0];
     const end = match.index + text.length;
-    if (text === '/*') TOKEN.lastIndex = blockCommentEnd(sql, end);
-    else if (text === "'") TOKEN.lastIndex = stringEnd(sql, match.index);
-    else if (text.startsWith('$')) {
-      if (/\w/.test(sql[match.index - 1] ?? '')) continue;
+    if (text.startsWith('--')) continue;
+    if (text === '/*') {
+      TOKEN.lastIndex = blockCommentEnd(sql, end);
+      continue;
+    }
+    if (text === "'") TOKEN.lastIndex = stringEnd(sql, match.index);
+    else if (text.length > 1 && text.startsWith('$') && text.endsWith('$')) {
+      if (/[\w$\u0080-\uffff]/.test(sql[match.index - 1] ?? '')) continue;
       const close = sql.indexOf(text, end);
       TOKEN.lastIndex = close < 0 ? sql.length : close + text.length;
-    } else if (match[1] && !/[\w:$\])"'.]/.test(sql[match.index - 1] ?? ''))
+    } else if (text === '[') {
+      arrayConstructors.push(
+        previous.toUpperCase() === 'ARRAY' ||
+          (arrayConstructors.at(-1) === true && (previous === '[' || previous === ',')),
+      );
+    } else if (text === ']') arrayConstructors.pop();
+    else if (
+      match[1] &&
+      (previous !== '[' || arrayConstructors.at(-1)) &&
+      !/[\w:$\])"'.]/.test(sql[match.index - 1] ?? '')
+    )
       found.push({ name: match[1], from: match.index, to: end });
+    previous = text;
   }
   return found;
 }
@@ -61,11 +80,10 @@ export function parameterSql(binding: ParameterBinding): string {
 }
 
 export function bindSqlParameters(sql: string, bindings: Record<string, ParameterBinding>): string {
-  return sqlParameters(sql).reduceRight(
-    (bound, parameter) =>
-      bound.slice(0, parameter.from) +
-      parameterSql(bindings[parameter.name]) +
-      bound.slice(parameter.to),
-    sql,
-  );
+  return sqlParameters(sql).reduceRight((bound, parameter) => {
+    const binding = bindings[parameter.name];
+    return binding
+      ? bound.slice(0, parameter.from) + parameterSql(binding) + bound.slice(parameter.to)
+      : bound;
+  }, sql);
 }

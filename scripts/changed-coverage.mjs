@@ -1,6 +1,6 @@
 import { isEntrypoint } from './is-entrypoint.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 function coveredLines(root, report) {
@@ -81,9 +81,12 @@ if (isEntrypoint(import.meta.url)) {
     spawnSync('git', ['cat-file', '-e', base + ':scripts/changed-coverage.mjs']).status === 0;
   for (const [area, path] of [
     ['Renderer', 'frontend/src/lcov.info'],
+    ['Scripts', 'frontend/scripts/lcov.info'],
     ['Rust', 'native.lcov'],
   ]) {
-    const report = readFileSync(join(root, 'coverage', path), 'utf8');
+    const fullPath = join(root, 'coverage', path);
+    if (area === 'Scripts' && !existsSync(fullPath)) continue;
+    const report = readFileSync(fullPath, 'utf8');
     const { total, covered, missing } = changedCoverage(root, base, report);
     if (!total) {
       console.log(`${area}: no changed executable lines.`);

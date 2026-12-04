@@ -130,7 +130,12 @@ fn database_tls(config: &ConnectionConfig) -> Result<native_tls::TlsConnector, A
     } else if matches!(config.tls, TlsMode::VerifyCa) {
         tls.danger_accept_invalid_hostnames(true);
     }
-    if let Some(path) = &config.ssl_root_cert {
+    if let Some(path) = config
+        .ssl_root_cert
+        .as_deref()
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
+    {
         for certificate in root_certificates(path)? {
             tls.add_root_certificate(certificate);
         }

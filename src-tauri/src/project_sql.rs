@@ -4,7 +4,6 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 const FILE_LIMIT: usize = 2 * 1024 * 1024;
 const TOTAL_LIMIT: usize = 32 * 1024 * 1024;
@@ -117,34 +116,28 @@ fn save(path: &Path, config: &Config) -> Result<(), String> {
     if fs::symlink_metadata(path).is_ok_and(|metadata| !metadata.is_file()) {
         return Err("SQL folder settings must be a regular file.".into());
     }
-    static NEXT: AtomicU64 = AtomicU64::new(1);
-    let temporary = parent.join(format!(
-        ".sql-folders-{}-{}.tmp",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let mut options = OpenOptions::new();
-    options.create_new(true).write(true);
+    let mut staging = tempfile::Builder::new();
+    staging.prefix(".sql-folders-");
     #[cfg(unix)]
     {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
+        use std::os::unix::fs::PermissionsExt;
+        staging.permissions(fs::Permissions::from_mode(0o600));
     }
-    let result = (|| {
-        let mut file = options
-            .open(&temporary)
-            .map_err(|_| "Temporary SQL folder settings could not be created.")?;
-        file.write_all(&bytes)
-            .map_err(|_| "SQL folder settings could not be written.")?;
-        file.sync_all()
-            .map_err(|_| "SQL folder settings could not be synchronized.")?;
-        fs::rename(&temporary, path).map_err(|_| "SQL folder settings could not be saved.")
-    })()
-    .map_err(str::to_owned);
-    if result.is_err() {
-        let _ = fs::remove_file(temporary);
-    }
-    result
+    let mut temporary = staging
+        .tempfile_in(parent)
+        .map_err(|_| "Temporary SQL folder settings could not be created.")?;
+    temporary
+        .as_file_mut()
+        .write_all(&bytes)
+        .map_err(|_| "SQL folder settings could not be written.")?;
+    temporary
+        .as_file()
+        .sync_all()
+        .map_err(|_| "SQL folder settings could not be synchronized.")?;
+    temporary
+        .persist(path)
+        .map(|_| ())
+        .map_err(|_| "SQL folder settings could not be saved.".into())
 }
 fn usable_root(root: &Path) -> Result<PathBuf, String> {
     let metadata = fs::symlink_metadata(root)
@@ -221,7 +214,18 @@ fn read_file(path: &Path, roots: &[PathBuf]) -> Result<ProjectSqlFile, String> {
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags(0x100 | 0x4);
     }
-    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[cfg(all(
+        any(target_os = "linux", target_os = "android"),
+        target_arch = "aarch64"
+    ))]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(0x10000 | 0x800);
+    }
+    #[cfg(all(
+        any(target_os = "linux", target_os = "android"),
+        not(target_arch = "aarch64")
+    ))]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags(0x20000 | 0x800);
@@ -461,16 +465,15 @@ impl ProjectSqlFolders {
         {
             return Err("Too many or oversized open SQL paths were supplied.".into());
         }
-        let _lock = self
-            .lock
-            .lock()
-            .map_err(|_| "Project SQL folders are unavailable.")?;
-        let config = load(path)?;
-        Ok(scan(
-            project,
-            config.projects.get(project).cloned().unwrap_or_default(),
-            open_paths,
-        ))
+        let roots = {
+            let _lock = self
+                .lock
+                .lock()
+                .map_err(|_| "Project SQL folders are unavailable.")?;
+            let config = load(path)?;
+            config.projects.get(project).cloned().unwrap_or_default()
+        };
+        Ok(scan(project, roots, open_paths))
     }
     pub fn add(&self, path: &Path, project: &str, root: &Path) -> Result<ProjectSqlFiles, String> {
         validate_project(project)?;
@@ -489,23 +492,26 @@ impl ProjectSqlFolders {
             return Err("This directory is excluded from project SQL folders.".into());
         }
         let root = text_path(&canonical)?;
-        let _lock = self
-            .lock
-            .lock()
-            .map_err(|_| "Project SQL folders are unavailable.")?;
-        let mut config = load(path)?;
-        let roots = config.projects.entry(project.into()).or_default();
-        if !roots.contains(&root) {
-            if roots.len() >= ROOT_LIMIT {
-                return Err(format!(
-                    "A project can contain at most {ROOT_LIMIT} SQL folders."
-                ));
+        let roots = {
+            let _lock = self
+                .lock
+                .lock()
+                .map_err(|_| "Project SQL folders are unavailable.")?;
+            let mut config = load(path)?;
+            let roots = config.projects.entry(project.into()).or_default();
+            if !roots.contains(&root) {
+                if roots.len() >= ROOT_LIMIT {
+                    return Err(format!(
+                        "A project can contain at most {ROOT_LIMIT} SQL folders."
+                    ));
+                }
+                roots.push(root);
+                roots.sort();
             }
-            roots.push(root);
-            roots.sort();
-        }
-        let roots = roots.clone();
-        save(path, &config)?;
+            let roots = roots.clone();
+            save(path, &config)?;
+            roots
+        };
         Ok(scan(project, roots, &[]))
     }
     pub fn remove(
@@ -515,33 +521,107 @@ impl ProjectSqlFolders {
         root: &str,
     ) -> Result<ProjectSqlFiles, String> {
         validate_project(project)?;
-        let _lock = self
-            .lock
-            .lock()
-            .map_err(|_| "Project SQL folders are unavailable.")?;
-        let mut config = load(path)?;
-        let roots = config.projects.entry(project.into()).or_default();
-        roots.retain(|candidate| candidate != root);
-        let roots = roots.clone();
-        save(path, &config)?;
+        let roots = {
+            let _lock = self
+                .lock
+                .lock()
+                .map_err(|_| "Project SQL folders are unavailable.")?;
+            let mut config = load(path)?;
+            let roots = config.projects.entry(project.into()).or_default();
+            roots.retain(|candidate| candidate != root);
+            let roots = roots.clone();
+            save(path, &config)?;
+            roots
+        };
         Ok(scan(project, roots, &[]))
     }
-    pub fn read(&self, path: &Path, project: &str, file: &Path) -> Result<ProjectSqlRead, String> {
+    pub fn remove_project(&self, path: &Path, project: &str) -> Result<(), String> {
         validate_project(project)?;
         let _lock = self
             .lock
             .lock()
             .map_err(|_| "Project SQL folders are unavailable.")?;
-        let config = load(path)?;
-        let roots = config
-            .projects
-            .get(project)
-            .cloned()
-            .unwrap_or_default()
+        let mut config = load(path)?;
+        if config.projects.remove(project).is_some() {
+            save(path, &config)?;
+        }
+        Ok(())
+    }
+    pub fn allows_sql_write(
+        &self,
+        path: &Path,
+        project: &str,
+        file: &Path,
+    ) -> Result<bool, String> {
+        if !file.is_absolute() || !extension(file) {
+            return Ok(false);
+        }
+        validate_project(project)?;
+        let roots = {
+            let _lock = self
+                .lock
+                .lock()
+                .map_err(|_| "Project SQL folders are unavailable.")?;
+            load(path)?
+                .projects
+                .get(project)
+                .cloned()
+                .unwrap_or_default()
+        };
+        let usable = roots
             .into_iter()
             .filter_map(|root| usable_root(Path::new(&root)).ok())
             .filter(|root| !excluded(root))
             .collect::<Vec<_>>();
+        let Some(parent) = file.parent() else {
+            return Ok(false);
+        };
+        let Ok(canonical_parent) = parent.canonicalize() else {
+            return Ok(false);
+        };
+        let Some(root) = usable
+            .iter()
+            .find(|root| canonical_parent.starts_with(root))
+        else {
+            return Ok(false);
+        };
+        let mut current = root.clone();
+        let Ok(relative) = canonical_parent.strip_prefix(root) else {
+            return Ok(false);
+        };
+        for component in relative.components() {
+            current.push(component);
+            let Ok(metadata) = fs::symlink_metadata(&current) else {
+                return Ok(false);
+            };
+            if metadata.file_type().is_symlink() || excluded(&current) {
+                return Ok(false);
+            }
+        }
+        if let Ok(metadata) = fs::symlink_metadata(file)
+            && (metadata.file_type().is_symlink() || !metadata.is_file())
+        {
+            return Ok(false);
+        }
+        Ok(true)
+    }
+    pub fn read(&self, path: &Path, project: &str, file: &Path) -> Result<ProjectSqlRead, String> {
+        validate_project(project)?;
+        let roots = {
+            let _lock = self
+                .lock
+                .lock()
+                .map_err(|_| "Project SQL folders are unavailable.")?;
+            load(path)?
+                .projects
+                .get(project)
+                .cloned()
+                .unwrap_or_default()
+        }
+        .into_iter()
+        .filter_map(|root| usable_root(Path::new(&root)).ok())
+        .filter(|root| !excluded(root))
+        .collect::<Vec<_>>();
         let file = read_file(file, &roots)?;
         Ok(ProjectSqlRead {
             project_id: project.into(),

@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useRef,
   type Dispatch,
   type MutableRefObject,
   type RefObject,
@@ -14,7 +15,7 @@ import {
   type GridDraft,
   type GridValue,
 } from './gridDrafts';
-import { validateGridValue } from './gridCellTypes';
+import { normalizeGridInput, validateGridValue } from './gridCellTypes';
 import type { GridImportPreview } from './GridImportDialog';
 import {
   gridImportByteLimit,
@@ -150,7 +151,10 @@ export function useGridClipboard(input: UseGridClipboardInput) {
         mapping[0] >= 0 &&
         !editable.columns[mapping[0]].generated
       ) {
-        const value = { kind: 'value' as const, value: matrix[0][0].text };
+        const value = {
+          kind: 'value' as const,
+          value: normalizeGridInput(editable.columns[mapping[0]], matrix[0][0].text),
+        };
         const failure = validateGridValue(editable.columns[mapping[0]], value);
         if (failure) {
           input.setError(failure);
@@ -213,7 +217,7 @@ export function useGridClipboard(input: UseGridClipboardInput) {
     input.setEditor(null);
     input.setError('');
     if (append)
-      input.setResultPage(Math.floor((allRows.length + values.length - 1) / loadedPageSize));
+      input.setResultPage(Math.floor((filtered.length + values.length - 1) / loadedPageSize));
     return null;
   }
 
@@ -320,69 +324,69 @@ export function useGridClipboard(input: UseGridClipboardInput) {
       );
   }
 
-  useEffect(() => {
-    const listener = (event: Event) => {
-      if (
-        !(event instanceof CustomEvent) ||
-        !containerRef.current?.contains(document.activeElement)
-      )
-        return;
-      const detail = event.detail as { command: string; handled?: boolean };
-      if (!detail || typeof detail.command !== 'string') return;
-      const active = document.activeElement;
-      if (active?.closest('[role="dialog"], .record-inspector')) {
-        detail.handled = true;
-        if (detail.command === 'edit.copy') copySelection();
-        else if (detail.command === 'edit.paste') void pasteSelection();
-        else if (
-          detail.command === 'edit.selectAll' &&
-          (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)
-        )
-          active.select();
-        else if (detail.command === 'edit.undo' || detail.command === 'edit.redo')
-          document.execCommand(detail.command.slice(5));
-        return;
-      }
-      switch (detail.command) {
-        case 'addRow':
-          input.addRow();
-          break;
-        case 'submit':
-          if (pending && !locked) void input.action('submit');
-          break;
-        case 'edit.copy':
-          copySelection();
-          break;
-        case 'edit.paste':
-          void pasteSelection();
-          break;
-        case 'edit.selectAll':
-          if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)
-            active.select();
-          else input.selectAllCells();
-          break;
-        case 'edit.find':
-          searchInputRef.current?.focus();
-          searchInputRef.current?.select();
-          break;
-        case 'edit.undo':
-          if (active instanceof HTMLTextAreaElement) break;
-          else if (active === searchInputRef.current) document.execCommand('undo');
-          else input.undoRedo(false);
-          break;
-        case 'edit.redo':
-          if (active instanceof HTMLTextAreaElement) break;
-          else if (active === searchInputRef.current) document.execCommand('redo');
-          else input.undoRedo(true);
-          break;
-        default:
-          return;
-      }
+  const commandListenerRef = useRef<(event: Event) => void>(() => {});
+  commandListenerRef.current = (event: Event) => {
+    if (!(event instanceof CustomEvent) || !containerRef.current?.contains(document.activeElement))
+      return;
+    const detail = event.detail as { command: string; handled?: boolean };
+    if (!detail || typeof detail.command !== 'string') return;
+    const active = document.activeElement;
+    if (active?.closest('[role="dialog"], .record-inspector')) {
       detail.handled = true;
-    };
+      if (detail.command === 'edit.copy') copySelection();
+      else if (detail.command === 'edit.paste') void pasteSelection();
+      else if (
+        detail.command === 'edit.selectAll' &&
+        (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)
+      )
+        active.select();
+      else if (detail.command === 'edit.undo' || detail.command === 'edit.redo')
+        document.execCommand(detail.command.slice(5));
+      return;
+    }
+    switch (detail.command) {
+      case 'addRow':
+        input.addRow();
+        break;
+      case 'submit':
+        if (pending && !locked) void input.action('submit');
+        break;
+      case 'edit.copy':
+        copySelection();
+        break;
+      case 'edit.paste':
+        void pasteSelection();
+        break;
+      case 'edit.selectAll':
+        if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)
+          active.select();
+        else input.selectAllCells();
+        break;
+      case 'edit.find':
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        break;
+      case 'edit.undo':
+        if (active instanceof HTMLTextAreaElement) break;
+        else if (active === searchInputRef.current) document.execCommand('undo');
+        else input.undoRedo(false);
+        break;
+      case 'edit.redo':
+        if (active instanceof HTMLTextAreaElement) break;
+        else if (active === searchInputRef.current) document.execCommand('redo');
+        else input.undoRedo(true);
+        break;
+      default:
+        return;
+    }
+    detail.handled = true;
+  };
+
+  useEffect(() => {
+    const listener = (event: Event) => commandListenerRef.current(event);
     window.addEventListener('birdsql-grid-command', listener);
     return () => window.removeEventListener('birdsql-grid-command', listener);
-  });
+  }, []);
 
   return {
     selectedText,
