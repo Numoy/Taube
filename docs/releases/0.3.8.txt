@@ -1,0 +1,7 @@
+BirdSQL 0.3.8
+
+Copying a selection as CSV now preserves the difference between a database NULL and an empty string. Single-cell TSV copies preserve tabs, quotes and line breaks. You can paste a JSON array into a PostgreSQL array column.
+
+The SQL editor handles large scripts more efficiently, recognizes more PostgreSQL type casts and follows procedure calls with variadic arguments. Schema comparison orders dependent table and index changes before generating the migration SQL.
+
+Canceling an assistant SQL check releases its database session for the next operation. The catalog can load while a query transaction is in an error state. Closing a dialog with Escape returns keyboard focus to the control that opened it.

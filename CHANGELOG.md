@@ -2,6 +2,14 @@
 
 Notable changes for each BirdSQL release. The signed update feed reads the per-version notes under [docs/releases](docs/releases).
 
+## 0.3.8
+
+Copying a selection as CSV now preserves the difference between a database NULL and an empty string. Single-cell TSV copies preserve tabs, quotes and line breaks. You can paste a JSON array into a PostgreSQL array column.
+
+The SQL editor handles large scripts more efficiently, recognizes more PostgreSQL type casts and follows procedure calls with variadic arguments. Schema comparison orders dependent table and index changes before generating the migration SQL.
+
+Canceling an assistant SQL check releases its database session for the next operation. The catalog can load while a query transaction is in an error state. Closing a dialog with Escape returns keyboard focus to the control that opened it.
+
 ## 0.3.7
 
 The left tool rail has been removed to give SQL and results more room. Explorer sits beside the project name, AI chat opens from the upper right, and Services reopens from the bottom edge. Use the Explorer heading for Query History and Data Sources, and the menu beside AI chat for Files and Structure.
