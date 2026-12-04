@@ -181,3 +181,36 @@ async fn catalog_lock_timeout_drains_control_connection_without_changing_sql_tra
     );
     driver.abort();
 }
+
+#[tokio::test]
+async fn catalog_loads_during_aborted_transaction_and_ignores_search_path_shadowing() {
+    let (_fixture, service) = PostgresFixture::start().await;
+    service
+        .execute(
+            "CREATE SCHEMA user_shadow;
+             CREATE OR REPLACE FUNCTION user_shadow.unnest(anyarray) RETURNS setof anyelement LANGUAGE sql AS $$ SELECT NULL::anyelement WHERE false $$;
+             CREATE TABLE user_shadow.items(id integer PRIMARY KEY, label text);
+             SET search_path TO user_shadow, public;"
+                .into(),
+        )
+        .await
+        .unwrap();
+    assert!(service.execute("BEGIN; SELECT 1/0".into()).await.is_err());
+    assert_eq!(service.transaction_status().await.unwrap().state, "failed");
+
+    let summary = service.catalog(CatalogLoadRequest::Summary).await.unwrap();
+    assert!(
+        summary
+            .tables
+            .iter()
+            .any(|t| t.schema == "user_shadow" && t.name == "items")
+    );
+    let full = service.catalog(CatalogLoadRequest::Full).await.unwrap();
+    let table = full
+        .tables
+        .iter()
+        .find(|t| t.schema == "user_shadow" && t.name == "items")
+        .unwrap();
+    assert_eq!(table.columns.len(), 2);
+    service.finish_transaction(false).await.unwrap();
+}

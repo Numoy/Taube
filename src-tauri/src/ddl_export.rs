@@ -282,8 +282,7 @@ pub async fn export(
         let mut stderr = child
             .stderr
             .take()
-            .ok_or_else(|| error("Cannot read pg_dump errors."))?
-            .take(65_537);
+            .ok_or_else(|| error("Cannot read pg_dump errors."))?;
         let mut file = tokio::fs::File::from_std(
             temporary
                 .reopen()
@@ -304,24 +303,38 @@ pub async fn export(
             },
             async {
                 let mut text = Vec::new();
-                stderr
-                    .read_to_end(&mut text)
-                    .await
-                    .map_err(|_| error("Cannot read pg_dump diagnostics."))?;
-                if text.len() > 65_536 {
-                    return Err(error("pg_dump returned too much diagnostic output."));
+                let mut buffer = [0_u8; 8192];
+                let mut truncated = false;
+                loop {
+                    let read = stderr
+                        .read(&mut buffer)
+                        .await
+                        .map_err(|_| error("Cannot read pg_dump diagnostics."))?;
+                    if read == 0 {
+                        break;
+                    }
+                    let available = 65_536_usize.saturating_sub(text.len());
+                    text.extend_from_slice(&buffer[..read.min(available)]);
+                    truncated |= read > available;
                 }
-                Ok::<_, AppError>(text)
+                Ok::<_, AppError>((text, truncated))
             }
         )?;
         let status = child
             .wait()
             .await
             .map_err(|_| error("Cannot wait for pg_dump to finish."))?;
-        let diagnostic = redact(
-            String::from_utf8_lossy(&diagnostic).trim().to_owned(),
+        let mut diagnostic_text = redact(
+            String::from_utf8_lossy(&diagnostic.0).trim().to_owned(),
             &config,
         );
+        if diagnostic.1 {
+            if !diagnostic_text.is_empty() {
+                diagnostic_text.push('\n');
+            }
+            diagnostic_text.push_str("Additional diagnostics were omitted.");
+        }
+        let diagnostic = diagnostic_text;
         if !status.success() {
             return Err(error(format!("DDL export failed. {diagnostic}")));
         }

@@ -126,3 +126,16 @@ test('updates and completion settings restore the focused opener', async ({ page
     await expect(editor).toBeFocused();
   }
 });
+
+test('initially-open modal opened from toolbar button restores focus to that trigger on Escape', async ({
+  page,
+}) => {
+  const trigger = page.getByRole('button', { name: 'AI completion status', exact: true });
+  await trigger.focus();
+  await trigger.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'AI settings', exact: true });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});

@@ -115,6 +115,26 @@ fn application_context<R: Runtime>() -> tauri::Context<R> {
     tauri::generate_context!()
 }
 
+pub(crate) fn should_forward_menu_action(id: &str) -> bool {
+    [
+        "app.",
+        "file.",
+        "edit.",
+        "view.",
+        "navigate.",
+        "code.",
+        "run.",
+        "query.",
+        "ai.",
+        "grid.",
+        "tools.",
+        "help.",
+        "schema.",
+    ]
+    .iter()
+    .any(|prefix| id.starts_with(prefix))
+}
+
 pub fn run() {
     tauri::Builder::default()
         .manage(StartupImportError::default())
@@ -141,22 +161,7 @@ pub fn run() {
         .menu(application_menu)
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
-            if [
-                "file.",
-                "edit.",
-                "view.",
-                "navigate.",
-                "code.",
-                "run.",
-                "query.",
-                "ai.",
-                "grid.",
-                "tools.",
-                "help.",
-                "schema.",
-            ]
-            .iter()
-            .any(|prefix| id.starts_with(prefix))
+            if should_forward_menu_action(id)
                 && let Some(window) = app
                     .webview_windows()
                     .into_values()
@@ -171,9 +176,14 @@ pub fn run() {
         })
         .on_page_load(|webview, event| {
             if matches!(event.event(), tauri::webview::PageLoadEvent::Started)
-                && let Some(sessions) = webview.try_state::<ai::claude::ClaudeTerminals>()
+                && webview.try_state::<ai::claude::ClaudeTerminals>().is_some()
             {
-                sessions.close_window(webview.label());
+                let app = webview.app_handle().clone();
+                let label = webview.label().to_owned();
+                tauri::async_runtime::spawn_blocking(move || {
+                    app.state::<ai::claude::ClaudeTerminals>()
+                        .close_window(&label);
+                });
             }
         })
         .on_window_event(|window, event| {
@@ -199,9 +209,12 @@ pub fn run() {
                     .app_handle()
                     .state::<assistant::Assistant>()
                     .close_window(window.label());
-                window
-                    .state::<ai::claude::ClaudeTerminals>()
-                    .close_window(window.label());
+                let app = window.app_handle().clone();
+                let label = window.label().to_owned();
+                tauri::async_runtime::spawn_blocking(move || {
+                    app.state::<ai::claude::ClaudeTerminals>()
+                        .close_window(&label);
+                });
                 let state = window.app_handle().state::<ProjectWindows>();
                 if let Ok(mut pending) = state.quit.lock() {
                     let progress = pending.destroyed(window.label());
@@ -211,6 +224,8 @@ pub fn run() {
             }
         })
         .manage(project_sql::ProjectSqlFolders::default())
+        .manage(ipc::files::AuthorizedSqlPaths::default())
+        .manage(ipc::imports::DiscoveredDataGripPaths::default())
         .manage(ProjectWindows::default())
         .manage(pg_tools::ToolOperations::default())
         .manage(updates::Updates::default())
@@ -318,6 +333,7 @@ pub fn run() {
         .expect("Failed to build BirdSQL")
         .run(|app, event| {
             if matches!(&event, tauri::RunEvent::Exit) {
+                app.state::<ai::claude::ClaudeTerminals>().close_all();
                 app.state::<assistant::Assistant>().shutdown();
                 local_inference::unload();
             }
@@ -340,4 +356,28 @@ pub fn run() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_forward_menu_action;
+
+    #[test]
+    fn menu_action_forwarding_matches_expected_ids_and_prefixes() {
+        for id in [
+            "app.preferences",
+            "app.about",
+            "file.new",
+            "edit.copy",
+            "view.toggleSidebar",
+            "query.run",
+            "tools.connect",
+            "help.shortcuts",
+        ] {
+            assert!(should_forward_menu_action(id), "{id}");
+        }
+        for id in ["", "app", "file", "window.close", "other.action"] {
+            assert!(!should_forward_menu_action(id), "{id}");
+        }
+    }
 }

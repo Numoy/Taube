@@ -1,7 +1,7 @@
 use super::ensure_grid_finished;
 use super::{
     AppError, Connected, DatabaseService, Operation, OperationGuard, QueryResult, StatementResult,
-    clear_dead_connection, read_only,
+    clear_dead_connection, read_only, rollback_query_transaction,
 };
 use crate::grid;
 use crate::grid::{GridChange, GridFilter, GridRestoreSpec, GridSort, TransactionStatus};
@@ -133,13 +133,16 @@ impl DatabaseService {
             Duration::from_secs(65),
             grid::read_page(&connection.query.client, &snapshot, page),
         )
-        .await
-        .map_err(|_| AppError::message("Loading the result page timed out."));
+        .await;
         let (result, refreshed) = match loaded {
             Ok(Ok(result)) => result,
-            Ok(Err(error)) | Err(error) => {
-                let _ = connection.query.client.batch_execute("ROLLBACK").await;
+            Ok(Err(error)) => {
+                rollback_query_transaction(&connection, false).await;
                 return Err(error);
+            }
+            Err(_) => {
+                rollback_query_transaction(&connection, true).await;
+                return Err(AppError::message("Loading the result page timed out."));
             }
         };
         let capacity = self.lock()?.grid.check_insert(&refreshed);
@@ -201,13 +204,16 @@ impl DatabaseService {
             Duration::from_secs(65),
             grid::restore_page(&connection.query.client, &spec),
         )
-        .await
-        .map_err(|_| AppError::message("Restoring the result timed out."));
+        .await;
         let (result, snapshot) = match loaded {
             Ok(Ok(value)) => value,
-            Ok(Err(error)) | Err(error) => {
-                let _ = connection.query.client.batch_execute("ROLLBACK").await;
+            Ok(Err(error)) => {
+                rollback_query_transaction(&connection, false).await;
                 return Err(error);
+            }
+            Err(_) => {
+                rollback_query_transaction(&connection, true).await;
+                return Err(AppError::message("Restoring the result timed out."));
             }
         };
         let capacity = self.lock()?.grid.check_insert(&snapshot);
@@ -248,13 +254,16 @@ impl DatabaseService {
             Duration::from_secs(65),
             grid::reload(&connection.query.client, &snapshot),
         )
-        .await
-        .map_err(|_| AppError::message("Refreshing the result timed out."));
+        .await;
         let (result, refreshed) = match loaded {
             Ok(Ok(value)) => value,
-            Ok(Err(error)) | Err(error) => {
-                let _ = connection.query.client.batch_execute("ROLLBACK").await;
+            Ok(Err(error)) => {
+                rollback_query_transaction(&connection, false).await;
                 return Err(error);
+            }
+            Err(_) => {
+                rollback_query_transaction(&connection, true).await;
+                return Err(AppError::message("Refreshing the result timed out."));
             }
         };
         let capacity = self.lock()?.grid.check_insert(&refreshed);
@@ -322,6 +331,9 @@ impl DatabaseService {
         if connection.read_only {
             return Err(read_only::denied());
         }
+        if let Ok(mut notices) = connection.query.notices.lock() {
+            notices.clear();
+        }
         let snapshot = self.lock()?.grid.get(&token)?;
         grid::validate_changes(&snapshot, &changes)?;
         let state =
@@ -388,7 +400,12 @@ impl DatabaseService {
             Err(error) => {
                 let rolled_back = connection.query.client.batch_execute("ROLLBACK TO SAVEPOINT birdsql_grid_submit; RELEASE SAVEPOINT birdsql_grid_submit").await;
                 if started {
-                    let _ = connection.query.client.batch_execute("ROLLBACK").await;
+                    let outer = connection.query.client.batch_execute("ROLLBACK").await;
+                    if outer.is_err() {
+                        return Err(AppError::message(
+                            "The grid submission failed and PostgreSQL could not roll back the automatic transaction. Roll back the transaction before continuing.",
+                        ));
+                    }
                 }
                 if rolled_back.is_err() {
                     return Err(AppError::message(
@@ -433,14 +450,27 @@ impl DatabaseService {
                 ));
             }
         }
-        if let Err(error) = connection
-            .query
-            .client
-            .batch_execute(if commit { "COMMIT" } else { "ROLLBACK" })
-            .await
+        match timeout(
+            Duration::from_secs(60),
+            connection
+                .query
+                .client
+                .batch_execute(if commit { "COMMIT" } else { "ROLLBACK" }),
+        )
+        .await
         {
-            self.reconcile_idle(&connection).await;
-            return Err(error.into());
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                self.reconcile_idle(&connection).await;
+                return Err(error.into());
+            }
+            Err(_) => {
+                return Err(AppError::message(if commit {
+                    "Committing the transaction timed out."
+                } else {
+                    "Rolling back the transaction timed out."
+                }));
+            }
         }
         let connection_lost = connection.control.client.is_closed()
             || connection

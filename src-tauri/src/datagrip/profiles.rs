@@ -1,10 +1,9 @@
 use super::files::read_xml;
 use super::{ImportedSource, SOURCE_LIMIT, XML_LIMIT};
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::Write;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn load_profiles(path: &Path) -> Result<Vec<ImportedSource>, String> {
     if !path.exists() {
@@ -70,31 +69,23 @@ pub fn save_profiles(
         .ok_or_else(|| "Connection profile storage requires a parent directory.".to_string())?;
     fs::create_dir_all(parent)
         .map_err(|_| "Could not create the connection profile directory.".to_string())?;
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|_| "Could not prepare the connection profile save.".to_string())?
-        .as_nanos();
-    let temporary = parent.join(format!(".profiles-{}-{unique}.tmp", std::process::id()));
-    let outcome = (|| {
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options
-            .open(&temporary)
-            .map_err(|_| "Could not create a temporary connection profile file.".to_string())?;
-        file.write_all(&bytes)
-            .and_then(|()| file.sync_all())
-            .map_err(|_| "Could not save connection profiles.".to_string())?;
-        fs::rename(&temporary, path)
-            .map_err(|_| "Could not replace saved connection profiles.".to_string())?;
-        Ok(profiles)
-    })();
-    if outcome.is_err() {
-        let _ = fs::remove_file(temporary);
+    let mut staging = tempfile::Builder::new();
+    staging.prefix(".profiles-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        staging.permissions(fs::Permissions::from_mode(0o600));
     }
-    outcome
+    let mut temporary = staging
+        .tempfile_in(parent)
+        .map_err(|_| "Could not create a temporary connection profile file.".to_string())?;
+    temporary
+        .as_file_mut()
+        .write_all(&bytes)
+        .and_then(|()| temporary.as_file().sync_all())
+        .map_err(|_| "Could not save connection profiles.".to_string())?;
+    temporary
+        .persist(path)
+        .map(|_| profiles)
+        .map_err(|_| "Could not replace saved connection profiles.".to_string())
 }

@@ -11,11 +11,12 @@ export function UpdateDialog({ updates }: { updates: ReturnType<typeof useUpdate
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
   useEffect(() => {
+    const restore = previous.current;
     dialog.current
       ?.querySelector<HTMLElement>('button:not(:disabled),input:not(:disabled)')
       ?.focus();
     return () => {
-      if (previous.current?.isConnected) previous.current.focus();
+      if (restore?.isConnected) restore.focus();
     };
   }, []);
   const message = !status.enabled
@@ -35,6 +36,7 @@ export function UpdateDialog({ updates }: { updates: ReturnType<typeof useUpdate
     <div className="modal-backdrop">
       <div
         ref={dialog}
+        tabIndex={-1}
         className="confirm-dialog update-dialog"
         role="dialog"
         aria-modal="true"
@@ -51,7 +53,10 @@ export function UpdateDialog({ updates }: { updates: ReturnType<typeof useUpdate
                 'input:not(:disabled),button:not(:disabled)',
               ),
             );
-            if (event.shiftKey && document.activeElement === controls[0]) {
+            if (!controls.length) {
+              event.preventDefault();
+              event.currentTarget.focus();
+            } else if (event.shiftKey && document.activeElement === controls[0]) {
               event.preventDefault();
               controls.at(-1)?.focus();
             } else if (!event.shiftKey && document.activeElement === controls.at(-1)) {

@@ -13,9 +13,10 @@ export function CompletionSettings({
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
   useEffect(() => {
+    const restore = previous.current;
     dialog.current?.querySelector<HTMLElement>('input,button')?.focus();
     return () => {
-      if (previous.current?.isConnected) previous.current.focus();
+      if (restore?.isConnected) restore.focus();
     };
   }, []);
   return (

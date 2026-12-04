@@ -374,4 +374,22 @@ describe('session-owned initial pages', () => {
     expect(api.execute).toHaveBeenCalledOnce();
     expect(api.manageGridResults).toHaveBeenLastCalledWith([], ['result-id']);
   });
+
+  it('parses targetConfig safely from JSON and falls back to null on invalid payloads', () => {
+    const { session } = setup();
+    session.target.current = null;
+    expect(session.targetConfig()).toBeNull();
+    session.target.current = '{invalid';
+    expect(session.targetConfig()).toBeNull();
+    session.target.current = sessionIdentity({
+      name: 'Src',
+      host: 'localhost',
+      port: 5432,
+      database: 'db',
+      user: 'u',
+      password: '',
+      tls: 'disable',
+    });
+    expect(session.targetConfig()?.database).toBe('db');
+  });
 });

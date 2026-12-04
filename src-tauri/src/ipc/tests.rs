@@ -1,4 +1,5 @@
 mod assistant_commands;
+mod authorization;
 mod database;
 mod transfer;
 
@@ -55,10 +56,13 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
         .manage(StartupImportError::default())
         .manage(completion_learning::CompletionLearning::default())
         .manage(project_sql::ProjectSqlFolders::default())
+        .manage(ipc::files::AuthorizedSqlPaths::default())
+        .manage(ipc::imports::DiscoveredDataGripPaths::default())
         .manage(WorkspaceChoices::default())
         .manage(DialogChoices::<&'static str>::default())
         .manage(pg_tools::ToolOperations::default())
         .manage(ProjectWindows::default())
+        .manage(updates::Updates::default())
         .invoke_handler(tauri::generate_handler![
             ipc::assistant::assistant_status,
             ipc::assistant::download_assistant_model,
@@ -110,7 +114,10 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
             ipc::queries::cancel_query,
             ipc::queries::close_database_session,
             ipc::queries::database_session_statuses,
+            ipc::imports::discover_datagrip,
+            ipc::imports::import_datagrip_file,
             ipc::imports::import_datagrip_xml,
+            ipc::lifecycle::update_status,
             ipc::workspace::load_credentials,
             ipc::workspace::save_credentials,
             ipc::workspace::delete_credentials,
@@ -124,6 +131,7 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
             ipc::workspace::switch_project,
             ipc::workspace::rename_project,
             ipc::workspace::create_project,
+            ipc::workspace::remove_project,
             ipc::workspace::open_project_window,
         ])
         .build(context)

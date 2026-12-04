@@ -63,20 +63,21 @@ export default function SourceSelector(props: Props) {
     props.onSelect(id);
     trigger.current?.focus();
   }
+  const { open, onOpen, disabled } = props;
   useEffect(() => {
-    if (!props.open && !schemaOpen) return;
+    if (!open && !schemaOpen) return;
     const outside = (event: PointerEvent) => {
       if (
         !root.current?.contains(event.target as Node) &&
         !popup.current?.contains(event.target as Node)
       ) {
-        props.onOpen(false);
+        onOpen(false);
         setSchemaOpen(false);
       }
     };
     window.addEventListener('pointerdown', outside);
     return () => window.removeEventListener('pointerdown', outside);
-  }, [props.open, props.onOpen, schemaOpen]);
+  }, [open, onOpen, schemaOpen]);
   useLayoutEffect(() => {
     if (!props.open && !schemaOpen) return;
     const place = () => {
@@ -116,10 +117,10 @@ export default function SourceSelector(props: Props) {
     else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
   }, [props.open, schemaOpen, activeChoiceId, search, choices.length]);
   useEffect(() => {
-    if (!props.disabled) return;
+    if (!disabled) return;
     setSchemaOpen(false);
-    if (props.open) props.onOpen(false);
-  }, [props.disabled, props.open, props.onOpen]);
+    if (open) onOpen(false);
+  }, [disabled, open, onOpen]);
   useEffect(() => {
     if (props.open) {
       setSearch('');

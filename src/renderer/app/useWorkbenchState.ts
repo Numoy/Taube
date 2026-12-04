@@ -124,7 +124,9 @@ export function useWorkbenchState() {
   const [catalogLoading, setCatalogLoading] = useState<
     Record<string, { sourceId: string; request: CatalogLoadRequest }>
   >({});
-  const [catalogErrors, setCatalogErrors] = useState<Record<string, string>>({});
+  const [catalogErrors, setCatalogErrors] = useState<
+    Record<string, { sourceId: string; message: string }>
+  >({});
   const sourceMutation = useRef(false);
   const [sourceSaving, setSourceSaving] = useState(false);
   const [sourceErrors, setSourceErrors] = useState<Record<string, string>>({});
@@ -335,9 +337,20 @@ export function useWorkbenchState() {
   }
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
+  const closedTabsRef = useRef(closedTabs);
+  closedTabsRef.current = closedTabs;
+  function publishClosedTabs(update: (items: Tab[]) => Tab[]) {
+    const next = update(closedTabsRef.current);
+    closedTabsRef.current = next;
+    setClosedTabs(next);
+  }
   function publishTabs(update: (items: Tab[]) => Tab[]) {
     const next = update(tabsRef.current);
     tabsRef.current = next;
+    const liveIds = new Set(next.map((tab) => tab.id));
+    const closedIds = new Set(closedTabsRef.current.map((tab) => tab.id));
+    for (const id of resultSelections.current.keys())
+      if (!liveIds.has(id) && !closedIds.has(id)) resultSelections.current.delete(id);
     setTabs(next);
   }
   function coldSessionTab(tab: Tab, preserveRows = false): Tab {
@@ -441,9 +454,7 @@ export function useWorkbenchState() {
     [profiles, schemaCache],
   );
   const savedSessionSource = profiles.find((profile) => profile.id === profileId);
-  const currentSessionConfig = sessionTarget.current
-    ? (JSON.parse(sessionTarget.current) as ConnectionConfig)
-    : null;
+  const currentSessionConfig = databaseSession.targetConfig();
   const validSessionSource =
     !!savedSessionSource &&
     !!currentSessionConfig &&
@@ -485,14 +496,18 @@ export function useWorkbenchState() {
         ?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
         ?.focus();
   }, [active?.id]);
+  const activeOutlineSql = rightPanel === 'structure' && active ? active.sql : null;
   const outline = useMemo(
     () =>
-      rightPanel === 'structure' && active
+      activeOutlineSql !== null
         ? sqlOutline(
-            EditorState.create({ doc: active.sql, extensions: [sql({ dialect: PostgreSQL })] }),
+            EditorState.create({
+              doc: activeOutlineSql,
+              extensions: [sql({ dialect: PostgreSQL })],
+            }),
           )
         : [],
-    [rightPanel, active?.sql],
+    [activeOutlineSql],
   );
   const visibleResults =
     active?.result?.statements
@@ -513,8 +528,10 @@ export function useWorkbenchState() {
     if (active)
       resultSelections.current.set(active.id, { output: serviceOutput, index: statementIndex });
   }, [active, serviceOutput, statementIndex]);
-  const projectSnapshot = useMemo(
-    () => ({
+  const projectSnapshot = useMemo(() => {
+    void gridRevision;
+    void databaseRevision;
+    return {
       profiles,
       tabs: tabs
         .filter((tab) => !tab.definition)
@@ -580,20 +597,21 @@ export function useWorkbenchState() {
       history,
       sidebarWidth,
       schemaCache,
-    }),
-    [
-      profiles,
-      tabs,
-      active?.id,
-      history,
-      sidebarWidth,
-      schemaCache,
-      serviceOutput,
-      statementIndex,
-      gridRevision,
-      databaseRevision,
-    ],
-  );
+    };
+  }, [
+    profiles,
+    tabs,
+    active?.id,
+    history,
+    sidebarWidth,
+    schemaCache,
+    serviceOutput,
+    statementIndex,
+    gridRevision,
+    databaseRevision,
+    active?.definition,
+    databaseSessions,
+  ]);
 
   return {
     editor: {
@@ -615,6 +633,7 @@ export function useWorkbenchState() {
       setPendingClose,
       closedTabs,
       setClosedTabs,
+      publishClosedTabs,
       unsavedTab,
       setUnsavedTab,
       closeSaveError,

@@ -98,7 +98,10 @@ export function availableProjectName(name: string, projects: ProjectWorkspace[])
   if (!used.has(name.toLocaleLowerCase())) return name;
   for (let index = 2; ; index++) {
     const suffix = ` (${index})`;
-    const candidate = name.slice(0, 120 - suffix.length) + suffix;
+    const candidate =
+      Array.from(name)
+        .slice(0, 120 - suffix.length)
+        .join('') + suffix;
     if (!used.has(candidate.toLocaleLowerCase())) return candidate;
   }
 }

@@ -61,8 +61,9 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
     closeSaveError,
     pendingClose,
     tabs,
-    setTabs,
+    publishTabs,
   } = workspace.editor;
+  const { projectGeneration } = workspace.projects;
   const { profileId, connecting, tabRunning, pendingExecution, setConnection, lastConnectFailure } =
     workspace.sessions;
   const {
@@ -143,6 +144,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
 
   async function handleRename(name: string) {
     if (!renameDialog) return false;
+    const generation = projectGeneration.current;
     if (renameDialog.kind === 'result') {
       const tab = tabsRef.current.find((item) => item.id === renameDialog.id);
       const index = renameDialog.index ?? 0;
@@ -151,10 +153,11 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         throw new Error('This result was closed before it could be renamed.');
       const resultId = resultActions.gridResultId(tab, index);
       const response = await resultActions.manageGridResults(resultId ? [resultId] : []);
+      if (generation !== projectGeneration.current) return false;
       if (!response.ok) throw new Error(formatDatabaseError(response.error));
       if (tabsRef.current.find((item) => item.id === tab.id)?.result?.statements[index] !== result)
         throw new Error('This result changed before it could be renamed.');
-      setTabs((previous) =>
+      publishTabs((previous) =>
         previous.map((item) =>
           item.id === tab.id
             ? {
@@ -170,7 +173,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
       return true;
     }
     if (renameDialog.kind === 'tab') {
-      setTabs((previous) =>
+      publishTabs((previous) =>
         previous.map((tab) => (tab.id === renameDialog.id ? { ...tab, name } : tab)),
       );
       return true;
@@ -181,6 +184,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         : profile,
     );
     const response = await projects.saveProfiles(next);
+    if (generation !== projectGeneration.current) return false;
     if (!response.ok) throw new Error(response.error.message);
     profilesRef.current = response.value;
     setProfiles(response.value);
@@ -251,7 +255,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
             void app.copyText(text);
           }}
           onDiscard={() => {
-            setTabs((items) =>
+            publishTabs((items) =>
               items.map((tab) => (tab.id === recoveryTabId ? { ...tab, recoveredEdits: [] } : tab)),
             );
             setRecoveryTabId(null);

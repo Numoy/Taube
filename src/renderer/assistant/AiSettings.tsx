@@ -90,13 +90,23 @@ export function AiSettings({
     pending.current = id;
     setBusy(true);
     setError('');
-    const result = await api.downloadAssistantModel(id, model.id);
-    if (!alive.current || pending.current !== id) return;
-    pending.current = null;
-    setBusy(false);
-    setCanceling(false);
-    if (!result.ok) setError(result.error.message);
-    await ai.refresh();
+    try {
+      const result = await api.downloadAssistantModel(id, model.id);
+      if (!alive.current || pending.current !== id) return;
+      if (!result.ok) setError(result.error.message);
+      await ai.refresh();
+    } catch (failure) {
+      if (alive.current && pending.current === id)
+        setError(failure instanceof Error ? failure.message : 'The model download failed.');
+    } finally {
+      if (pending.current === id) {
+        pending.current = null;
+        if (alive.current) {
+          setBusy(false);
+          setCanceling(false);
+        }
+      }
+    }
   }
   async function saveCloud() {
     if (busy || pending.current || saving.current || draftRevision === null || staleDraft) return;
@@ -104,38 +114,46 @@ export function AiSettings({
     setBusy(true);
     setError('');
     setSaved(false);
-    const secretSource =
-      auth === 'environment'
-        ? { provider: 'environment' as const, variable: reference.trim() }
-        : auth === 'onepassword'
-          ? {
-              provider: 'onepassword' as const,
-              reference: reference.trim(),
-              account: account.trim(),
-            }
-          : null;
-    const result = await api.configureAiCloud(
-      {
-        ...config,
-        baseUrl: config.baseUrl.trim(),
-        model: config.model.trim(),
-        inlineModel: config.inlineModel.trim(),
-        secretSource,
-      },
-      auth === 'session' ? key : null,
-      draftRevision,
-    );
-    saving.current = false;
-    if (!alive.current) return;
-    setBusy(false);
-    if (!result.ok) {
-      setError(result.error.message);
-      await ai.refresh();
-      return;
+    try {
+      const secretSource =
+        auth === 'environment'
+          ? { provider: 'environment' as const, variable: reference.trim() }
+          : auth === 'onepassword'
+            ? {
+                provider: 'onepassword' as const,
+                reference: reference.trim(),
+                account: account.trim(),
+              }
+            : null;
+      const result = await api.configureAiCloud(
+        {
+          ...config,
+          baseUrl: config.baseUrl.trim(),
+          model: config.model.trim(),
+          inlineModel: config.inlineModel.trim(),
+          secretSource,
+        },
+        auth === 'session' ? key : null,
+        draftRevision,
+      );
+      if (!alive.current) return;
+      if (!result.ok) {
+        setError(result.error.message);
+        await ai.refresh();
+        return;
+      }
+      loadCloudDraft(result.value);
+      ai.setCloud(result.value);
+      setSaved(true);
+    } catch (failure) {
+      if (alive.current)
+        setError(
+          failure instanceof Error ? failure.message : 'Could not save AI provider settings.',
+        );
+    } finally {
+      saving.current = false;
+      if (alive.current) setBusy(false);
     }
-    loadCloudDraft(result.value);
-    ai.setCloud(result.value);
-    setSaved(true);
   }
   async function configureInstalled(approved: boolean) {
     if (
@@ -149,18 +167,24 @@ export function AiSettings({
     saving.current = true;
     setBusy(true);
     setError('');
-    const response = await api.configureInstalledAssistant(
-      ai.choice,
-      approved,
-      ai.installed.status.revision,
-    );
-    saving.current = false;
-    if (!alive.current) return;
-    setBusy(false);
-    if (response.ok) ai.installed.receive(response.value);
-    else {
-      setError(response.error.message);
-      await ai.installed.refresh();
+    try {
+      const response = await api.configureInstalledAssistant(
+        ai.choice,
+        approved,
+        ai.installed.status.revision,
+      );
+      if (!alive.current) return;
+      if (response.ok) ai.installed.receive(response.value);
+      else {
+        setError(response.error.message);
+        await ai.installed.refresh();
+      }
+    } catch (failure) {
+      if (alive.current)
+        setError(failure instanceof Error ? failure.message : 'Could not update assistant access.');
+    } finally {
+      saving.current = false;
+      if (alive.current) setBusy(false);
     }
   }
   async function cancelDownload() {

@@ -27,8 +27,24 @@ fn begin_shutdown(app: &tauri::AppHandle, purpose: shutdown::Purpose) -> Result<
     Ok(id)
 }
 
+fn schedule_shutdown_timeout(app: tauri::AppHandle, id: u64, purpose: shutdown::Purpose) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+        let canceled = app
+            .state::<ProjectWindows>()
+            .quit
+            .lock()
+            .is_ok_and(|mut pending| pending.cancel_request(id));
+        if canceled {
+            shutdown_progress(&app, shutdown::Progress::Canceled(purpose));
+        }
+    });
+}
+
 pub(crate) fn begin_quit(app: &tauri::AppHandle) -> Result<(), String> {
-    begin_shutdown(app, shutdown::Purpose::Quit).map(|_| ())
+    let id = begin_shutdown(app, shutdown::Purpose::Quit)?;
+    schedule_shutdown_timeout(app.clone(), id, shutdown::Purpose::Quit);
+    Ok(())
 }
 
 pub(crate) fn shutdown_progress(app: &tauri::AppHandle, progress: shutdown::Progress) {
@@ -48,7 +64,7 @@ pub(crate) fn shutdown_progress(app: &tauri::AppHandle, progress: shutdown::Prog
 }
 
 #[tauri::command]
-pub(crate) fn update_status(app: tauri::AppHandle) -> updates::UpdateStatus {
+pub(crate) fn update_status<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> updates::UpdateStatus {
     updates::status(&app)
 }
 
@@ -72,20 +88,7 @@ pub(crate) fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     updates::prepare(&app)?;
     let id =
         begin_shutdown(&app, shutdown::Purpose::Update).inspect_err(|_| updates::cancel(&app))?;
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-        let canceled = app
-            .state::<ProjectWindows>()
-            .quit
-            .lock()
-            .is_ok_and(|mut pending| pending.cancel_request(id));
-        if canceled {
-            shutdown_progress(
-                &app,
-                shutdown::Progress::Canceled(shutdown::Purpose::Update),
-            );
-        }
-    });
+    schedule_shutdown_timeout(app, id, shutdown::Purpose::Update);
     Ok(())
 }
 

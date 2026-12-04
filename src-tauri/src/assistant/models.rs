@@ -131,7 +131,9 @@ pub fn status<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<AssistantStatus, 
     let models = catalog()
         .into_iter()
         .map(|model| {
-            if let Some(snapshot) = progress.get(&model.id) {
+            if let Some(snapshot) = progress.get(&model.id)
+                && (!snapshot.ready || ready(&directory, &snapshot.model))
+            {
                 return snapshot.clone();
             }
             let ready = ready(&directory, &model);
@@ -231,9 +233,14 @@ async fn download_model<R: Runtime>(
         {
             return Err("The model download size differs from the pinned release.".into());
         }
-        let mut temporary = tempfile::NamedTempFile::new_in(&directory)
-            .map_err(|_| "The model download could not create a temporary file.")?;
-        let mut hash = Sha256::new();
+        let directory_for_temp = directory.clone();
+        let temporary = tokio::task::spawn_blocking(move || {
+            tempfile::NamedTempFile::new_in(&directory_for_temp)
+                .map_err(|_| "The model download could not create a temporary file.".to_string())
+        })
+        .await
+        .map_err(|_| "The model download could not create a temporary file.".to_string())??;
+        let mut file_state = Some((temporary, Sha256::new()));
         let mut stream = response.bytes_stream();
         let mut emitted = Instant::now();
         while let Some(chunk) = stream.next().await {
@@ -244,10 +251,20 @@ async fn download_model<R: Runtime>(
             if snapshot.downloaded > model.bytes {
                 return Err("The model download exceeds its pinned size.".into());
             }
-            temporary.write_all(&chunk).map_err(
-                |_| "The model could not be written. Check available disk space and retry.",
-            )?;
-            hash.update(&chunk);
+            let (mut temp, mut hash) = file_state
+                .take()
+                .ok_or_else(|| "The model download state was lost.".to_string())?;
+            let written = tokio::task::spawn_blocking(move || -> Result<_, String> {
+                temp.write_all(&chunk).map_err(|_| {
+                    "The model could not be written. Check available disk space and retry."
+                        .to_string()
+                })?;
+                hash.update(&chunk);
+                Ok((temp, hash))
+            })
+            .await
+            .map_err(|_| "The model download was interrupted. Retry the download.")??;
+            file_state = Some(written);
             if emitted.elapsed() >= Duration::from_millis(150) {
                 progress(app, snapshot.clone());
                 emitted = Instant::now();
@@ -256,30 +273,43 @@ async fn download_model<R: Runtime>(
         job.cancellation.check()?;
         snapshot.phase = "verifying".into();
         progress(app, snapshot.clone());
-        if snapshot.downloaded != model.bytes || digest_hex(hash) != model.sha256 {
-            return Err(
-                "The downloaded model failed checksum verification. Retry the download.".into(),
-            );
-        }
-        temporary
-            .as_file()
-            .sync_all()
-            .map_err(|_| "The model download could not be saved.")?;
-        temporary
-            .persist(directory.join(&model.filename))
-            .map_err(|_| "The verified model could not be installed.")?;
-        let mut verification = tempfile::NamedTempFile::new_in(&directory)
-            .map_err(|_| "The model verification record could not be created.")?;
-        verification
-            .write_all(model.sha256.as_bytes())
-            .map_err(|_| "The model verification record could not be written.")?;
-        verification
-            .as_file()
-            .sync_all()
-            .map_err(|_| "The model verification record could not be saved.")?;
-        verification
-            .persist(receipt(&directory.join(&model.filename)))
-            .map_err(|_| "The model verification record could not be installed.")?;
+        let (temporary, hash) = file_state
+            .take()
+            .ok_or_else(|| "The model download state was lost.".to_string())?;
+        let downloaded = snapshot.downloaded;
+        let expected_bytes = model.bytes;
+        let expected_sha256 = model.sha256.clone();
+        let target_directory = directory.clone();
+        let filename = model.filename.clone();
+        tokio::task::spawn_blocking(move || -> Result<(), String> {
+            if downloaded != expected_bytes || digest_hex(hash) != expected_sha256 {
+                return Err(
+                    "The downloaded model failed checksum verification. Retry the download.".into(),
+                );
+            }
+            temporary
+                .as_file()
+                .sync_all()
+                .map_err(|_| "The model download could not be saved.")?;
+            temporary
+                .persist(target_directory.join(&filename))
+                .map_err(|_| "The verified model could not be installed.")?;
+            let mut verification = tempfile::NamedTempFile::new_in(&target_directory)
+                .map_err(|_| "The model verification record could not be created.")?;
+            verification
+                .write_all(expected_sha256.as_bytes())
+                .map_err(|_| "The model verification record could not be written.")?;
+            verification
+                .as_file()
+                .sync_all()
+                .map_err(|_| "The model verification record could not be saved.")?;
+            verification
+                .persist(receipt(&target_directory.join(&filename)))
+                .map_err(|_| "The model verification record could not be installed.")?;
+            Ok(())
+        })
+        .await
+        .map_err(|_| "The downloaded model could not be verified.")??;
         Ok::<_, String>(())
     };
     let result = tokio::select! { result = result => result, () = job.cancellation.wake.notified() => Err("Download canceled.".into()) };

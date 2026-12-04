@@ -180,10 +180,12 @@ export function ConnectionManager(props: Props) {
     };
     changeConfig(next);
     if (!source && config.credentialSources?.[field] && selectedId) {
+      const activeId = selectedId;
       setBusy(true);
       void api
-        .loadCredentials(selectedId, next)
+        .loadCredentials(activeId, next)
         .then((reply) => {
+          if (!mounted.current) return;
           if (!reply.ok) {
             setNotice(
               'Enter a password for the selected target. Its previous Keychain entry was retained.',
@@ -214,7 +216,9 @@ export function ConnectionManager(props: Props) {
               : previous,
           );
         })
-        .finally(() => setBusy(false));
+        .finally(() => {
+          if (mounted.current) setBusy(false);
+        });
     }
   }
 
@@ -222,53 +226,61 @@ export function ConnectionManager(props: Props) {
   const warnings = selected?.warnings ?? [];
   const blocking = warnings.some((warning) => warning.startsWith('Blocking:'));
 
+  const mounted = useRef(true);
   useEffect(() => {
-    return () => returnFocus.current?.focus();
-  }, []);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        if (pendingAction) {
-          setPendingAction(null);
-          setNotice('');
-        } else requestClose();
-      }
-      if (event.key === 'Tab') {
-        const focusScope = pendingAction
-          ? dialog.current?.querySelector<HTMLElement>('.connection-pending')
-          : dialog.current;
-        const controls = [
-          ...(focusScope?.querySelectorAll<HTMLElement>(
-            'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]',
-          ) ?? []),
-        ].filter(
-          (element) => element.getClientRects().length > 0 && !element.closest('fieldset:disabled'),
-        );
-        const first = controls[0],
-          last = controls.at(-1);
-        if (
-          event.shiftKey &&
-          (document.activeElement === first || !focusScope?.contains(document.activeElement))
-        ) {
-          event.preventDefault();
-          last?.focus();
-        } else if (
-          !event.shiftKey &&
-          (document.activeElement === last || !focusScope?.contains(document.activeElement))
-        ) {
-          event.preventDefault();
-          first?.focus();
-        }
-      }
+    mounted.current = true;
+    const restore = returnFocus.current;
+    return () => {
+      mounted.current = false;
+      restore?.focus();
     };
+  }, []);
+  const keyHandlerRef = useRef<(event: KeyboardEvent) => void>(() => {});
+  keyHandlerRef.current = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (pendingAction) {
+        setPendingAction(null);
+        setNotice('');
+      } else requestClose();
+    }
+    if (event.key === 'Tab') {
+      const focusScope = pendingAction
+        ? dialog.current?.querySelector<HTMLElement>('.connection-pending')
+        : dialog.current;
+      const controls = [
+        ...(focusScope?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]',
+        ) ?? []),
+      ].filter(
+        (element) => element.getClientRects().length > 0 && !element.closest('fieldset:disabled'),
+      );
+      const first = controls[0],
+        last = controls.at(-1);
+      if (
+        event.shiftKey &&
+        (document.activeElement === first || !focusScope?.contains(document.activeElement))
+      ) {
+        event.preventDefault();
+        last?.focus();
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last || !focusScope?.contains(document.activeElement))
+      ) {
+        event.preventDefault();
+        first?.focus();
+      }
+    }
+  };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => keyHandlerRef.current(event);
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  });
+  }, []);
 
-  async function choose(profile: ImportedSource) {
-    setBusy(true);
+  async function choose(profile: ImportedSource, manageBusy = true) {
+    if (manageBusy) setBusy(true);
     try {
       const next = await props.onChoose(profile.id);
       if (!next) {
@@ -287,7 +299,7 @@ export function ConnectionManager(props: Props) {
       setCredentialImport([]);
       setTab('general');
     } finally {
-      setBusy(false);
+      if (manageBusy) setBusy(false);
     }
   }
   function startNew() {
@@ -498,7 +510,7 @@ export function ConnectionManager(props: Props) {
       const copied = includePasswords && ids.length ? await props.onImportCredentials(ids) : null;
       setPreview(null);
       setTab('general');
-      if (selection[0]) await choose(selection[0]);
+      if (selection[0]) await choose(selection[0], false);
       setNotice(
         `Imported ${selection.length} data source${selection.length === 1 ? '' : 's'}.${includePasswords && !ids.length ? ' Saved password import requires a DataGrip data source ID.' : ' Review the settings before connecting.'}`,
       );
@@ -519,7 +531,7 @@ export function ConnectionManager(props: Props) {
     props.onClearError();
     try {
       const copied = await props.onImportCredentials([profile.id]);
-      await choose(profile);
+      await choose(profile, false);
       if (copied.ok) setCredentialImport(copied.value);
       else
         setError(

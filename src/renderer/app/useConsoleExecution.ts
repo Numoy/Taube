@@ -1,7 +1,7 @@
 import { formatDatabaseError } from './workbenchActions';
 import type { ExecutionRequest } from './useQueryActions';
 import { relatedQuerySql, type RelatedRecordRequest } from '../grid/relatedRecords';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ConnectionConfig, TableInfo, StatementResult } from '../../shared/types';
 import { staleCatalog } from '../explorer/catalogCache';
 import { sessionApi, closeDatabaseSession } from '../api';
@@ -53,17 +53,8 @@ export function useConsoleExecution(
     | 'syncTransaction'
   >,
 ) {
-  const {
-    setTabs,
-    tabs,
-    tabsRef,
-    currentId,
-    setHistory,
-    editor,
-    active,
-    publishTabs,
-    setActiveId,
-  } = workspace.editor;
+  const { tabs, tabsRef, currentId, setHistory, editor, active, publishTabs, setActiveId } =
+    workspace.editor;
   const {
     gridDrafts,
     transactionRef,
@@ -210,7 +201,7 @@ export function useConsoleExecution(
           const previous = tabsRef.current.find((tab) => tab.id === id) ?? origin;
           const replacement = replaceResultTabs(response.value, previous, sql);
           releaseReplacedResults(previous, replacement.resultIds);
-          setTabs((items) =>
+          publishTabs((items) =>
             items.map((tab) =>
               tab.id === id
                 ? {
@@ -307,8 +298,24 @@ export function useConsoleExecution(
     if (pending && pending.tabId === active.id && id)
       void runExecution({ ...pending, sourceId: id, schemaName });
   }
+  const runExecutionRef = useRef(runExecution);
+  runExecutionRef.current = runExecution;
+
   useEffect(() => {
-    if (!sessionExecution || running || connecting || refreshing || gridBusy || pageBusy) return;
+    if (
+      !sessionExecution ||
+      executionOperation.current ||
+      databaseSession.exporting ||
+      running ||
+      connecting ||
+      refreshing ||
+      gridBusy ||
+      pageBusy ||
+      closing ||
+      projects.switching ||
+      !projects.ready
+    )
+      return;
     const tab = tabsRef.current.find((item) => item.id === sessionExecution.tabId);
     if (!tab) {
       setSessionExecution(null);
@@ -316,8 +323,34 @@ export function useConsoleExecution(
     }
     if (consoleSessionKey(tab) !== databaseSessionId) return;
     setSessionExecution(null);
-    void runExecution(sessionExecution);
-  }, [sessionExecution, databaseSessionId, running, connecting, refreshing, gridBusy, pageBusy]);
+    void runExecutionRef.current(sessionExecution);
+  }, [
+    sessionExecution,
+    databaseSessionId,
+    databaseSession,
+    running,
+    connecting,
+    refreshing,
+    gridBusy,
+    pageBusy,
+    closing,
+    projects.switching,
+    projects.ready,
+    sessionCleanupRevision,
+    executionOperation,
+    setSessionExecution,
+    tabsRef,
+  ]);
+
+  const cleanupTimer = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (cleanupTimer.current !== null) {
+        window.clearTimeout(cleanupTimer.current);
+        cleanupTimer.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (
@@ -382,11 +415,14 @@ export function useConsoleExecution(
       if (
         generation === projectGeneration.current &&
         [...aiSessionCleanup.current.values()].some((retries) => retries > 0)
-      )
-        setTimeout(() => {
+      ) {
+        if (cleanupTimer.current !== null) window.clearTimeout(cleanupTimer.current);
+        cleanupTimer.current = window.setTimeout(() => {
+          cleanupTimer.current = null;
           if (generation === projectGeneration.current && !closingRef.current)
             setSessionCleanupRevision((value) => value + 1);
         }, 500);
+      }
     });
   }, [
     tabs,
@@ -400,6 +436,15 @@ export function useConsoleExecution(
     sessionCleanupRevision,
     projects.switching,
     databaseSessions,
+    aiSessionCleanup,
+    closingRef,
+    executionOperation,
+    gridOperation,
+    projectGeneration,
+    retiringSessions,
+    setSessionCleanupRevision,
+    setStatusError,
+    tabsRef,
   ]);
 
   async function runExecution(request: ExecutionRequest) {
@@ -441,9 +486,7 @@ export function useConsoleExecution(
       setActiveId(request.tabId);
       return;
     }
-    const connectedTarget = sessionTarget.current
-      ? (JSON.parse(sessionTarget.current) as ConnectionConfig)
-      : null;
+    const connectedTarget = databaseSession.targetConfig();
     if (
       connection &&
       requestedTarget &&
@@ -571,7 +614,7 @@ export function useConsoleExecution(
           ) {
             const failure = lastConnectFailure.current;
             pendingExecution.current = null;
-            setTabs((previous) =>
+            publishTabs((previous) =>
               previous.map((tab) =>
                 tab.id === request.tabId ? { ...tab, result: null, error: failure } : tab,
               ),
@@ -596,11 +639,13 @@ export function useConsoleExecution(
   }
   async function managerConnect(nextConfig: ConnectionConfig, id: string | null) {
     if (executionOperation.current) return false;
+    const generation = projectGeneration.current;
     const sourceRequest = pendingSourceRequest.current;
     if (sourceRequest && sourceRequest.sourceId !== id) pendingSourceRequest.current = null;
     if (sourceRequest && sourceRequest.sourceId === id) {
       if (sourceRequest.kind === 'assistant') {
         const reply = await connectAssistantSource(nextConfig);
+        if (generation !== projectGeneration.current) return false;
         if (reply.ok) {
           pendingSourceRequest.current = null;
           setSourceCredentials(null);
@@ -611,6 +656,7 @@ export function useConsoleExecution(
       const catalog = pendingCatalogRequest.current;
       if ((sourceRequest.kind === 'definition' || sourceRequest.kind === 'usages') && catalog) {
         const success = await retryCatalog(catalog, nextConfig);
+        if (generation !== projectGeneration.current) return false;
         if (success) {
           pendingSourceRequest.current = null;
           setSourceCredentials(null);
@@ -624,6 +670,7 @@ export function useConsoleExecution(
           : sourceRequest.kind === 'object' && sourceRequest.table
             ? await refreshObject(sourceRequest.table, sourceRequest.sourceId, nextConfig)
             : await connectSource(sourceRequest.sourceId, nextConfig);
+      if (generation !== projectGeneration.current) return false;
       if (success) {
         pendingSourceRequest.current = null;
         setSourceCredentials(null);
@@ -641,7 +688,8 @@ export function useConsoleExecution(
       : nextConfig;
     executionOperation.current = true;
     try {
-      if (!(await connect(targetConfig, id))) return false;
+      if (!(await connect(targetConfig, id)) || generation !== projectGeneration.current)
+        return false;
       pendingExecution.current = null;
       const bindId = resume?.tabId ?? currentId.current;
       publishTabs((previous) =>
@@ -660,7 +708,7 @@ export function useConsoleExecution(
           resume.recipeId,
         );
       }
-      return true;
+      return generation === projectGeneration.current;
     } finally {
       finishExecutionOperation();
     }
@@ -713,8 +761,7 @@ export function useConsoleExecution(
     const tab = addTab(sql, origin.dataSourceId ?? null, origin.schemaName ?? null);
     if (!tab) throw new Error('The workspace is busy. Try again.');
     const named = { ...tab, name: request.target.table };
-    setTabs((previous) => previous.map((item) => (item.id === tab.id ? named : item)));
-    tabsRef.current = [...tabsRef.current.filter((item) => item.id !== tab.id), named];
+    publishTabs((previous) => previous.map((item) => (item.id === tab.id ? named : item)));
     if (location) rememberNavigation(location);
     layout.setResultsVisible(true);
     await runExecution({
@@ -738,8 +785,7 @@ export function useConsoleExecution(
       table.schema,
     );
     if (!tab) return;
-    tabsRef.current = [...tabsRef.current, tab];
-    setTabs((previous) =>
+    publishTabs((previous) =>
       previous.map((item) => (item.id === tab.id ? { ...item, name: table.name } : item)),
     );
     void runExecution({

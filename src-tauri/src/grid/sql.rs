@@ -332,6 +332,20 @@ pub(crate) fn words(sql: &str) -> Option<Vec<String>> {
             continue;
         }
         if current == '\'' || current == '"' {
+            if current == '"'
+                && tokens.len() >= 2
+                && tokens[tokens.len() - 2] == "U"
+                && tokens[tokens.len() - 1] == "&"
+            {
+                return None;
+            }
+            let escape_literal = current == '\''
+                && index > 0
+                && matches!(chars[index - 1], 'E' | 'e')
+                && (index < 2
+                    || !(chars[index - 2].is_alphanumeric()
+                        || chars[index - 2] == '_'
+                        || chars[index - 2] == '$'));
             let start = index;
             index += 1;
             loop {
@@ -345,7 +359,7 @@ pub(crate) fn words(sql: &str) -> Option<Vec<String>> {
                     } else {
                         break;
                     }
-                } else if chars[index] == '\\' && current == '\'' {
+                } else if chars[index] == '\\' && escape_literal {
                     return None;
                 } else {
                     index += 1;

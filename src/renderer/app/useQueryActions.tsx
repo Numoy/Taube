@@ -167,10 +167,10 @@ export function useQueryActions({
   }
 
   function chooseExecution() {
+    if (!canRun() || !target || active?.definition) return;
     editor.current?.dismissCompletion();
     const options = editor.current?.executionOptions();
-    if (options && target && !active?.definition)
-      setExecutionChooser({ options, target, action: 'run' });
+    if (options) setExecutionChooser({ options, target, action: 'run' });
   }
 
   function executeChoice(chosen: SqlExecution) {
@@ -228,6 +228,7 @@ export function QueryExecutionDialogs({
       )}
       {parameterRequest && (
         <QueryParameters
+          key={`${parameterRequest.target.tabId}:${parameterRequest.names.join('\0')}`}
           sql={parameterRequest.execution.sql}
           names={parameterRequest.names}
           scope={parameterRequest.target.tabId}

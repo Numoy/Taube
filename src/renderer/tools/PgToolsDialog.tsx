@@ -219,16 +219,25 @@ export function PgToolsDialog({
       }
       return;
     }
-    const response = await api.cancelDatabaseTool(requestId);
-    if (pending.current !== requestId) return;
-    if (response.ok && response.value) setError('');
-    else {
-      setCancelling(false);
-      setError(
-        response.ok
-          ? 'The tool has not started yet. Close the system file chooser or try Cancel operation again.'
-          : response.error.message,
-      );
+    try {
+      const response = await api.cancelDatabaseTool(requestId);
+      if (pending.current !== requestId) return;
+      if (response.ok && response.value) setError('');
+      else {
+        setCancelling(false);
+        setError(
+          response.ok
+            ? 'The tool has not started yet. Close the system file chooser or try Cancel operation again.'
+            : response.error.message,
+        );
+      }
+    } catch (failure) {
+      if (pending.current === requestId) {
+        setCancelling(false);
+        setError(
+          failure instanceof Error ? failure.message : 'Cancellation could not be requested.',
+        );
+      }
     }
   }
 

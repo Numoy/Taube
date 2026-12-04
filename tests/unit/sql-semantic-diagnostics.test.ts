@@ -131,4 +131,33 @@ describe('schema-aware SQL diagnostics', () => {
       expect(diagnostics(doc), doc).toEqual([]);
     expect(diagnostics('SELECT i.bad FROM items i; SELECT o.bad FROM orders o;')).toHaveLength(2);
   });
+
+  it('ignores multi-word type casts and avoids false ambiguity on UPDATE SET targets', () => {
+    const extended: SchemaInfo = {
+      ...schema,
+      tables: schema.tables.map((t) => ({
+        ...t,
+        columns: [
+          ...t.columns,
+          { name: 'time', dataType: 'text', nullable: true, primaryKey: false },
+          { name: 'zone', dataType: 'text', nullable: true, primaryKey: false },
+        ],
+      })),
+    };
+    for (const doc of [
+      'SELECT i.id::double precision FROM items i JOIN orders o ON i.id = o.id',
+      'SELECT i.title::timestamp with time zone FROM items i JOIN orders o ON i.id = o.id',
+      'SELECT i.id::pg_catalog.int4[] FROM items i JOIN orders o ON i.id = o.id',
+      'UPDATE items SET title = o.title FROM orders o WHERE items.id = o.id',
+      'UPDATE items SET (title, time) = (o.title, o.time) FROM orders o WHERE items.id = o.id',
+    ])
+      expect(diagnostics(doc, extended), doc).toEqual([]);
+
+    expect(
+      diagnostics(
+        'UPDATE items SET title = title FROM orders o WHERE items.id = o.id',
+        extended,
+      ).map((d) => d.message),
+    ).toEqual(['Column “title” is ambiguous. Qualify it with “items” or “o”.']);
+  });
 });

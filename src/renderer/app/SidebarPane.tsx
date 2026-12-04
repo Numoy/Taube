@@ -26,7 +26,6 @@ export function SidebarPane({ app, navigatorMenu }: SidebarPaneProps) {
     catalogLoading,
     loadingSources,
     sourceSaving,
-    schemaCache,
   } = workspace.sources;
   const { gridBusy } = workspace.results;
   const { layout, sidebar, sidebarWidth } = workspace.layout;
@@ -64,13 +63,10 @@ export function SidebarPane({ app, navigatorMenu }: SidebarPaneProps) {
             metadata={validSessionSource ? metadata : null}
             sourceMetadata={sourceMetadata}
             sourceErrors={{
-              ...sourceErrors,
               ...Object.fromEntries(
-                Object.entries(catalogErrors).map(([key, error]) => [
-                  Object.keys(schemaCache).find((id) => key.startsWith(`${id}:`)) ?? key,
-                  error,
-                ]),
+                Object.values(catalogErrors).map((entry) => [entry.sourceId, entry.message]),
               ),
+              ...sourceErrors,
             }}
             catalogLoading={Object.values(catalogLoading)}
             onLoadCatalog={(id, request) => void dataSources.loadCatalogDetails(id, request)}

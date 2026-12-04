@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUp,
@@ -111,23 +111,23 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
     () => (includePlan ? chatPlanAttachment(context?.planContext) : null),
     [includePlan, context?.planContext],
   );
-  const changeConversation = (
-    key: string,
-    update: (current: DraftConversation<Target>) => DraftConversation<Target>,
-  ) => {
-    setConversations((previous) => {
-      const next = {
-        ...previous,
-        [key]: update(previous[key] ?? emptyAssistantConversation<Target>()),
-      };
-      for (const expired of Object.keys(next)
-        .filter((item) => item !== key && item !== pending.current?.scope)
-        .slice(0, Math.max(0, Object.keys(next).length - 24)))
-        delete next[expired];
-      conversationsRef.current = next;
-      return next;
-    });
-  };
+  const changeConversation = useCallback(
+    (key: string, update: (current: DraftConversation<Target>) => DraftConversation<Target>) => {
+      setConversations((previous) => {
+        const next = {
+          ...previous,
+          [key]: update(previous[key] ?? emptyAssistantConversation<Target>()),
+        };
+        for (const expired of Object.keys(next)
+          .filter((item) => item !== key && item !== pending.current?.scope)
+          .slice(0, Math.max(0, Object.keys(next).length - 24)))
+          delete next[expired];
+        conversationsRef.current = next;
+        return next;
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     alive.current = true;
@@ -168,7 +168,29 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
       }
       latest.current.onBusyChange?.(false);
     };
-  }, []);
+  }, [changeConversation]);
+
+  const cancel = useCallback(
+    async (operation = pending.current) => {
+      if (!operation || operation.canceled) return;
+      operation.canceled = true;
+      if (pending.current === operation) setCanceling(true);
+      changeConversation(operation.scope, (current) =>
+        updateAssistantTurn(current, operation.id, { state: 'canceled' }),
+      );
+      const reply = await api.cancelAssistant(operation.id);
+      if (
+        alive.current &&
+        !reply.ok &&
+        latest.current.context?.scopeKey === operation.scope &&
+        (latest.current.requestScopeKey ?? latest.current.context?.scopeKey) ===
+          operation.requestScopeKey &&
+        JSON.stringify(latest.current.provider) === operation.providerKey
+      )
+        setError(reply.error.message);
+    },
+    [changeConversation],
+  );
 
   useEffect(() => {
     setError('');
@@ -178,11 +200,15 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
       operation &&
       (operation.scope !== scope ||
         operation.requestScopeKey !== requestScopeKey ||
-        operation.providerKey !== providerKey) &&
-      !operation.canceled
-    )
-      void cancel();
-  }, [scope, providerKey, requestScopeKey]);
+        operation.providerKey !== providerKey)
+    ) {
+      pending.current = null;
+      setBusy(false);
+      setCanceling(false);
+      latest.current.onBusyChange?.(false);
+      if (!operation.canceled) void cancel(operation);
+    }
+  }, [scope, providerKey, requestScopeKey, cancel]);
 
   useEffect(() => {
     setCompletedTurnId(null);
@@ -192,18 +218,6 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
     if (visible && followOutput.current && transcript.current)
       transcript.current.scrollTop = transcript.current.scrollHeight;
   }, [conversation, visible]);
-
-  async function cancel() {
-    const operation = pending.current;
-    if (!operation || operation.canceled) return;
-    operation.canceled = true;
-    setCanceling(true);
-    changeConversation(operation.scope, (current) =>
-      updateAssistantTurn(current, operation.id, { state: 'canceled' }),
-    );
-    const reply = await api.cancelAssistant(operation.id);
-    if (alive.current && !reply.ok) setError(reply.error.message);
-  }
 
   async function send() {
     const selectedProvider = latest.current.provider;
@@ -456,10 +470,11 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
       : []),
   ];
 
+  const providerKind = provider?.kind;
   const previousMessages = useMemo(() => {
     if (
-      !provider ||
-      provider.kind === 'local' ||
+      !providerKind ||
+      providerKind === 'local' ||
       !conversation.draft.trim() ||
       !conversation.turns.length
     )
@@ -473,7 +488,7 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
     } catch {
       return [];
     }
-  }, [provider?.kind, conversation.draft, conversation.turns, scope]);
+  }, [providerKind, conversation.draft, conversation.turns, scope]);
 
   if (!provider) return null;
   const contextPreview = context && (

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { GridPageRequest } from '../../shared/types';
 import {
@@ -93,11 +93,15 @@ export default function EditableGrid(props: EditableGridProps) {
   const importFile = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setErrorState] = useState(sameStatement ? restored.error : '');
-  function setError(value: string) {
-    setErrorState(value);
-    const session = props.sessions.get(props.sessionId);
-    if (session) session.error = value;
-  }
+  const { sessionId, sessions } = props;
+  const setError = useCallback(
+    (value: string) => {
+      setErrorState(value);
+      const session = sessions.get(sessionId);
+      if (session) session.error = value;
+    },
+    [sessionId, sessions],
+  );
   const [context, setContext] = useState<{ x: number; y: number } | null>(null);
   const [viewedValue, setViewedValue] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(restored?.inspectorOpen ?? false);
@@ -281,9 +285,9 @@ export default function EditableGrid(props: EditableGridProps) {
   };
   useLayoutEffect(
     () => () => {
-      props.sessions.set(props.sessionId, { ...session.current, ...scrollPosition.current });
+      sessions.set(sessionId, { ...session.current, ...scrollPosition.current });
     },
-    [],
+    [scrollPosition, sessionId, sessions],
   );
 
   const previousStatement = useRef(statement);
@@ -299,16 +303,28 @@ export default function EditableGrid(props: EditableGridProps) {
     setDialogEditor(null);
     setImportPreview(null);
     setFilterDialog(false);
+    setExportDialog(false);
+    setViewedValue(null);
+    setCustomPageSize(null);
+    setError('');
     setSelected(new Set());
     setColumnSelection(null);
     setCellAnchor(null);
     setSelectionMode('cells');
     selectionAnchor.current = null;
-  }, [statement]);
+  }, [statement, setError]);
+
+  useEffect(() => {
+    const histories = draftHistories.get(props.drafts);
+    if (!histories) return;
+    for (const token of histories.keys())
+      if (!props.drafts.has(token) && token !== editable?.token) histories.delete(token);
+  }, [props.drafts, editable?.token, pending]);
 
   useEffect(() => {
     if (!cell || rows.some((row) => row.id === cell.row)) return;
     setCell(null);
+    setCellAnchor(null);
     setEditor(null);
     setColumnSelection(null);
     setSelected(new Set());
@@ -340,6 +356,16 @@ export default function EditableGrid(props: EditableGridProps) {
       histories.set(editable.token, value);
     }
     return value;
+  }
+
+  function recordEditUndo(previous: GridDraft) {
+    if (!editable) return;
+    const current = props.drafts.get(editable.token) ?? emptyGridDraft();
+    if (JSON.stringify(previous) === JSON.stringify(current)) return;
+    const edits = history()!;
+    edits.undo.push(previous);
+    if (edits.undo.length > 100) edits.undo.shift();
+    edits.redo = [];
   }
 
   function changeDraft(next: GridDraft, record = true) {
@@ -415,6 +441,7 @@ export default function EditableGrid(props: EditableGridProps) {
     inspectorReadOnly,
     relationshipReason,
     history,
+    recordEditUndo,
     changeDraft,
     setError,
     setSelectionMode,
@@ -680,7 +707,13 @@ export default function EditableGrid(props: EditableGridProps) {
       ref={container}
       onKeyDown={(event) =>
         handleGridKeyDown(event, {
-          modalOpen: !!(dialogEditor || filterDialog || exportDialog || importPreview),
+          modalOpen: !!(
+            dialogEditor ||
+            filterDialog ||
+            exportDialog ||
+            importPreview ||
+            customPageSize !== null
+          ),
           searchInput: searchInput.current,
           viewedValue,
           cell,
@@ -831,7 +864,7 @@ export default function EditableGrid(props: EditableGridProps) {
           startEdit={nav.startEdit}
           changeDraft={changeDraft}
           changeCell={nav.changeCell}
-          setEditor={setEditor}
+          finishEditor={nav.finishEditor}
           addRow={nav.addRow}
         />
         {inspectorOpen && (

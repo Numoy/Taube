@@ -309,6 +309,57 @@ fn invalid_envelopes_never_return_secrets_or_echo_their_contents() {
     assert!(encode(&config(), oversized).is_err());
 }
 
+#[test]
+fn save_recovers_and_overwrites_corrupt_keychain_payload_even_with_linked_sources() {
+    let mut cfg = config();
+    cfg.ssh = Some(crate::ssh::SshConfig {
+        enabled: true,
+        host: "bastion.test".into(),
+        port: 22,
+        user: "bird".into(),
+        auth: crate::ssh::SshAuth::Password,
+        private_key: None,
+        password: String::new(),
+        passphrase: String::new(),
+        known_hosts_path: None,
+        host_key_fingerprint: None,
+        agent_socket_path: None,
+    });
+    cfg.credential_sources = Some(crate::secret_sources::CredentialSources {
+        database_password: Some(crate::secret_sources::SecretSource::Onepassword {
+            reference: "op://vault/item/password".into(),
+            account: String::new(),
+        }),
+        ssh_password: None,
+        ssh_passphrase: None,
+    });
+    let store = FailingStore::default();
+    let (service, account) = keychain_identity("local.birdsql.test", "proj", "prof").unwrap();
+    store
+        .entries
+        .borrow_mut()
+        .insert((service.clone(), account.clone()), b"not-json".to_vec());
+    save_into(
+        &store,
+        "local.birdsql.test",
+        "proj",
+        "prof",
+        &cfg,
+        CredentialSecrets {
+            ssh_password: "ssh-secret".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let stored = store
+        .entries
+        .borrow()
+        .get(&(service, account))
+        .unwrap()
+        .clone();
+    assert_eq!(decode(&stored, &cfg).unwrap().ssh_password, "ssh-secret");
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 #[ignore = "Creates and deletes synthetic entries in the unlocked login Keychain"]

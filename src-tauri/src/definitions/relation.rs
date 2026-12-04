@@ -28,6 +28,8 @@ pub(super) async fn relation_definition(
         "CREATE VIEW "
     } else if kind == "m" {
         "CREATE MATERIALIZED VIEW "
+    } else if persistence == "t" {
+        "CREATE TEMP TABLE "
     } else if persistence == "u" {
         "CREATE UNLOGGED TABLE "
     } else {
@@ -60,13 +62,16 @@ pub(super) async fn relation_definition(
         });
     } else if partition {
         let parent = parents.first().ok_or_else(missing)?;
+        let bound = row.get::<_, Option<String>>(5).ok_or_else(missing)?;
         source.push(&format!(
             " PARTITION OF {} {}",
             qualified(parent.get(0), parent.get(1)),
-            row.get::<_, String>(5)
+            bound
         ));
-        if kind == "p" {
-            source.push(&format!(" PARTITION BY {}", row.get::<_, String>(4)));
+        if kind == "p"
+            && let Some(partkey) = row.get::<_, Option<String>>(4)
+        {
+            source.push(&format!(" PARTITION BY {partkey}"));
         }
         source.push(";\n");
     } else {
@@ -103,7 +108,12 @@ pub(super) async fn relation_definition(
                 if let Some(sequence)=client.query_opt("SELECT s.seqstart,s.seqincrement,s.seqmin,s.seqmax,s.seqcache,s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_catalog.pg_depend d ON d.classid='pg_catalog.pg_class'::regclass AND d.objid=s.seqrelid AND d.refclassid='pg_catalog.pg_class'::regclass WHERE d.refobjid=$1 AND d.refobjsubid=$2 AND d.deptype='i'", &[&oid,&i32::from(column.get::<_,i16>(7))]).await? { source.push(&format!(" (START WITH {} INCREMENT BY {} MINVALUE {} MAXVALUE {} CACHE {} {})",sequence.get::<_,i64>(0),sequence.get::<_,i64>(1),sequence.get::<_,i64>(2),sequence.get::<_,i64>(3),sequence.get::<_,i64>(4),if sequence.get::<_,bool>(5) {"CYCLE"}else{"NO CYCLE"})); }
             } else if !generated.is_empty() {
                 if let Some(default) = default {
-                    source.push(&format!(" GENERATED ALWAYS AS ({default}) STORED"));
+                    let mode = if generated == "v" {
+                        "VIRTUAL"
+                    } else {
+                        "STORED"
+                    };
+                    source.push(&format!(" GENERATED ALWAYS AS ({default}) {mode}"));
                 }
             } else if let Some(default) = default {
                 source.push(&format!(" DEFAULT {default}"));
@@ -135,8 +145,10 @@ pub(super) async fn relation_definition(
                     .join(", ")
             ));
         }
-        if kind == "p" {
-            source.push(&format!(" PARTITION BY {}", row.get::<_, String>(4)));
+        if kind == "p"
+            && let Some(partkey) = row.get::<_, Option<String>>(4)
+        {
+            source.push(&format!(" PARTITION BY {partkey}"));
         }
         source.push(";\n");
     }

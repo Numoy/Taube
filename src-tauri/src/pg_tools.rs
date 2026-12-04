@@ -149,6 +149,44 @@ pub struct RestoreResult {
     pub warnings: String,
 }
 
+fn plain_sql_allows_single_transaction(path: &Path) -> bool {
+    use std::io::Read;
+    let Ok(file) = std::fs::File::open(path) else {
+        return true;
+    };
+    let mut bytes = Vec::new();
+    if file.take(4 * 1024 * 1024).read_to_end(&mut bytes).is_err() {
+        return true;
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let mut previous = String::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with("--") {
+            continue;
+        }
+        for word in trimmed.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+            if word.is_empty() {
+                continue;
+            }
+            let upper = word.to_ascii_uppercase();
+            if upper == "VACUUM"
+                || matches!(
+                    (previous.as_str(), upper.as_str()),
+                    ("CREATE" | "DROP", "TABLESPACE" | "DATABASE")
+                        | ("ALTER", "SYSTEM")
+                        | ("REINDEX", "DATABASE" | "SYSTEM")
+                        | ("DISCARD", "ALL")
+                )
+            {
+                return false;
+            }
+            previous = upper;
+        }
+    }
+    true
+}
+
 impl RestoreOptions {
     fn arguments(
         &self,
@@ -171,7 +209,12 @@ impl RestoreOptions {
                     "Parallel restore requires a custom or directory archive.",
                 ));
             }
-            None => args.push("--single-transaction".into()),
+            None if self.file.format != BackupFormat::Plain
+                || plain_sql_allows_single_transaction(&self.file.path) =>
+            {
+                args.push("--single-transaction".into())
+            }
+            None => {}
         }
         if self.file.format == BackupFormat::Plain {
             if self.content != BackupContent::All || self.clean || use_list.is_some() {
@@ -205,6 +248,7 @@ impl RestoreOptions {
             if let Some(list) = use_list {
                 args.push(format!("--use-list={}", list.to_string_lossy()));
             }
+            args.push("--".into());
             args.push(self.file.path.to_string_lossy().into_owned());
         }
         Ok(args)
@@ -308,6 +352,8 @@ fn command(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    #[cfg(unix)]
+    command.process_group(0);
     command
 }
 
@@ -351,19 +397,31 @@ async fn run_child<T>(
         } => return result,
     };
     #[cfg(unix)]
-    if let Some(pid) = child.id() {
-        let _ = tokio::process::Command::new("/bin/kill")
-            .args(["-INT", &pid.to_string()])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .await;
+    if let Some(pid) = child
+        .id()
+        .and_then(|pid| i32::try_from(pid).ok())
+        .filter(|&pid| pid > 0)
+    {
+        let _ = nix::sys::signal::killpg(
+            nix::unistd::Pid::from_raw(pid),
+            nix::sys::signal::Signal::SIGINT,
+        );
     }
     if tokio::time::timeout(Duration::from_secs(3), child.wait())
         .await
         .is_err()
     {
+        #[cfg(unix)]
+        if let Some(pid) = child
+            .id()
+            .and_then(|pid| i32::try_from(pid).ok())
+            .filter(|&pid| pid > 0)
+        {
+            let _ = nix::sys::signal::killpg(
+                nix::unistd::Pid::from_raw(pid),
+                nix::sys::signal::Signal::SIGKILL,
+            );
+        }
         let _ = child.kill().await;
     }
     Err(AppError::message(reason))

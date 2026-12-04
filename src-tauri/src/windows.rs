@@ -249,8 +249,13 @@ impl ProjectWindows {
     ) -> Result<T, String> {
         let (_window, transitions) = self.transitions(label).await?;
         let result = action.await?;
+        let mut disconnect_error = None;
         for transition in transitions {
-            transition.disconnect(true).map_err(|error| error.message)?;
+            if let Err(error) = transition.disconnect(true)
+                && disconnect_error.is_none()
+            {
+                disconnect_error = Some(error.message);
+            }
         }
         let mut sessions = self
             .sessions
@@ -261,6 +266,9 @@ impl ProjectWindows {
             .ok_or_else(|| "This project window has closed.".to_string())?;
         session.database = Arc::default();
         session.consoles.clear();
+        if let Some(error) = disconnect_error {
+            return Err(error);
+        }
         Ok(result)
     }
 

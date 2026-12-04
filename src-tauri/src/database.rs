@@ -255,7 +255,7 @@ impl DatabaseService {
                     METADATA_TIMEOUT,
                     connection
                         .client
-                        .batch_execute("SET default_transaction_read_only = on"),
+                        .batch_execute("SET default_transaction_read_only = on; SET standard_conforming_strings = on"),
                 )
                 .await
                 .map_err(|_| AppError::message("Enabling read-only protection timed out."))??;
@@ -266,7 +266,7 @@ impl DatabaseService {
                 timeout(
                     METADATA_TIMEOUT,
                     connection.client.query(
-                        "SELECT set_config('search_path', $1, false)",
+                        "SELECT pg_catalog.set_config('search_path', $1, false)",
                         &[search_path],
                     ),
                 )
@@ -382,14 +382,31 @@ impl DatabaseService {
     }
 }
 
+async fn rollback_query_transaction(connection: &Connected, cancel: bool) {
+    if cancel {
+        let _ = timeout(
+            METADATA_TIMEOUT,
+            connection.control.client.query(
+                "SELECT pg_catalog.pg_cancel_backend($1)",
+                &[&connection.backend_pid],
+            ),
+        )
+        .await;
+    }
+    let _ = timeout(
+        METADATA_TIMEOUT,
+        connection.query.client.batch_execute("ROLLBACK"),
+    )
+    .await;
+}
+
+fn driver_dead(driver: &ManagedConnection) -> bool {
+    driver.client.is_closed() || driver.failure.lock().is_ok_and(|failure| failure.is_some())
+}
+
 fn clear_dead_connection(state: &mut ServiceState) -> bool {
     let dead = state.connection.as_ref().is_some_and(|connection| {
-        connection.query.client.is_closed()
-            || connection
-                .query
-                .failure
-                .lock()
-                .is_ok_and(|failure| failure.is_some())
+        driver_dead(&connection.query) || (!state.grid.pending && driver_dead(&connection.control))
     });
     if dead {
         state.grid.clear();

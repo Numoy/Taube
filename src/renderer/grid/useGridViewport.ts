@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { StatementResult } from '../../shared/types';
 import type { GridDisplayRow } from './gridDrafts';
 import { gridViewportSlots } from './gridViewport';
@@ -82,7 +82,7 @@ export function useGridViewport({
     cell ? visibleColumns.indexOf(cell.column) : -1,
   );
 
-  function measureViewport() {
+  const measureViewport = useCallback(() => {
     const element = viewportRef.current!;
     scrollPosition.current = { scrollTop: element.scrollTop, scrollLeft: element.scrollLeft };
     const rowBatch = rowHeight * 4;
@@ -100,7 +100,7 @@ export function useGridViewport({
         ? previous
         : next,
     );
-  }
+  }, [rowHeight, viewportRef]);
 
   const initialViewport = useRef(true);
   useLayoutEffect(() => {
@@ -111,7 +111,7 @@ export function useGridViewport({
       measureViewport();
     }
     initialViewport.current = false;
-  }, [viewportKey]);
+  }, [measureViewport, restored, viewportKey, viewportRef]);
 
   useLayoutEffect(() => {
     const element = viewportRef.current!;
@@ -136,7 +136,7 @@ export function useGridViewport({
       element.removeEventListener('scroll', handleScroll);
       if (frame !== null) cancelAnimationFrame(frame);
     };
-  }, [rowHeight]);
+  }, [measureViewport, viewportRef]);
 
   return {
     scrollPosition,

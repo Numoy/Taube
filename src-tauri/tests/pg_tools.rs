@@ -517,9 +517,50 @@ async fn directory_parallel_selected_and_globals_backups_restore_only_what_was_c
     globals.globals = true;
     globals.export.pg_dump_path = Some(tool("pg_dumpall"));
     let script = directory.path().join("globals.sql");
-    backup(source.config.clone(), globals, &script, cancel)
+    backup(source.config.clone(), globals, &script, cancel.clone())
         .await
         .unwrap();
-    let text = std::fs::read_to_string(script).unwrap();
+    let text = std::fs::read_to_string(&script).unwrap();
     assert!(text.contains("birdsql_globals_probe") && !text.contains("CREATE TABLE"));
+
+    let filtered_script = directory.path().join("globals_filtered.sql");
+    let filtered_text: String = text
+        .lines()
+        .filter(|line| !line.contains("fieldwork_test"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    std::fs::write(&filtered_script, filtered_text).unwrap();
+
+    let globals_restore = restore_options(&filtered_script).await;
+    restore(target.config.clone(), globals_restore, cancel.clone())
+        .await
+        .unwrap();
+    let roles = restored
+        .execute("SELECT rolname FROM pg_roles WHERE rolname = 'birdsql_globals_probe'".into())
+        .await
+        .unwrap();
+    assert_eq!(
+        roles.statements[0].rows[0][0].as_str(),
+        Some("birdsql_globals_probe")
+    );
+
+    let dash_path = directory.path().join("-leading-dash.dump");
+    backup(
+        source.config.clone(),
+        options(BackupFormat::Custom, BackupContent::All),
+        &dash_path,
+        cancel.clone(),
+    )
+    .await
+    .unwrap();
+    let dash_file = inspect_backup(dash_path.clone()).await.unwrap();
+    let dash_entries = list_backup(dash_file, Some(tool("pg_restore")))
+        .await
+        .unwrap();
+    assert!(!dash_entries.is_empty());
+    let (dash_target, _) = PostgresFixture::start().await;
+    let dash_restore = restore_options(&dash_path).await;
+    restore(dash_target.config.clone(), dash_restore, cancel)
+        .await
+        .unwrap();
 }

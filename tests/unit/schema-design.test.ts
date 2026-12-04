@@ -360,4 +360,74 @@ describe('reviewable schema design SQL', () => {
       'manual dependency ordering',
     );
   });
+
+  it('orders dropped child tables before parents, drops modified indexes before DROP COLUMN, and normalizes cross-schema index definitions', () => {
+    const parent = { ...table('a_parent'), constraints: [constraint('pk_parent')] };
+    const child = {
+      ...table('z_child'),
+      constraints: [
+        {
+          ...constraint('fk_child', 'f'),
+          referencedSchema: 'target',
+          referencedTable: 'a_parent',
+          referencedColumns: ['id'],
+        },
+      ],
+    };
+    const drops = compareSchemaStructures(
+      snapshot('source', []),
+      snapshot('target', [parent, child]),
+    );
+    const dropSql = selectedSchemaSql(drops.changes, new Set(drops.changes.map((c) => c.id))).sql;
+    expect(dropSql.indexOf('DROP TABLE "target"."z_child"')).toBeLessThan(
+      dropSql.indexOf('DROP TABLE "target"."a_parent"'),
+    );
+
+    const before = {
+      ...table('items', [column('id'), column('old_col')]),
+      indexes: [index('idx_items', ['old_col'])],
+    };
+    const after = {
+      ...table('items', [column('id')]),
+      indexes: [index('idx_items', ['id'])],
+    };
+    const modified = compareSchemaStructures(
+      snapshot('source', [after]),
+      snapshot('target', [before]),
+    );
+    const modSql = selectedSchemaSql(
+      modified.changes,
+      new Set(modified.changes.map((c) => c.id)),
+    ).sql;
+    expect(modSql.indexOf('DROP INDEX "target"."idx_items"')).toBeLessThan(
+      modSql.indexOf('DROP COLUMN "old_col"'),
+    );
+    expect(modSql.indexOf('DROP COLUMN "old_col"')).toBeLessThan(
+      modSql.indexOf('CREATE INDEX "idx_items"'),
+    );
+
+    const exprSrc = {
+      ...table('items'),
+      indexes: [
+        {
+          ...index('expr_idx', []),
+          supported: false,
+          definition: 'CREATE INDEX expr_idx ON "source"."items" USING btree ((id + 1))',
+        },
+      ],
+    };
+    const exprDst = {
+      ...table('items'),
+      indexes: [
+        {
+          ...index('expr_idx', []),
+          supported: false,
+          definition: 'CREATE INDEX expr_idx ON target.items USING btree ((id + 1))',
+        },
+      ],
+    };
+    expect(
+      compareSchemaStructures(snapshot('source', [exprSrc]), snapshot('target', [exprDst])).changes,
+    ).toEqual([]);
+  });
 });

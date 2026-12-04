@@ -247,3 +247,41 @@ async fn canceling_a_stalled_download_releases_the_job_and_permits_retry() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn external_weight_deletion_invalidates_cached_ready_status() {
+    let root = tempfile::tempdir().unwrap();
+    let app = model_app(root.path());
+    let handle = app.handle();
+    let model = fixture_model();
+    let response = streamed_response(vec![Ok(b"sample")]);
+    download_model(
+        handle,
+        "console",
+        "install-01",
+        model.clone(),
+        std::future::ready(Ok(response)),
+    )
+    .await
+    .unwrap();
+    let ready = status(handle).unwrap();
+    assert!(
+        ready
+            .models
+            .iter()
+            .find(|entry| entry.model.id == model.id)
+            .unwrap()
+            .ready
+    );
+
+    let path = directory(handle).unwrap().join(&model.filename);
+    fs::remove_file(&path).unwrap();
+    let refreshed = status(handle).unwrap();
+    let entry = refreshed
+        .models
+        .iter()
+        .find(|entry| entry.model.id == model.id)
+        .unwrap();
+    assert!(!entry.ready);
+    assert!(!entry.present);
+}

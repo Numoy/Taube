@@ -29,13 +29,18 @@ struct Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        #[cfg(unix)]
-        if let Some(pid) = self.child.process_id().and_then(|n| i32::try_from(n).ok()) {
-            use nix::sys::signal::{Signal, killpg};
-            use nix::unistd::Pid;
-            let _ = killpg(Pid::from_raw(pid), Signal::SIGKILL);
-        }
         if !matches!(self.child.try_wait(), Ok(Some(_))) {
+            #[cfg(unix)]
+            if let Some(pid) = self
+                .child
+                .process_id()
+                .and_then(|n| i32::try_from(n).ok())
+                .filter(|&pid| pid > 0)
+            {
+                use nix::sys::signal::{Signal, killpg};
+                use nix::unistd::Pid;
+                let _ = killpg(Pid::from_raw(pid), Signal::SIGKILL);
+            }
             let _ = self.child.kill();
             let _ = self.child.wait();
         }
@@ -283,6 +288,16 @@ impl ClaudeTerminals {
             .lock()
             .ok()
             .and_then(|mut sessions| sessions.remove(owner));
+        drop(removed);
+    }
+
+    pub(crate) fn close_all(&self) {
+        let removed = self.0.lock().ok().map(|mut sessions| {
+            sessions
+                .drain()
+                .map(|(_, session)| session)
+                .collect::<Vec<_>>()
+        });
         drop(removed);
     }
 }

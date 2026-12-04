@@ -95,7 +95,7 @@ impl client::Handler for HostVerifier {
             self.known_hosts_path.is_none(),
         )?
         .unwrap_or_default();
-        let normalized = text
+        let entries = text
             .lines()
             .map(|line| {
                 line.split('#')
@@ -106,19 +106,24 @@ impl client::Handler for HostVerifier {
                     .join(" ")
             })
             .filter(|line| !line.is_empty())
-            .collect::<Vec<_>>()
-            .join("\n");
-        let entries = KnownHosts::new(&normalized)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| AppError::message("SSH known_hosts contains an invalid entry."))?;
-        let host = if self.port == 22 {
-            self.host.clone()
+            .flat_map(|line| {
+                KnownHosts::new(&line)
+                    .filter_map(Result::ok)
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        let hosts = if self.port == 22 {
+            vec![self.host.clone(), format!("[{}]:22", self.host)]
         } else {
-            format!("[{}]:{}", self.host, self.port)
+            vec![format!("[{}]:{}", self.host, self.port)]
         };
         let matching = entries
             .iter()
-            .filter(|entry| matches_host(entry.host_patterns(), &host))
+            .filter(|entry| {
+                hosts
+                    .iter()
+                    .any(|host| matches_host(entry.host_patterns(), host))
+            })
             .collect::<Vec<_>>();
         if matching.iter().any(|entry| {
             entry.marker() == Some(&Marker::Revoked)
@@ -343,8 +348,14 @@ fn bounded_text_file(
 
 fn matches_host(patterns: &HostPatterns, host: &str) -> bool {
     match patterns {
-        HostPatterns::HashedName { salt, hash } => Hmac::<Sha1>::new_from_slice(salt)
-            .is_ok_and(|mac| mac.chain_update(host).verify_slice(hash).is_ok()),
+        HostPatterns::HashedName { salt, hash } => {
+            let lowered = host.to_ascii_lowercase();
+            Hmac::<Sha1>::new_from_slice(salt).is_ok_and(|mac| {
+                mac.chain_update(lowered.as_bytes())
+                    .verify_slice(hash)
+                    .is_ok()
+            })
+        }
         HostPatterns::Patterns(patterns) => {
             let mut matched = false;
             for pattern in patterns {
@@ -441,17 +452,21 @@ async fn authenticate_agent(
         .await
         .map_err(|_| AppError::message("Cannot read keys from the SSH agent."))?;
     let hash = handle.best_supported_rsa_hash().await?.flatten();
+    let mut signing_failed = false;
     for identity in identities.into_iter().take(32) {
-        if handle
+        match handle
             .authenticate_publickey_with(user, identity.public_key().into_owned(), hash, &mut agent)
             .await
-            .map_err(|_| {
-                AppError::message("The SSH agent could not sign the authentication request.")
-            })?
-            .success()
         {
-            return Ok(true);
+            Ok(outcome) if outcome.success() => return Ok(true),
+            Ok(_) => {}
+            Err(_) => signing_failed = true,
         }
+    }
+    if signing_failed {
+        return Err(AppError::message(
+            "The SSH agent could not sign the authentication request.",
+        ));
     }
     Ok(false)
 }
@@ -465,4 +480,92 @@ async fn authenticate_agent(
     Err(AppError::message(
         "SSH_AUTH_SOCK agent authentication is unavailable on this platform. Choose a private key or password.",
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use russh::client::Handler;
+
+    fn base64_encode(bytes: &[u8]) -> String {
+        const TABLE: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+        for chunk in bytes.chunks(3) {
+            let b0 = u32::from(chunk[0]);
+            let b1 = u32::from(*chunk.get(1).unwrap_or(&0));
+            let b2 = u32::from(*chunk.get(2).unwrap_or(&0));
+            let n = (b0 << 16) | (b1 << 8) | b2;
+            out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+            out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+            out.push(if chunk.len() > 1 {
+                TABLE[((n >> 6) & 0x3f) as usize] as char
+            } else {
+                '='
+            });
+            out.push(if chunk.len() > 2 {
+                TABLE[(n & 0x3f) as usize] as char
+            } else {
+                '='
+            });
+        }
+        out
+    }
+
+    fn hashed_entry(marker: &str, host: &str, key_openssh: &str) -> String {
+        let salt = b"saltbytes-salt01";
+        let mut mac = Hmac::<Sha1>::new_from_slice(salt).unwrap();
+        mac.update(host.to_ascii_lowercase().as_bytes());
+        let digest = mac.finalize().into_bytes();
+        let prefix = if marker.is_empty() {
+            String::new()
+        } else {
+            format!("{marker} ")
+        };
+        format!(
+            "{prefix}|1|{}|{} {key_openssh}",
+            base64_encode(salt),
+            base64_encode(&digest)
+        )
+    }
+
+    #[tokio::test]
+    async fn check_server_key_handles_mixed_case_hashes_port_22_revocations_and_malformed_lines() {
+        let key = russh::keys::PrivateKey::random(
+            &mut russh::keys::key::safe_rng(),
+            russh::keys::Algorithm::Ed25519,
+        )
+        .unwrap();
+        let server_key = PublicKeyOrCertificate::PublicKey {
+            key: key.public_key().clone(),
+            hash_alg: None,
+        };
+        let key_line = key.public_key().to_openssh().unwrap();
+
+        let dir = tempfile::tempdir().unwrap();
+        let kh = dir.path().join("known_hosts");
+
+        let bare_entry = hashed_entry("", "db.Example.TEST", &key_line);
+        std::fs::write(
+            &kh,
+            format!("corrupt-without-key\n   \n# comment\n{bare_entry}\n"),
+        )
+        .unwrap();
+        let mut verifier = HostVerifier {
+            host: "Db.Example.Test".into(),
+            port: 22,
+            fingerprint: None,
+            known_hosts_path: Some(kh.to_string_lossy().into_owned()),
+        };
+        assert!(verifier.check_server_key(&server_key).await.unwrap());
+
+        let bracket_entry = hashed_entry("", "[db.example.test]:22", &key_line);
+        std::fs::write(&kh, format!("@unknownmarker host\n{bracket_entry}\n")).unwrap();
+        assert!(verifier.check_server_key(&server_key).await.unwrap());
+
+        let revoked_entry = hashed_entry("@revoked", "[db.example.test]:22", &key_line);
+        std::fs::write(&kh, format!("{bracket_entry}\n{revoked_entry}\n")).unwrap();
+        let err = verifier.check_server_key(&server_key).await.unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("SSH_HOST_KEY_CHANGED"));
+    }
 }

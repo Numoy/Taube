@@ -77,9 +77,10 @@ export default function ExecutionChooser({ options, onExecute, onPreview, onClos
   const selectedChoice = filtered[Math.min(selected, filtered.length - 1)];
 
   useEffect(() => {
+    const restore = restoreFocus.current;
     return () => {
       callbacks.current.onPreview(null);
-      restoreFocus.current?.focus();
+      restore?.focus();
     };
   }, []);
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { formatDatabaseError } from './workbenchActions';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type {
   AppError,
   ConnectionConfig,
@@ -38,7 +38,7 @@ export function useDataSourceActions(
   projectScope: Pick<WorkbenchProject, 'projects'>,
   handlers: Pick<WorkbenchActionHandlers, 'gridResultIds' | 'syncTransaction'>,
 ) {
-  const { setTabs, tabsRef, publishTabs, active } = workspace.editor;
+  const { tabsRef, publishTabs, active } = workspace.editor;
   const {
     databaseSessions,
     profileId,
@@ -97,7 +97,6 @@ export function useDataSourceActions(
     selectedMetadata,
     setSchemaCache,
     schemaCacheRef,
-    schemaCache,
   } = workspace.sources;
   const { coldSessionTab, gridOperation, clearSessionResults } = workspace.results;
   const { closingRef, closing, projectGeneration } = workspace.projects;
@@ -172,7 +171,11 @@ export function useDataSourceActions(
       });
     if (!(await persist([...next.values()])) || generation !== projectGeneration.current)
       return false;
-    for (const profile of merged) if (!(await importProfileCredentials(profile))) return false;
+    for (const profile of merged) {
+      if (generation !== projectGeneration.current) return false;
+      if (!(await importProfileCredentials(profile)) || generation !== projectGeneration.current)
+        return false;
+    }
     return true;
   }
   async function saveProfile(profile: ImportedSource) {
@@ -248,6 +251,7 @@ export function useDataSourceActions(
     return true;
   }
   async function disconnectSourceSessions(id: string) {
+    const generation = projectGeneration.current;
     const owners = [...databaseSessions.current.entries()].filter(
       ([, state]) => state.profileId === id && state.connection,
     );
@@ -259,16 +263,20 @@ export function useDataSourceActions(
     }
     for (const [key, state] of owners) {
       const response = await sessionApi(key || null).disconnect();
+      if (generation !== projectGeneration.current) return false;
       if (!response.ok) {
         setConnectError(formatDatabaseError(response.error));
         return false;
       }
-      state.connection = null;
-      state.tunnel = null;
-      state.metadata = null;
-      state.profileId = null;
+      state.set('connection', null);
+      state.set('tunnel', null);
+      state.set('metadata', null);
+      state.set('profileId', null);
       state.profileIdRef.current = null;
       state.target.current = null;
+      state.transactionRef.current = idleTransaction;
+      state.set('transaction', idleTransaction);
+      state.drafts.current.clear();
       state.releases.current.clear();
       publishTabs((items) =>
         items.map((tab) => (consoleSessionKey(tab) === key ? coldSessionTab(tab, true) : tab)),
@@ -277,32 +285,37 @@ export function useDataSourceActions(
     return true;
   }
   async function removeProfile(id: string) {
-    if (!(await disconnectSourceSessions(id))) return false;
+    const generation = projectGeneration.current;
+    if (!(await disconnectSourceSessions(id)) || generation !== projectGeneration.current)
+      return false;
     const source = profilesRef.current.find((profile) => profile.id === id);
-    if (!source || !(await ensureCredentials(source))) return false;
+    if (!source || !(await ensureCredentials(source)) || generation !== projectGeneration.current)
+      return false;
     const remembered = rememberedCredentials(source);
     const deleted = await api.deleteCredentials(id);
+    if (generation !== projectGeneration.current) return false;
     if (!deleted.ok) {
       setConnectError(deleted.error.message);
       return false;
     }
     const saved = await persist(profilesRef.current.filter((profile) => profile.id !== id));
+    if (generation !== projectGeneration.current) return false;
     if (!saved) {
       await storeCredentials(source, remembered);
       return false;
     }
-    if (saved) {
-      setSchemaCache((previous) =>
-        Object.fromEntries(Object.entries(previous).filter(([key]) => key !== id)),
-      );
-      invalidateCredentials(id);
-      setTabs((previous) =>
-        previous.map((tab) =>
-          tab.dataSourceId === id ? { ...tab, dataSourceId: null, schemaName: null } : tab,
-        ),
-      );
-    }
-    return saved;
+    setSchemaCache((previous) => {
+      const next = Object.fromEntries(Object.entries(previous).filter(([key]) => key !== id));
+      schemaCacheRef.current = next;
+      return next;
+    });
+    invalidateCredentials(id);
+    publishTabs((previous) =>
+      previous.map((tab) =>
+        tab.dataSourceId === id ? { ...tab, dataSourceId: null, schemaName: null } : tab,
+      ),
+    );
+    return true;
   }
   function cacheSchema(id: string | null, schema: SchemaInfo, expectedTarget?: string) {
     const source = profilesRef.current.find((profile) => profile.id === id);
@@ -373,7 +386,10 @@ export function useDataSourceActions(
           const response = await api.introspectSource(sourceConfig(source), missing);
           if (!current()) return;
           if (!response.ok) {
-            setCatalogErrors((previous) => ({ ...previous, [key]: response.error.message }));
+            setCatalogErrors((previous) => ({
+              ...previous,
+              [key]: { sourceId, message: response.error.message },
+            }));
             return;
           }
           setSchemaCache((previous) => {
@@ -389,20 +405,24 @@ export function useDataSourceActions(
             schemaCacheRef.current = next;
             return next;
           });
-          for (const owner of databaseSessions.current.values())
+          for (const owner of databaseSessions.current.values()) {
+            const ownerTarget = owner.targetConfig();
             if (
               owner.profileId === sourceId &&
               owner.metadata &&
-              owner.target.current &&
-              serverIdentity(JSON.parse(owner.target.current) as ConnectionConfig) ===
-                serverIdentity(source.config)
+              ownerTarget &&
+              serverIdentity(ownerTarget) === serverIdentity(source.config)
             )
               owner.set('metadata', mergeCatalogDetails(owner.metadata, response.value));
+          }
         } catch {
           if (current())
             setCatalogErrors((previous) => ({
               ...previous,
-              [key]: 'Database details could not be loaded. Refresh this data source to retry.',
+              [key]: {
+                sourceId,
+                message: 'Database details could not be loaded. Refresh this data source to retry.',
+              },
             }));
         } finally {
           if (generation === projectGeneration.current)
@@ -413,6 +433,8 @@ export function useDataSourceActions(
       },
     );
   }
+  const loadCatalogDetailsRef = useRef(loadCatalogDetails);
+  loadCatalogDetailsRef.current = loadCatalogDetails;
   useEffect(() => {
     if (
       !active ||
@@ -423,17 +445,18 @@ export function useDataSourceActions(
       !projects.ready
     )
       return;
+    const sql = active.sql;
     const timer = setTimeout(() => {
-      const request = catalogForSql(active.sql, selectedMetadata);
-      if (request) void loadCatalogDetails(selectedSourceId, request);
+      const request = catalogForSql(sql, selectedMetadata);
+      if (request) void loadCatalogDetailsRef.current(selectedSourceId, request);
     }, 180);
     return () => clearTimeout(timer);
-  }, [active?.sql, active?.id, selectedSourceId, selectedMetadata, closing, projects.ready]);
+  }, [active, selectedSourceId, selectedMetadata, closing, projects.ready]);
   async function refreshSchema(id = profileId, complete = false) {
+    const generation = projectGeneration.current;
+    const targetSnapshot = sessionTarget.current;
     const source = profilesRef.current.find((profile) => profile.id === id);
-    const liveTarget = sessionTarget.current
-      ? (JSON.parse(sessionTarget.current) as ConnectionConfig)
-      : null;
+    const liveTarget = databaseSession.targetConfig();
     const target =
       source && liveTarget && serverIdentity(source.config) === serverIdentity(liveTarget)
         ? sessionIdentity(source.config)
@@ -443,6 +466,8 @@ export function useDataSourceActions(
     lastSchemaFailure.current = null;
     try {
       const response = await databaseApi.schema({ mode: complete ? 'full' : 'summary' });
+      if (generation !== projectGeneration.current || targetSnapshot !== sessionTarget.current)
+        return;
       if (response.ok) {
         setMetadata(response.value);
         if (target) cacheSchema(id, response.value, target);
@@ -451,12 +476,15 @@ export function useDataSourceActions(
         setStatusError(response.error.message);
       }
     } catch {
+      if (generation !== projectGeneration.current || targetSnapshot !== sessionTarget.current)
+        return;
       lastSchemaFailure.current = {
         message: 'Could not reach the database service. Try reconnecting.',
       };
       setStatusError(lastSchemaFailure.current.message);
     } finally {
-      setRefreshing(false);
+      if (generation === projectGeneration.current) setRefreshing(false);
+      else databaseSession.refreshing = false;
     }
   }
 
@@ -556,9 +584,7 @@ export function useDataSourceActions(
         return false;
       }
       cacheSchema(id, response.value, sessionIdentity(source.config));
-      const live = sessionTarget.current
-        ? (JSON.parse(sessionTarget.current) as ConnectionConfig)
-        : null;
+      const live = databaseSession.targetConfig();
       if (
         profileIdRef.current === id &&
         live &&
@@ -595,14 +621,23 @@ export function useDataSourceActions(
         },
       };
       if (!(await persist([...profilesRef.current, duplicate]))) {
-        setStatusError('The data source could not be duplicated.');
+        if (generation === projectGeneration.current)
+          setStatusError('The data source could not be duplicated.');
         return;
       }
       if (generation !== projectGeneration.current) return;
-      if (!(await storeCredentials(duplicate, rememberedCredentials(source)))) return;
-      const cached = schemaCache[id];
+      if (
+        !(await storeCredentials(duplicate, rememberedCredentials(source))) ||
+        generation !== projectGeneration.current
+      )
+        return;
+      const cached = schemaCacheRef.current[id];
       if (matchesSessionIdentity(cached?.target, source.config))
-        setSchemaCache((previous) => ({ ...previous, [duplicate.id]: cached }));
+        setSchemaCache((previous) => {
+          const next = { ...previous, [duplicate.id]: cached };
+          schemaCacheRef.current = next;
+          return next;
+        });
     } finally {
       sourceMutation.current = false;
       setSourceSaving(false);
@@ -659,11 +694,11 @@ export function useDataSourceActions(
           (item) => item.schema !== table.schema || item.name !== table.name,
         );
         if (response.value) tables.push(response.value);
-        return { ...previous, [id]: { ...cached, schema: { ...cached.schema, tables } } };
+        const next = { ...previous, [id]: { ...cached, schema: { ...cached.schema, tables } } };
+        schemaCacheRef.current = next;
+        return next;
       });
-      const live = sessionTarget.current
-        ? (JSON.parse(sessionTarget.current) as ConnectionConfig)
-        : null;
+      const live = databaseSession.targetConfig();
       if (
         profileIdRef.current === id &&
         live &&
@@ -720,8 +755,10 @@ export function useDataSourceActions(
     }
   }
   async function connect(nextConfig: ConnectionConfig, id: string | null, preserveRows = false) {
+    const generation = projectGeneration.current;
     lastConnectFailure.current = null;
     if (!gridOperation.current && transactionRef.current.state !== 'idle') await syncTransaction();
+    if (generation !== projectGeneration.current) return false;
     if (
       gridDrafts.current.size ||
       transactionRef.current.state !== 'idle' ||
@@ -735,6 +772,7 @@ export function useDataSourceActions(
     setSshHostKey(null);
     try {
       const response = await databaseApi.connect(nextConfig);
+      if (generation !== projectGeneration.current) return false;
       if (!response.ok) {
         lastConnectFailure.current = response.error;
         setConnectError(connectionErrorText(response.error, nextConfig));
@@ -771,21 +809,26 @@ export function useDataSourceActions(
       });
       publishTabs((items) => clearSessionResults(items, preserveRows));
       await refreshSchema(id);
+      if (generation !== projectGeneration.current) return false;
       await syncTransaction();
-      return true;
+      return generation === projectGeneration.current;
     } catch {
+      if (generation !== projectGeneration.current) return false;
       lastConnectFailure.current = {
         message: 'Could not reach the database service. Restart BirdSQL and try again.',
       };
       setConnectError(lastConnectFailure.current.message);
       return false;
     } finally {
-      setConnecting(false);
+      if (generation === projectGeneration.current) setConnecting(false);
+      else databaseSession.connecting = false;
     }
   }
 
   async function disconnect(reportConnectionError = false, preserveRows = false) {
+    const generation = projectGeneration.current;
     if (!gridOperation.current && transactionRef.current.state !== 'idle') await syncTransaction();
+    if (generation !== projectGeneration.current) return false;
     if (
       gridDrafts.current.size ||
       transactionRef.current.state !== 'idle' ||
@@ -797,6 +840,7 @@ export function useDataSourceActions(
       return false;
     }
     const response = await databaseApi.disconnect();
+    if (generation !== projectGeneration.current) return false;
     if (!response.ok) {
       setStatusError(response.error.message);
       if (reportConnectionError) setConnectError(response.error.message);

@@ -564,3 +564,71 @@ async fn sql_commit_rollback_and_case_expressions_reconcile_pending_work_without
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn submit_grid_clears_stale_notices_and_dead_idle_control_recovers() {
+    let (fixture, service) = PostgresFixture::start().await;
+    service
+        .execute("CREATE TABLE notice_probe (id integer PRIMARY KEY, note text); INSERT INTO notice_probe VALUES (1, 'a')".into())
+        .await
+        .unwrap();
+    let table = service
+        .open_table("public".into(), "notice_probe".into())
+        .await
+        .unwrap();
+    let with_notice = service
+        .execute("DO $$ BEGIN RAISE NOTICE 'stale-prior-notice'; END $$".into())
+        .await
+        .unwrap();
+    assert!(!with_notice.notices.is_empty());
+
+    let updated = service
+        .submit_grid(
+            token(&table),
+            vec![GridChange::Update {
+                row: 0,
+                values: vec![value(1, "b")],
+            }],
+        )
+        .await
+        .unwrap();
+    assert!(
+        !updated
+            .notices
+            .iter()
+            .any(|n| n.contains("stale-prior-notice")),
+        "{:?}",
+        updated.notices
+    );
+    service.finish_transaction(true).await.unwrap();
+
+    let query_pid: i32 = service
+        .execute("SELECT pg_backend_pid()".into())
+        .await
+        .unwrap()
+        .statements[0]
+        .rows[0][0]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let observer = DatabaseService::default();
+    observer.connect(fixture.config.clone()).await.unwrap();
+    let terminated = observer
+        .execute(format!(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND pid <> {query_pid} AND application_name LIKE 'BirdSQL%'"
+        ))
+        .await
+        .unwrap();
+    assert!(!terminated.statements[0].rows.is_empty());
+    observer.disconnect().await.unwrap();
+
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    service.connect(fixture.config.clone()).await.unwrap();
+    let rows = service
+        .execute("SELECT note FROM notice_probe WHERE id = 1".into())
+        .await
+        .unwrap();
+    assert_eq!(rows.statements[0].rows[0][0], json!("b"));
+    service.disconnect().await.unwrap();
+}

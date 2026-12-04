@@ -17,11 +17,21 @@ export interface SqlDocumentAnalysis {
 }
 const documents = new WeakMap<EditorState, SqlDocumentAnalysis>();
 
+const DOLLAR_DELIMITER = /\$(?:[a-zA-Z_\u0080-\uffff][a-zA-Z_0-9\u0080-\uffff]*)?\$/y;
+const IDENTIFIER_TOKEN = /[a-zA-Z_\u0080-\uffff][a-zA-Z_0-9$\u0080-\uffff]*/y;
+
 export function sqlLexicalDiagnostics(doc: string): SqlDiagnostic[] {
   const diagnostics: SqlDiagnostic[] = [];
   const brackets: { character: string; from: number }[] = [];
-  const add = (from: number, message: string) =>
-    diagnostics.push({ from, to: Math.min(doc.length, from + 1), message, severity: 'warning' });
+  const add = (from: number, message: string) => {
+    const width = (doc.codePointAt(from) ?? 0) > 0xffff ? 2 : 1;
+    diagnostics.push({
+      from,
+      to: Math.min(doc.length, from + width),
+      message,
+      severity: 'warning',
+    });
+  };
   for (let at = 0; at < doc.length && diagnostics.length < 100; at++) {
     const start = at;
     if (doc.startsWith('--', at)) {
@@ -73,9 +83,8 @@ export function sqlLexicalDiagnostics(doc: string): SqlDiagnostic[] {
       continue;
     }
     if (doc[at] === '$' && (at === 0 || !/[\w$\u0080-\uffff]/.test(doc[at - 1]))) {
-      const delimiter = /^\$(?:[a-zA-Z_\u0080-\uffff][a-zA-Z_0-9\u0080-\uffff]*)?\$/.exec(
-        doc.slice(at),
-      )?.[0];
+      DOLLAR_DELIMITER.lastIndex = at;
+      const delimiter = DOLLAR_DELIMITER.exec(doc)?.[0];
       if (delimiter) {
         const end = doc.indexOf(delimiter, at + delimiter.length);
         if (end < 0) {
@@ -146,9 +155,8 @@ function scannedStatements(doc: string): StatementRange[] {
     }
     if (from < 0) from = position;
     if (/[a-zA-Z_\u0080-\uffff]/.test(character)) {
-      const token = /^[a-zA-Z_\u0080-\uffff][a-zA-Z_0-9$\u0080-\uffff]*/.exec(
-        doc.slice(position),
-      )![0];
+      IDENTIFIER_TOKEN.lastIndex = position;
+      const token = IDENTIFIER_TOKEN.exec(doc)![0];
       const keyword = token.toUpperCase();
       if (pendingBegin && keyword === 'ATOMIC') atomicDepth++;
       else if (atomicDepth && keyword === 'CASE') caseDepth++;
@@ -182,9 +190,8 @@ function scannedStatements(doc: string): StatementRange[] {
       continue;
     }
     if (character === '$' && (position === 0 || !/[\w$\u0080-\uffff]/.test(doc[position - 1]))) {
-      const delimiter = /^\$(?:[a-zA-Z_\u0080-\uffff][a-zA-Z_0-9\u0080-\uffff]*)?\$/.exec(
-        doc.slice(position),
-      )?.[0];
+      DOLLAR_DELIMITER.lastIndex = position;
+      const delimiter = DOLLAR_DELIMITER.exec(doc)?.[0];
       if (delimiter) {
         const end = doc.indexOf(delimiter, position + delimiter.length);
         position = end < 0 ? doc.length : end + delimiter.length;

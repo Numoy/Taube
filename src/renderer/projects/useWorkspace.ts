@@ -144,6 +144,7 @@ export function useWorkspace(
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
+    const seq = reloadSequence;
     void listen('projects-changed', () => {
       if (!disposed) void reloadProjects();
     }).then((stop) => {
@@ -152,7 +153,7 @@ export function useWorkspace(
     });
     return () => {
       disposed = true;
-      reloadSequence.current++;
+      seq.current++;
       reloadPending.current = false;
       unlisten?.();
     };
@@ -172,16 +173,33 @@ export function useWorkspace(
 
   const saveProfiles = useCallback(
     async (profiles: ImportedSource[]): Promise<Reply<ImportedSource[]>> => {
+      if (transitionRef.current)
+        return { ok: false, error: { message: 'Projects are switching. Try again.' } };
       clearTimeout(timer.current);
       const next = capture(profiles);
       if (!next) return { ok: false, error: { message: 'Projects are not available yet.' } };
+      const projectId = next.activeProjectId;
       const response = await enqueue(next);
       if (!response.ok) return response;
-      publish(next);
+      const saved = response.value.projects.find((project) => project.id === projectId);
+      if (!saved || transitionRef.current || workspaceRef.current?.activeProjectId !== projectId)
+        return {
+          ok: false,
+          error: { message: 'The active project changed while saving data sources.' },
+        };
+      const latest = workspaceRef.current;
+      const snapshot = snapshotRef.current;
+      publish({
+        ...response.value,
+        projects: response.value.projects.map((project) =>
+          project.id === latest.activeProjectId
+            ? { ...project, ...snapshot, profiles: saved.profiles }
+            : project,
+        ),
+      });
       return {
         ok: true,
-        value: response.value.projects.find((project) => project.id === next.activeProjectId)!
-          .profiles,
+        value: saved.profiles,
       };
     },
     [capture, enqueue, publish],

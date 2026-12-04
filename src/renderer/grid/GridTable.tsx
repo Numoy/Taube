@@ -52,8 +52,8 @@ interface GridTableProps {
   setContext(menu: { x: number; y: number } | null): void;
   startEdit(row: GridDisplayRow, column: number, expanded?: boolean): void;
   changeDraft(next: GridDraft, record?: boolean): void;
-  changeCell(value: GridValue): void;
-  setEditor(value: CellEditor | null | ((previous: CellEditor | null) => CellEditor | null)): void;
+  changeCell(value: GridValue, record?: boolean): void;
+  finishEditor(cancel?: boolean, restoreFocus?: boolean): boolean | undefined;
   addRow(): void;
 }
 
@@ -94,9 +94,11 @@ export function GridTable({
   startEdit,
   changeDraft,
   changeCell,
-  setEditor,
+  finishEditor,
   addRow,
 }: GridTableProps) {
+  const firstRenderedRow = rowSlots.find((slot) => !slot.gap)?.index ?? 0;
+  const firstRenderedColumn = visibleColumns[columnSlots.find((slot) => !slot.gap)?.index ?? 0];
   return (
     <div className="result-grid editable-grid" ref={viewportRef}>
       <div style={{ minHeight: (rows.length + 1) * rowHeight }}>
@@ -260,7 +262,10 @@ export function GridTable({
                           else cellsRef.current.delete(key);
                         }}
                         tabIndex={
-                          active || (!cell && rowIndex === 0 && columnIndex === visibleColumns[0])
+                          active ||
+                          (!cell &&
+                            rowIndex === firstRenderedRow &&
+                            columnIndex === firstRenderedColumn)
                             ? 0
                             : -1
                         }
@@ -340,6 +345,7 @@ export function GridTable({
                                     { kind: 'value', value: event.target.value },
                                     statement.rows,
                                   ),
+                                  false,
                                 );
                             }}
                             onDoubleClick={(event) => event.stopPropagation()}
@@ -351,11 +357,7 @@ export function GridTable({
                                 )
                               )
                                 return;
-                              setEditor((previous) =>
-                                previous?.row === row.id && previous.column === columnIndex
-                                  ? null
-                                  : previous,
-                              );
+                              finishEditor(false, false);
                             }}
                           >
                             {(value.kind !== 'value' ||
@@ -377,7 +379,7 @@ export function GridTable({
                             placeholder={value.kind === 'value' ? undefined : gridValueText(value)}
                             onFocus={(event) => event.currentTarget.select()}
                             onChange={(event) =>
-                              changeCell({ kind: 'value', value: event.target.value })
+                              changeCell({ kind: 'value', value: event.target.value }, false)
                             }
                             onBlur={(event) => {
                               if (
@@ -387,11 +389,7 @@ export function GridTable({
                                 )
                               )
                                 return;
-                              setEditor((previous) =>
-                                previous?.row === row.id && previous.column === columnIndex
-                                  ? null
-                                  : previous,
-                              );
+                              finishEditor(false, false);
                             }}
                           />
                         ) : (

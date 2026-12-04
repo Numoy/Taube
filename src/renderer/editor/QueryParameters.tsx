@@ -2,7 +2,18 @@ import { useState } from 'react';
 import { bindSqlParameters, type ParameterBinding, type ParameterMode } from './sqlParameters';
 import { useDialogFocus } from '../components/useDialogFocus';
 
+const MAX_REMEMBERED_PARAMETERS = 200;
 const remembered = new Map<string, ParameterBinding>();
+
+function rememberParameter(key: string, binding: ParameterBinding) {
+  if (remembered.has(key)) remembered.delete(key);
+  remembered.set(key, binding);
+  while (remembered.size > MAX_REMEMBERED_PARAMETERS) {
+    const oldest = remembered.keys().next().value;
+    if (oldest === undefined) break;
+    remembered.delete(oldest);
+  }
+}
 
 interface Props {
   sql: string;
@@ -29,7 +40,7 @@ export function QueryParameters({ sql, names, scope, onCancel, onRun }: Props) {
   );
   function run() {
     if (incomplete) return;
-    for (const name of names) remembered.set(`${scope}\n${name}`, bindings[name]);
+    for (const name of names) rememberParameter(`${scope}\n${name}`, bindings[name]);
     onRun(bindSqlParameters(sql, bindings));
   }
   return (

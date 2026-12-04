@@ -259,7 +259,33 @@ pub(crate) async fn export_csv<R: Runtime>(
             return Ok(false);
         };
         let path = destination.into_path().map_err(|error| error.to_string())?;
-        std::fs::write(path, csv).map_err(|error| error.to_string())?;
+        if let Ok(metadata) = std::fs::symlink_metadata(&path)
+            && (metadata.file_type().is_symlink() || !metadata.is_file())
+        {
+            return Err("Select a regular CSV file destination.".into());
+        }
+        let parent = path
+            .parent()
+            .ok_or_else(|| "Select a CSV destination folder.".to_string())?;
+        let mut staging = tempfile::Builder::new();
+        staging.prefix(".birdsql-csv-");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            staging.permissions(std::fs::Permissions::from_mode(0o666));
+        }
+        let mut temporary = staging
+            .tempfile_in(parent)
+            .map_err(|error| error.to_string())?;
+        use std::io::Write;
+        temporary
+            .as_file_mut()
+            .write_all(csv.as_bytes())
+            .and_then(|()| temporary.as_file().sync_all())
+            .map_err(|error| error.to_string())?;
+        temporary
+            .persist(&path)
+            .map_err(|error| error.to_string())?;
         Ok(true)
     })
     .await

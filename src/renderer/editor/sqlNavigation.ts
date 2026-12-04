@@ -376,7 +376,12 @@ function routineSymbols(
         const position = named[at]
           ? parameters.findIndex((parameter) => parameter.name === named[at])
           : Math.min(at, parameters.length - 1);
-        if (position < 0 || seen.has(position) || !parameters[position]) return [];
+        if (position < 0 || !parameters[position]) return [];
+        if (seen.has(position)) {
+          if (named[at] || parameters[position].mode !== 'variadic' || variadic) return [];
+          arranged.push(types[at]);
+          continue;
+        }
         seen.add(position);
         arranged[position] = types[at];
       }

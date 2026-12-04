@@ -313,8 +313,8 @@ pub fn load(
     }
 }
 
-#[cfg(target_os = "macos")]
-pub fn save(
+fn save_into(
+    store: &impl CredentialStore,
     app: &str,
     project: &str,
     profile: &str,
@@ -323,8 +323,8 @@ pub fn save(
 ) -> Result<(), String> {
     let (service, account) = keychain_identity(app, project, profile)?;
     let secrets = if config.credential_sources.is_some() {
-        let previous = match Keychain.read(&service, &account)? {
-            Some(bytes) => decode(&bytes, config)?,
+        let previous = match store.read(&service, &account)? {
+            Some(bytes) => decode(&bytes, config).unwrap_or_default(),
             None => CredentialSecrets::default(),
         };
         preserve_linked(config, secrets, previous)
@@ -335,9 +335,20 @@ pub fn save(
     let stored: StoredCredentials = serde_json::from_slice(&bytes)
         .map_err(|_| "Cannot encode the Keychain credentials.".to_string())?;
     if stored.secrets == CredentialSecrets::default() {
-        return delete(app, project, profile);
+        return store.remove(&service, &account);
     }
-    Keychain.write(&service, &account, &bytes)
+    store.write(&service, &account, &bytes)
+}
+
+#[cfg(target_os = "macos")]
+pub fn save(
+    app: &str,
+    project: &str,
+    profile: &str,
+    config: &ConnectionConfig,
+    secrets: CredentialSecrets,
+) -> Result<(), String> {
+    save_into(&Keychain, app, project, profile, config, secrets)
 }
 
 #[cfg(target_os = "macos")]

@@ -73,9 +73,18 @@ export function ClaudeTerminal({
         ) ?? Promise.resolve()
       );
     }
+    function detach() {
+      observer?.disconnect();
+      observer = undefined;
+      themeObserver?.disconnect();
+      themeObserver = undefined;
+      pane?.removeEventListener('birdsql-terminal-edit', edit);
+      window.removeEventListener('pagehide', pageExit);
+    }
     function end(reason = '') {
       if (!live) return;
       live = false;
+      detach();
       if (term) term.options.disableStdin = true;
       setStatus('ending');
       setMessage(reason);
@@ -209,7 +218,10 @@ export function ClaudeTerminal({
     }
     stop.current = end;
     const pageExit = () => {
+      if (!live) return;
       live = false;
+      detach();
+      if (attached) setStatus('ended');
       void closeNative().catch(() => {});
     };
     pane.addEventListener('birdsql-terminal-edit', edit);
@@ -218,10 +230,6 @@ export function ClaudeTerminal({
     return () => {
       attached = false;
       pageExit();
-      observer?.disconnect();
-      themeObserver?.disconnect();
-      pane.removeEventListener('birdsql-terminal-edit', edit);
-      window.removeEventListener('pagehide', pageExit);
       term?.dispose();
     };
   }, [attempt, ready, revision]);

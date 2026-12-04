@@ -39,19 +39,21 @@ impl Drop for CatalogLease {
             return;
         };
         let connection = self.connection.clone();
-        tokio::spawn(async move {
-            if !matches!(
-                timeout(
-                    METADATA_TIMEOUT,
-                    connection.control.client.batch_execute("ROLLBACK")
-                )
-                .await,
-                Ok(Ok(()))
-            ) {
-                connection.control.driver.abort();
-            }
-            drop(operation);
-        });
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                if !matches!(
+                    timeout(
+                        METADATA_TIMEOUT,
+                        connection.control.client.batch_execute("ROLLBACK")
+                    )
+                    .await,
+                    Ok(Ok(()))
+                ) {
+                    connection.control.driver.abort();
+                }
+                drop(operation);
+            });
+        }
     }
 }
 
@@ -220,15 +222,27 @@ impl DatabaseService {
     }
 }
 
-pub(super) async fn introspect(connection: &Connected) -> Result<SchemaInfo, AppError> {
-    let search_path: Vec<String> = connection
+pub(super) async fn session_search_path(connection: &Connected) -> Result<Vec<String>, AppError> {
+    if let Ok(row) = connection
         .query
         .client
-        .query_one("SELECT current_schemas(false)::text[]", &[])
+        .query_one("SELECT pg_catalog.current_schemas(false)::text[]", &[])
+        .await
+    {
+        return Ok(row.get(0));
+    }
+    Ok(connection
+        .control
+        .client
+        .query_one("SELECT pg_catalog.current_schemas(false)::text[]", &[])
         .await?
-        .get(0);
+        .get(0))
+}
+
+pub(super) async fn introspect(connection: &Connected) -> Result<SchemaInfo, AppError> {
+    let search_path = session_search_path(connection).await?;
     let schemas = connection.control.client.query(
-        "SELECT nspname::text FROM pg_catalog.pg_namespace WHERE nspname NOT IN ('pg_catalog', 'information_schema') AND nspname NOT LIKE 'pg_toast%' AND nspname NOT LIKE 'pg_temp_%' AND has_schema_privilege(oid, 'USAGE') ORDER BY nspname", &[],
+        "SELECT nspname::text FROM pg_catalog.pg_namespace WHERE nspname NOT IN ('pg_catalog', 'information_schema') AND nspname NOT LIKE 'pg_toast%' AND nspname NOT LIKE 'pg_temp_%' AND pg_catalog.has_schema_privilege(oid, 'USAGE') ORDER BY nspname", &[],
     ).await?.iter().map(|row| row.get(0)).collect();
     let tables = introspect_relations(connection, None).await?;
     let routines = connection.control.client.query(
@@ -236,8 +250,8 @@ pub(super) async fn introspect(connection: &Connected) -> Result<SchemaInfo, App
         COALESCE(pg_catalog.pg_get_function_result(p.oid), 'void'), p.prokind::text FROM pg_catalog.pg_proc p
         JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg_toast%'
-        AND n.nspname NOT LIKE 'pg_temp_%' AND has_schema_privilege(n.oid, 'USAGE')
-        AND has_function_privilege(p.oid, 'EXECUTE')
+        AND n.nspname NOT LIKE 'pg_temp_%' AND pg_catalog.has_schema_privilege(n.oid, 'USAGE')
+        AND pg_catalog.has_function_privilege(p.oid, 'EXECUTE')
         AND (n.nspname <> 'pg_catalog' OR p.prokind IN ('f', 'a', 'w'))
         ORDER BY n.nspname, p.proname, p.oid", &[],
     ).await?.iter().map(|row| RoutineInfo {
@@ -248,21 +262,21 @@ pub(super) async fn introspect(connection: &Connected) -> Result<SchemaInfo, App
     }).collect();
     let foreign_keys = connection.control.client.query(
         "SELECT ns.nspname::text, rel.relname::text,
-        array_agg(src.attname::text ORDER BY keys.ordinality),
+        pg_catalog.array_agg(src.attname::text ORDER BY keys.ordinality),
         target_ns.nspname::text, target.relname::text,
-        array_agg(dst.attname::text ORDER BY keys.ordinality)
+        pg_catalog.array_agg(dst.attname::text ORDER BY keys.ordinality)
         FROM pg_catalog.pg_constraint fk
         JOIN pg_catalog.pg_class rel ON rel.oid = fk.conrelid
         JOIN pg_catalog.pg_namespace ns ON ns.oid = rel.relnamespace
         JOIN pg_catalog.pg_class target ON target.oid = fk.confrelid
         JOIN pg_catalog.pg_namespace target_ns ON target_ns.oid = target.relnamespace
-        CROSS JOIN LATERAL unnest(fk.conkey, fk.confkey) WITH ORDINALITY AS keys(src, dst, ordinality)
+        CROSS JOIN LATERAL ROWS FROM (pg_catalog.unnest(fk.conkey), pg_catalog.unnest(fk.confkey)) WITH ORDINALITY AS keys(src, dst, ordinality)
         JOIN pg_catalog.pg_attribute src ON src.attrelid = rel.oid AND src.attnum = keys.src
         JOIN pg_catalog.pg_attribute dst ON dst.attrelid = target.oid AND dst.attnum = keys.dst
         WHERE fk.contype = 'f'
         AND ns.nspname NOT IN ('pg_catalog', 'information_schema')
         AND ns.nspname NOT LIKE 'pg_toast%' AND ns.nspname NOT LIKE 'pg_temp_%'
-        AND has_schema_privilege(ns.oid, 'USAGE') AND has_schema_privilege(target_ns.oid, 'USAGE')
+        AND pg_catalog.has_schema_privilege(ns.oid, 'USAGE') AND pg_catalog.has_schema_privilege(target_ns.oid, 'USAGE')
         GROUP BY fk.oid, ns.nspname, rel.relname, target_ns.nspname, target.relname
         ORDER BY ns.nspname, rel.relname, fk.oid", &[],
     ).await?.iter().map(|row| ForeignKeyInfo {
@@ -277,8 +291,8 @@ pub(super) async fn introspect(connection: &Connected) -> Result<SchemaInfo, App
         FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
         LEFT JOIN pg_catalog.pg_class c ON c.oid = t.typrelid
         WHERE n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg_toast%'
-        AND n.nspname NOT LIKE 'pg_temp_%' AND has_schema_privilege(n.oid, 'USAGE')
-        AND has_type_privilege(t.oid, 'USAGE') AND t.typisdefined
+        AND n.nspname NOT LIKE 'pg_temp_%' AND pg_catalog.has_schema_privilege(n.oid, 'USAGE')
+        AND pg_catalog.has_type_privilege(t.oid, 'USAGE') AND t.typisdefined
         AND (t.typelem = 0 OR t.typlen <> -1) AND (t.typtype <> 'c' OR c.relkind = 'c')
         ORDER BY n.nspname, t.typname", &[],
     ).await?.iter().map(|row| DatabaseTypeInfo {
@@ -303,10 +317,10 @@ pub(super) async fn introspect_relations(
         a.attname::text, pg_catalog.format_type(a.atttypid, a.atttypmod),
         NOT a.attnotnull,
         EXISTS (SELECT 1 FROM pg_catalog.pg_constraint pk WHERE pk.conrelid = a.attrelid AND pk.contype = 'p' AND a.attnum = ANY(pk.conkey)),
-        NULLIF(left(pg_catalog.obj_description(c.oid, 'pg_class'), 1024), '') ||
-            CASE WHEN length(pg_catalog.obj_description(c.oid, 'pg_class')) > 1024 THEN '…' ELSE '' END,
-        NULLIF(left(pg_catalog.col_description(c.oid, a.attnum), 1024), '') ||
-            CASE WHEN length(pg_catalog.col_description(c.oid, a.attnum)) > 1024 THEN '…' ELSE '' END,
+        NULLIF(pg_catalog.left(pg_catalog.obj_description(c.oid, 'pg_class'), 1024), '') ||
+            CASE WHEN pg_catalog.length(pg_catalog.obj_description(c.oid, 'pg_class')) > 1024 THEN '…' ELSE '' END,
+        NULLIF(pg_catalog.left(pg_catalog.col_description(c.oid, a.attnum), 1024), '') ||
+            CASE WHEN pg_catalog.length(pg_catalog.col_description(c.oid, a.attnum)) > 1024 THEN '…' ELSE '' END,
         ARRAY(
             WITH RECURSIVE column_type(oid, depth) AS (
                 SELECT a.atttypid, 0
@@ -325,7 +339,7 @@ pub(super) async fn introspect_relations(
         WHERE c.relkind IN ('r', 'v', 'm', 'f', 'p')
         AND n.nspname NOT IN ('pg_catalog', 'information_schema')
         AND n.nspname NOT LIKE 'pg_toast%' AND n.nspname NOT LIKE 'pg_temp_%'
-        AND has_schema_privilege(n.oid, 'USAGE')";
+        AND pg_catalog.has_schema_privilege(n.oid, 'USAGE')";
     let scoped = if relation.is_some() {
         " AND n.nspname::text = $1 AND c.relname::text = $2"
     } else {

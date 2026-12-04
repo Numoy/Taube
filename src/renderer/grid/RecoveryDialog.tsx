@@ -22,6 +22,13 @@ export function RecoveryDialog({
         role="dialog"
         aria-modal="true"
         aria-label="Recovered row edits"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+          }
+        }}
       >
         <h2>Recovered row edits</h2>
         <p>

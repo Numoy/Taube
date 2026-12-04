@@ -82,7 +82,13 @@ export function QueryAssistant({
 }) {
   const dialog = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<AssistantStatus | null>(null);
-  const [modelId, setModelId] = useState(() => localStorage.getItem('birdsql-local-model') ?? '');
+  const [modelId, setModelId] = useState(() => {
+    try {
+      return localStorage.getItem('birdsql-local-model') ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [prompt, setPrompt] = useState('');
   const [mode, setMode] = useState<AssistantMode>(initialMode);
   const [automatic, setAutomatic] = useState(true);
@@ -230,64 +236,82 @@ export function QueryAssistant({
       } catch {
         activity.update(job, { phase: 'Downloading model; progress unavailable' });
       }
-    }
-    const reply =
-      kind === 'download'
-        ? await api.downloadAssistantModel(id, model.id)
-        : kind === 'remove'
-          ? await api.removeAssistantModel(id, model.id)
-          : await api.generateQuery(
-              id,
-              model.id,
-              assistantRequest(
-                effectivePrompt,
-                mode === 'explain' && !connectionId ? null : schema,
-                selected,
-                includeSql || mode !== 'generate' ? currentSql : null,
-                connectionId,
-                automatic,
-                mode,
-                errorContext,
-              ),
-            );
-    stopProgress?.();
-    if (job && activity) {
-      if (reply.ok)
-        activity.finish(job, { detail: 'Model downloaded and verified. Available offline.' });
-      else if (canceled.current) activity.canceled(job);
-      else activity.fail(job, reply.error.message);
-    }
-    if (!alive.current || pending.current !== id) return;
-    pending.current = null;
-    setOperation(null);
-    setCanceling(false);
-    if (canceled.current && kind === 'generate') setError('Generation canceled.');
-    else if (!reply.ok)
-      setError(
-        [
-          reply.error.message,
-          reply.error.code ? `(${reply.error.code})` : null,
-          reply.error.detail,
-          reply.error.hint,
-        ]
-          .filter(Boolean)
-          .join(' '),
-      );
-    else if (kind === 'generate') {
-      const value = reply.value as QuerySuggestion;
-      if (mode === 'explain' && !value.explanation?.trim())
-        setError('The model did not return an explanation. Try a shorter SQL selection.');
-      else {
-        setSuggestion(value);
-        setAccepted(
-          new Set(
-            reviewing ? assistantChanges(currentSql, value.sql).map((change) => change.id) : [],
-          ),
-        );
+      if (!alive.current) {
+        stopProgress?.();
+        activity.canceled(job);
+        pending.current = null;
+        return;
       }
     }
-    const fresh = await api.assistantStatus();
-    if (alive.current && fresh.ok) setStatus(fresh.value);
+    try {
+      const reply =
+        kind === 'download'
+          ? await api.downloadAssistantModel(id, model.id)
+          : kind === 'remove'
+            ? await api.removeAssistantModel(id, model.id)
+            : await api.generateQuery(
+                id,
+                model.id,
+                assistantRequest(
+                  effectivePrompt,
+                  mode === 'explain' && !connectionId ? null : schema,
+                  selected,
+                  includeSql || mode !== 'generate' ? currentSql : null,
+                  connectionId,
+                  automatic,
+                  mode,
+                  errorContext,
+                ),
+              );
+      if (job && activity) {
+        if (reply.ok)
+          activity.finish(job, { detail: 'Model downloaded and verified. Available offline.' });
+        else if (canceled.current) activity.canceled(job);
+        else activity.fail(job, reply.error.message);
+      }
+      if (!alive.current || pending.current !== id) return;
+      if (canceled.current && kind === 'generate') setError('Generation canceled.');
+      else if (!reply.ok)
+        setError(
+          [
+            reply.error.message,
+            reply.error.code ? `(${reply.error.code})` : null,
+            reply.error.detail,
+            reply.error.hint,
+          ]
+            .filter(Boolean)
+            .join(' '),
+        );
+      else if (kind === 'generate') {
+        const value = reply.value as QuerySuggestion;
+        if (mode === 'explain' && !value.explanation?.trim())
+          setError('The model did not return an explanation. Try a shorter SQL selection.');
+        else {
+          setSuggestion(value);
+          setAccepted(
+            new Set(
+              reviewing ? assistantChanges(currentSql, value.sql).map((change) => change.id) : [],
+            ),
+          );
+        }
+      }
+      const fresh = await api.assistantStatus();
+      if (alive.current && fresh.ok) setStatus(fresh.value);
+    } catch (failure) {
+      const message =
+        failure instanceof Error ? failure.message : 'The assistant request could not finish.';
+      if (job && activity) activity.fail(job, message);
+      if (alive.current && pending.current === id) setError(message);
+    } finally {
+      stopProgress?.();
+      if (pending.current === id) {
+        pending.current = null;
+        if (alive.current) {
+          setOperation(null);
+          setCanceling(false);
+        }
+      }
+    }
   }
   async function connectSource() {
     if (pending.current || connectionPending.current) return;
@@ -325,7 +349,9 @@ export function QueryAssistant({
   }
   function changeModel(value: string) {
     setModelId(value);
-    localStorage.setItem('birdsql-local-model', value);
+    try {
+      localStorage.setItem('birdsql-local-model', value);
+    } catch {}
     setSuggestion(null);
     setError('');
   }

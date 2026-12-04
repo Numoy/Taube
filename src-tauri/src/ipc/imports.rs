@@ -7,8 +7,31 @@ use crate::{
     projects::{self, ProjectWorkspace},
     windows::ProjectWindows,
 };
-use tauri::{State, WebviewWindow};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::{Runtime, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
+
+#[derive(Default)]
+pub(crate) struct DiscoveredDataGripPaths(Mutex<HashSet<PathBuf>>);
+
+fn normalized_import_path(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_owned())
+}
+
+impl DiscoveredDataGripPaths {
+    fn allow(&self, path: &Path) {
+        if let Ok(mut paths) = self.0.lock() {
+            paths.insert(normalized_import_path(path));
+        }
+    }
+
+    fn is_allowed(&self, path: &Path) -> bool {
+        let candidate = normalized_import_path(path);
+        self.0.lock().is_ok_and(|paths| paths.contains(&candidate))
+    }
+}
 
 #[tauri::command]
 pub(crate) async fn import_datagrip_credentials(
@@ -103,10 +126,20 @@ pub fn import_all_datagrip_projects() -> Result<datagrip_batch::BatchImportStatu
 }
 
 #[tauri::command]
-pub(crate) async fn discover_datagrip() -> Result<Vec<ConfigurationCandidate>, String> {
-    tauri::async_runtime::spawn_blocking(datagrip::discover_datagrip)
-        .await
-        .map_err(|error| error.to_string())?
+pub(crate) async fn discover_datagrip<R: Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Vec<ConfigurationCandidate>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let candidates = datagrip::discover_datagrip()?;
+        if let Some(discovered) = tauri::Manager::try_state::<DiscoveredDataGripPaths>(&app) {
+            for candidate in &candidates {
+                discovered.allow(Path::new(&candidate.path));
+            }
+        }
+        Ok(candidates)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -117,14 +150,31 @@ pub(crate) async fn import_datagrip_xml(xml: String) -> Result<ImportResult, Str
 }
 
 #[tauri::command]
-pub(crate) async fn import_datagrip_file(
-    app: tauri::AppHandle,
+pub(crate) async fn import_datagrip_file<R: Runtime>(
+    app: tauri::AppHandle<R>,
     path: Option<String>,
 ) -> Result<Option<ImportResult>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let path = match path {
-            Some(path) => std::path::PathBuf::from(path),
+            Some(path) => {
+                let candidate = PathBuf::from(path);
+                let allowed = tauri::Manager::try_state::<DiscoveredDataGripPaths>(&app)
+                    .is_some_and(|discovered| discovered.is_allowed(&candidate));
+                if !allowed {
+                    return Err("Choose the DataGrip configuration file again.".into());
+                }
+                candidate
+            }
             None => {
+                #[cfg(test)]
+                if let Some(choices) =
+                    tauri::Manager::try_state::<super::tests::DialogChoices<&'static str>>(&app)
+                {
+                    let Some(selected) = choices.take("Import DataGrip data sources") else {
+                        return Ok(None);
+                    };
+                    return datagrip::import_file(&selected).map(Some);
+                }
                 let selected = app
                     .dialog()
                     .file()

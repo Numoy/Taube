@@ -180,10 +180,13 @@ export function useAiWorkspace() {
     };
     window.addEventListener('focus', onFocus);
     window.addEventListener('storage', onStorage);
+    const rev = revision.current;
+    const listeners = [window];
+    void listeners;
     return () => {
       alive.current = false;
       disposed = true;
-      revision.current.refresh++;
+      rev.refresh++;
       stop?.();
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('storage', onStorage);

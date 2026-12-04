@@ -25,10 +25,11 @@ describe('sqlParameters', () => {
     expect(names("SELECT ':no', 'it''s :no', E'a\\' :no', \":no\", :yes")).toEqual(['yes']);
     expect(names('-- :no\nSELECT /* :no /* nested :no */ :no */ :yes')).toEqual(['yes']);
     expect(names('DO $$ BEGIN PERFORM :no; END $$; SELECT $fn$ :no $fn$, :yes')).toEqual(['yes']);
+    expect(names('SELECT $π$ :no $π$, :yes, arr[:upper], "unterminated :skip')).toEqual(['yes']);
     expect(names("SELECT 'unterminated :maybe")).toEqual(['maybe']);
   });
 
-  it('binds from the end so offsets stay valid and literals cannot break out', () => {
+  it('binds from the end so offsets stay valid, preserves missing keys, and literals cannot break out', () => {
     const bindings = {
       id: { mode: 'sql' as const, text: '42' },
       name: { mode: 'value' as const, text: "O'Brien" },
@@ -40,6 +41,7 @@ describe('sqlParameters', () => {
         bindings,
       ),
     ).toBe("SELECT ':id' WHERE id = 42 AND name = 'O''Brien' AND x IS NULL AND id2 = 42");
+    expect(bindSqlParameters('SELECT :id, :missing', bindings)).toBe('SELECT 42, :missing');
     expect(parameterSql({ mode: 'value', text: "a\\' OR 1=1 --" })).toBe(" E'a\\\\'' OR 1=1 --'");
     expect(parameterSql({ mode: 'value', text: '' })).toBe("''");
   });

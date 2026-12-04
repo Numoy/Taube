@@ -111,13 +111,11 @@ async fn check_for_release(
     if matches!(status(app).phase, "ready" | "preparing" | "installing") {
         return Ok(status(app));
     }
-    if let Ok(mut previous) = state.last_check.lock() {
-        if automatic
-            && previous.is_some_and(|time| time.elapsed() < Duration::from_secs(6 * 60 * 60))
-        {
-            return Ok(status(app));
-        }
-        *previous = Some(Instant::now());
+    if let Ok(previous) = state.last_check.lock()
+        && automatic
+        && previous.is_some_and(|time| time.elapsed() < Duration::from_secs(6 * 60 * 60))
+    {
+        return Ok(status(app));
     }
     publish(app, |s| {
         s.phase = "checking";
@@ -125,6 +123,9 @@ async fn check_for_release(
     });
     match lookup.await {
         Ok(Some(mut update)) => {
+            if let Ok(mut previous) = state.last_check.lock() {
+                *previous = Some(Instant::now());
+            }
             if !secure_url(&update.download_url) {
                 return Err(failure(
                     app,
@@ -149,6 +150,9 @@ async fn check_for_release(
             });
         }
         Ok(None) => {
+            if let Ok(mut previous) = state.last_check.lock() {
+                *previous = Some(Instant::now());
+            }
             *package = None;
             publish(app, |s| {
                 s.phase = "current";
@@ -241,7 +245,12 @@ pub async fn download(app: tauri::AppHandle<impl tauri::Runtime>) -> Result<Upda
 }
 
 pub fn prepare(app: &tauri::AppHandle<impl tauri::Runtime>) -> Result<(), String> {
-    if status(app).phase != "ready" {
+    let state = app.state::<Updates>();
+    let mut current = state
+        .status
+        .lock()
+        .map_err(|_| "The update status is unavailable.".to_string())?;
+    if current.phase != "ready" {
         return Err("Download and verify the update before installing it.".into());
     }
     let executable =
@@ -249,10 +258,12 @@ pub fn prepare(app: &tauri::AppHandle<impl tauri::Runtime>) -> Result<(), String
     if executable != Path::new("/Applications/BirdSQL.app/Contents/MacOS/fieldwork") {
         return Err("Move BirdSQL into Applications, quit it, then reopen it from Applications before installing updates.".into());
     }
-    publish(app, |s| {
-        s.phase = "preparing";
-        s.error = None;
-    });
+    current.phase = "preparing";
+    current.error = None;
+    current.revision += 1;
+    let snapshot = current.clone();
+    drop(current);
+    let _ = app.emit("update-status", snapshot);
     Ok(())
 }
 
@@ -322,7 +333,8 @@ pub fn install_and_restart(app: &tauri::AppHandle) {
 }
 
 fn unpack_archive(bytes: &[u8], directory: &Path) -> Result<(), String> {
-    let mut archive = tar::Archive::new(GzDecoder::new(bytes));
+    let mut limited = GzDecoder::new(bytes).take(MAX_EXPANDED + 1);
+    let mut archive = tar::Archive::new(&mut limited);
     let mut seen = BTreeSet::new();
     let mut total = 0u64;
     for entry in archive.entries().map_err(|_| "Invalid update archive.")? {
@@ -360,7 +372,63 @@ fn unpack_archive(bytes: &[u8], directory: &Path) -> Result<(), String> {
             return Err("The update archive escapes its application folder.".into());
         }
     }
+    if limited.limit() == 0 {
+        return Err("The expanded update is too large.".into());
+    }
     Ok(())
+}
+
+fn run_command_with_timeout(
+    command: &mut Command,
+    limit: Duration,
+    failure_message: &str,
+) -> Result<std::process::Output, String> {
+    let mut child = command
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|_| failure_message.to_string())?;
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let deadline = Instant::now() + limit;
+    std::thread::scope(|scope| {
+        let out_handle = scope.spawn(move || {
+            let mut buffer = Vec::new();
+            if let Some(pipe) = stdout {
+                let _ = pipe.take(1_048_576).read_to_end(&mut buffer);
+            }
+            buffer
+        });
+        let err_handle = scope.spawn(move || {
+            let mut buffer = Vec::new();
+            if let Some(pipe) = stderr {
+                let _ = pipe.take(1_048_576).read_to_end(&mut buffer);
+            }
+            buffer
+        });
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(25));
+                }
+                Ok(None) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!("{failure_message} (timed out)"));
+                }
+                Err(_) => {
+                    let _ = child.kill();
+                    return Err(failure_message.to_string());
+                }
+            }
+        };
+        Ok(std::process::Output {
+            status,
+            stdout: out_handle.join().unwrap_or_default(),
+            stderr: err_handle.join().unwrap_or_default(),
+        })
+    })
 }
 
 #[cfg(birdsql_credential_broker)]
@@ -411,11 +479,14 @@ pub fn verify_archive(
         ("CFBundleExecutable", "fieldwork"),
         ("CFBundleShortVersionString", version),
     ] {
-        let value = Command::new("/usr/libexec/PlistBuddy")
-            .args(["-c", &format!("Print :{key}")])
-            .arg(app.join("Contents/Info.plist"))
-            .output()
-            .map_err(|_| "The update metadata could not be read.")?;
+        let mut cmd = Command::new("/usr/libexec/PlistBuddy");
+        cmd.args(["-c", &format!("Print :{key}")])
+            .arg(app.join("Contents/Info.plist"));
+        let value = run_command_with_timeout(
+            &mut cmd,
+            Duration::from_secs(30),
+            "The update metadata could not be read.",
+        )?;
         if !value.status.success() || String::from_utf8_lossy(&value.stdout).trim() != expected {
             return Err(
                 "The update application identity or version differs from its signed release."
@@ -433,11 +504,13 @@ pub fn verify_archive(
         ),
         ("/usr/sbin/spctl", vec!["--assess", "--type", "execute"]),
     ] {
-        let result = Command::new(command)
-            .args(args)
-            .arg(&app)
-            .output()
-            .map_err(|_| "The update application signature could not be checked.")?;
+        let mut cmd = Command::new(command);
+        cmd.args(args).arg(&app);
+        let result = run_command_with_timeout(
+            &mut cmd,
+            Duration::from_secs(60),
+            "The update application signature could not be checked.",
+        )?;
         if !result.status.success() {
             return Err(
                 "The update is not accepted as the expected notarized BirdSQL application.".into(),

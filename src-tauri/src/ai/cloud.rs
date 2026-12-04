@@ -115,12 +115,26 @@ fn validate(config: &CloudConfig) -> Result<(), String> {
 }
 
 fn read(path: &Path) -> Result<Settings, String> {
+    use std::io::Read;
     let config = match std::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_file() && metadata.len() <= 16384 => {
-            serde_json::from_slice::<CloudConfig>(
-                &std::fs::read(path).map_err(|_| "AI provider settings could not be read.")?,
-            )
-            .map_err(|_| "AI provider settings are invalid.")?
+            let file =
+                std::fs::File::open(path).map_err(|_| "AI provider settings could not be read.")?;
+            if !file
+                .metadata()
+                .is_ok_and(|meta| meta.is_file() && meta.len() <= 16384)
+            {
+                return Err("AI provider settings must be a small regular file.".into());
+            }
+            let mut bytes = Vec::new();
+            file.take(16385)
+                .read_to_end(&mut bytes)
+                .map_err(|_| "AI provider settings could not be read.")?;
+            if bytes.len() > 16384 {
+                return Err("AI provider settings must be a small regular file.".into());
+            }
+            serde_json::from_slice::<CloudConfig>(&bytes)
+                .map_err(|_| "AI provider settings are invalid.")?
         }
         Ok(_) => return Err("AI provider settings must be a small regular file.".into()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => CloudConfig::default(),

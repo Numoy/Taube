@@ -148,7 +148,7 @@ impl ExportCancellation {
 
     pub fn cancel(&self) {
         self.canceled.store(true, Ordering::SeqCst);
-        self.notify.notify_one();
+        self.notify.notify_waiters();
     }
 
     pub async fn cancelled(&self) {
@@ -173,28 +173,33 @@ pub(crate) fn read_query(sql: &str) -> Option<String> {
     if tokens.last().is_some_and(|token| token == ";") {
         tokens.pop();
     }
-    if !matches!(
-        tokens.first().map(String::as_str),
-        Some("SELECT" | "WITH" | "VALUES" | "TABLE")
-    ) || tokens.iter().any(|token| {
-        matches!(
-            token.as_str(),
-            ";" | "INSERT"
-                | "UPDATE"
-                | "DELETE"
-                | "MERGE"
-                | "INTO"
-                | "CALL"
-                | "DO"
-                | "CREATE"
-                | "ALTER"
-                | "DROP"
-                | "TRUNCATE"
-                | "COPY"
-                | "LOCK"
-                | "FOR"
+    let has_locking_clause = tokens.windows(2).any(|pair| {
+        pair[0] == "FOR" && matches!(pair[1].as_str(), "UPDATE" | "NO" | "SHARE" | "KEY")
+    });
+    if has_locking_clause
+        || !matches!(
+            tokens.first().map(String::as_str),
+            Some("SELECT" | "WITH" | "VALUES" | "TABLE")
         )
-    }) {
+        || tokens.iter().any(|token| {
+            matches!(
+                token.as_str(),
+                ";" | "INSERT"
+                    | "UPDATE"
+                    | "DELETE"
+                    | "MERGE"
+                    | "INTO"
+                    | "CALL"
+                    | "DO"
+                    | "CREATE"
+                    | "ALTER"
+                    | "DROP"
+                    | "TRUNCATE"
+                    | "COPY"
+                    | "LOCK"
+            )
+        })
+    {
         return None;
     }
     let mut normalized = sql.to_owned();
@@ -472,12 +477,16 @@ mod tests {
             "SELECT * INTO copy FROM t",
             "SELECT 1; DELETE FROM t",
             "SELECT * FROM t FOR UPDATE",
+            "SELECT * FROM t FOR SHARE",
+            "SELECT * FROM t FOR NO KEY UPDATE",
+            "SELECT * FROM t FOR KEY SHARE",
         ] {
             assert!(read_query(sql).is_none(), "{sql}");
         }
         for sql in [
             "WITH x AS (SELECT 1) SELECT * FROM x",
             "SELECT a.id, b.name FROM a JOIN b USING(id)",
+            "SELECT SUBSTRING(a FROM 1 FOR 3) FROM t",
             "SELECT '; DELETE'",
             "VALUES(1)",
         ] {

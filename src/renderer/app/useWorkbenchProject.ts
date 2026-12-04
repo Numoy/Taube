@@ -36,7 +36,7 @@ export function useWorkbenchProject(
   const {
     setTabs,
     editorStates,
-    setClosedTabs,
+    publishClosedTabs,
     setPendingClose,
     tabsRef,
     setActiveId,
@@ -174,6 +174,7 @@ export function useWorkbenchProject(
     setAssistantContext(null);
     setPlanBaseline(null);
     cancelAnalyze();
+    cancelParameters();
     setSchemaTools(null);
     setServerMonitor(null);
     setShowMonitor(false);
@@ -216,7 +217,7 @@ export function useWorkbenchProject(
     editorStates.current.clear();
     gridSessions.current.clear();
     resultSelections.current.clear();
-    setClosedTabs([]);
+    publishClosedTabs(() => []);
     setPendingClose([]);
     setFindAction(false);
     setGotoPosition(null);
@@ -316,8 +317,14 @@ export function useWorkbenchProject(
     openPlanTab,
     setStatusError,
   });
-  const { analyzeRequest, executionChooser, parameterRequest, cancelAnalyze, closeChooser } =
-    queryActions;
+  const {
+    analyzeRequest,
+    executionChooser,
+    parameterRequest,
+    cancelAnalyze,
+    cancelParameters,
+    closeChooser,
+  } = queryActions;
   const blockingDialog =
     gettingStartedOpen ||
     diagnosticsOpen ||
@@ -344,8 +351,11 @@ export function useWorkbenchProject(
     !!parameterRequest;
   const externalDialog = blockingDialog || findAction;
   const projectName = currentProject?.name ?? 'Default';
+  const refreshFilesRef = useRef(refreshProjectFiles);
+  refreshFilesRef.current = refreshProjectFiles;
   useEffect(() => {
-    if (rightPanel === 'files' && projects.ready && currentProject?.id) void refreshProjectFiles();
+    if (rightPanel === 'files' && projects.ready && currentProject?.id)
+      void refreshFilesRef.current();
   }, [rightPanel, projects.ready, currentProject?.id]);
   const learningTarget = profiles.find((profile) => profile.id === selectedSourceId)?.config;
   const learningScope = completionFingerprint([
@@ -435,7 +445,49 @@ export function useWorkbenchProject(
     findAction,
     projectDialog,
     gettingStartedEligibleAtStartup,
+    gettingStartedChecked,
+    setGettingStartedOpen,
   ]);
+  const hasBlockingDialogOrUiWork = (includeUpdates = true) =>
+    gettingStartedOpen ||
+    diagnosticsOpen ||
+    aiSettingsOpen ||
+    aiChatBusy ||
+    !!schemaTools ||
+    !!analyzeRequest ||
+    preferencesOpen ||
+    !!projectTransfer ||
+    !!recoveryTabId ||
+    !!pgTool ||
+    !!ddlExport ||
+    (includeUpdates && updates.open) ||
+    !!assistantContext ||
+    fileBusy ||
+    definitionLoading ||
+    modal ||
+    !!symbolPopup ||
+    !!usagesPopup ||
+    !!sourceCredentials ||
+    sourceSaving ||
+    loadingCredentials > 0 ||
+    loadingSources.length > 0 ||
+    !!renameDialog ||
+    !!projectDialog ||
+    !!unsavedTab ||
+    !!executionChooser ||
+    !!parameterRequest ||
+    connecting;
+
+  const hasPendingBackendStatus = (status: Awaited<ReturnType<typeof databaseSessionStatuses>>) =>
+    !status.ok ||
+    !Array.isArray(status.value) ||
+    status.value.some(
+      (item) =>
+        item.error ||
+        (item.transaction?.state && item.transaction.state !== 'idle') ||
+        item.transaction?.gridPending,
+    );
+
   const closeWindow = useRef<() => Promise<void>>(async () => {});
   closeWindow.current = async () => {
     if (closingRef.current) return;
@@ -457,33 +509,7 @@ export function useWorkbenchProject(
       setStatusError('Wait for the current operation to finish before closing.');
       return;
     }
-    if (
-      gettingStartedOpen ||
-      diagnosticsOpen ||
-      aiSettingsOpen ||
-      aiChatBusy ||
-      schemaTools ||
-      analyzeRequest ||
-      preferencesOpen ||
-      projectTransfer ||
-      recoveryTabId ||
-      pgTool ||
-      ddlExport ||
-      assistantContext ||
-      fileBusy ||
-      definitionLoading ||
-      modal ||
-      symbolPopup ||
-      usagesPopup ||
-      sourceCredentials ||
-      sourceSaving ||
-      loadingCredentials > 0 ||
-      loadingSources.length > 0 ||
-      renameDialog ||
-      projectDialog ||
-      unsavedTab ||
-      connecting
-    ) {
+    if (hasBlockingDialogOrUiWork()) {
       setStatusError('Finish the current dialog before closing.');
       return;
     }
@@ -491,16 +517,7 @@ export function useWorkbenchProject(
     setClosing(true);
     try {
       const status = await databaseSessionStatuses();
-      if (
-        !status.ok ||
-        !Array.isArray(status.value) ||
-        status.value.some(
-          (item) =>
-            item.error ||
-            (item.transaction?.state && item.transaction.state !== 'idle') ||
-            item.transaction?.gridPending,
-        )
-      ) {
+      if (hasPendingBackendStatus(status)) {
         setStatusError(
           'A database session is busy or has an unfinished transaction. Finish it before closing this project.',
         );
@@ -532,44 +549,21 @@ export function useWorkbenchProject(
       disposed = true;
       unlisten?.();
     };
-  }, []);
+  }, [setStatusError]);
 
   const quitWindow = useRef<(requestId?: number, forUpdate?: boolean) => Promise<void>>(
     async () => {},
   );
   quitWindow.current = async (requestId, forUpdate = false) => {
     if (
-      gettingStartedOpen ||
-      diagnosticsOpen ||
-      aiSettingsOpen ||
-      aiChatBusy ||
-      schemaTools ||
-      analyzeRequest ||
-      preferencesOpen ||
-      projectTransfer ||
+      closingRef.current ||
       activity.hasActive() ||
       anySessionHasWork() ||
       gridOperation.current ||
       anySessionBusy() ||
       pageBusy ||
       projects.switching ||
-      definitionLoading ||
-      fileBusy ||
-      recoveryTabId ||
-      pgTool ||
-      ddlExport ||
-      assistantContext ||
-      modal ||
-      symbolPopup ||
-      usagesPopup ||
-      sourceCredentials ||
-      sourceSaving ||
-      loadingCredentials > 0 ||
-      loadingSources.length > 0 ||
-      renameDialog ||
-      projectDialog ||
-      unsavedTab ||
-      connecting ||
+      hasBlockingDialogOrUiWork(false) ||
       (forUpdate && (running || executionOperation.current || refreshing || pageBusy))
     ) {
       await api.quitReady(false, requestId);
@@ -583,6 +577,18 @@ export function useWorkbenchProject(
     closingRef.current = true;
     setClosing(true);
     try {
+      const status = await databaseSessionStatuses();
+      if (hasPendingBackendStatus(status)) {
+        await api.quitReady(false, requestId);
+        closingRef.current = false;
+        setClosing(false);
+        setStatusError(
+          forUpdate
+            ? 'A database session is busy or has an unfinished transaction. Finish it before installing an update.'
+            : 'A database session is busy or has an unfinished transaction. Finish it before quitting.',
+        );
+        return;
+      }
       await completionLearning.flush();
       const saved = !projects.ready || (await projects.flush());
       const response = await api.quitReady(saved, requestId);
@@ -636,8 +642,10 @@ export function useWorkbenchProject(
       disposed = true;
       stops.forEach((stop) => stop());
     };
-  }, []);
+  }, [closingRef, setClosing, setStatusError]);
 
+  const addTabActionsRef = useRef({ closeChooser, setEditorSelection });
+  addTabActionsRef.current = { closeChooser, setEditorSelection };
   const addTab = useCallback(
     (
       sql?: string,
@@ -656,16 +664,27 @@ export function useWorkbenchProject(
           ? crypto.randomUUID()
           : consoleSessionKey(tabsRef.current.find((tab) => tab.id === currentId.current)) || null,
       };
-      setEditorSelection(null);
+      addTabActionsRef.current.setEditorSelection(null);
       pendingExecution.current = null;
-      closeChooser();
+      addTabActionsRef.current.closeChooser();
       setSourceMenu(false);
-      setTabs((previous) => [...previous, tab]);
+      publishTabs((previous) => [...previous, tab]);
       setActiveId(tab.id);
       setStatementIndex(0);
       return tab;
     },
-    [projects.lockedRef],
+    [
+      projects.lockedRef,
+      closingRef,
+      currentId,
+      nextTabNumber,
+      pendingExecution,
+      publishTabs,
+      setActiveId,
+      setSourceMenu,
+      setStatementIndex,
+      tabsRef,
+    ],
   );
 
   return {

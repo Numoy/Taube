@@ -1,12 +1,64 @@
 #[cfg(test)]
 use super::tests as ipc_tests;
 use super::workspace::{profiles_path, workspace_path};
-use crate::{portable_project, project_sql, sql_files, windows::ProjectWindows};
+use crate::{
+    portable_project, project_sql, projects::WorkspaceState, sql_files, windows::ProjectWindows,
+};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use tauri::{Manager, Runtime, State, WebviewWindow};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::DialogExt;
 
-fn project_sql_path<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<std::path::PathBuf, String> {
+#[derive(Default)]
+pub(crate) struct AuthorizedSqlPaths(Mutex<HashSet<PathBuf>>);
+
+fn normalized_sql_path(path: &Path) -> PathBuf {
+    if let Ok(canonical) = path.canonicalize() {
+        return canonical;
+    }
+    if let Some((parent, name)) = path
+        .parent()
+        .and_then(|parent| parent.canonicalize().ok())
+        .zip(path.file_name())
+    {
+        return parent.join(name);
+    }
+    path.to_owned()
+}
+
+impl AuthorizedSqlPaths {
+    pub(crate) fn allow(&self, path: &Path) {
+        if let Ok(mut paths) = self.0.lock() {
+            paths.insert(normalized_sql_path(path));
+        }
+    }
+
+    pub(crate) fn is_allowed(&self, path: &Path) -> bool {
+        let candidate = normalized_sql_path(path);
+        self.0.lock().is_ok_and(|paths| paths.contains(&candidate))
+    }
+}
+
+pub(crate) fn authorize_workspace_tabs<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    workspace: &WorkspaceState,
+) {
+    if let Some(authorized) = app.try_state::<AuthorizedSqlPaths>() {
+        for project in &workspace.projects {
+            for tab in &project.tabs {
+                if let Some(path) = &tab.path {
+                    authorized.allow(Path::new(path));
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn project_sql_path<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Result<std::path::PathBuf, String> {
     app.path()
         .app_data_dir()
         .map(|path| path.join("project-sql-folders.json"))
@@ -102,11 +154,14 @@ pub(crate) async fn read_project_sql_file<R: Runtime>(
     let project = sql_project(&app, &window, &state)?;
     let settings = project_sql_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<project_sql::ProjectSqlFolders>().read(
+        let read = app.state::<project_sql::ProjectSqlFolders>().read(
             &settings,
             &project,
             std::path::Path::new(&path),
-        )
+        )?;
+        app.state::<AuthorizedSqlPaths>()
+            .allow(Path::new(&read.file.path));
+        Ok(read)
     })
     .await
     .map_err(|_| "The project SQL file could not be read.".to_string())?
@@ -210,16 +265,45 @@ pub(crate) async fn open_sql_file<R: Runtime>(
 ) -> Result<Option<sql_files::SqlFile>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         choose_workspace_file(&app, WorkspaceDialog::Open)?
-            .map(|path| sql_files::read(&path))
+            .map(|path| {
+                let opened = sql_files::read(&path)?;
+                app.state::<AuthorizedSqlPaths>().allow(&path);
+                Ok(opened)
+            })
             .transpose()
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
+fn save_path_authorized<R: Runtime>(app: &tauri::AppHandle<R>, label: &str, path: &Path) -> bool {
+    if app.state::<AuthorizedSqlPaths>().is_allowed(path) {
+        return true;
+    }
+    let Some(projects) = app.try_state::<ProjectWindows>() else {
+        return false;
+    };
+    let Ok(workspace_file) = workspace_path(app) else {
+        return false;
+    };
+    let Ok(profiles_file) = profiles_path(app) else {
+        return false;
+    };
+    let Ok(settings_file) = project_sql_path(app) else {
+        return false;
+    };
+    let Ok(workspace) = projects.load(&workspace_file, &profiles_file, label) else {
+        return false;
+    };
+    app.state::<project_sql::ProjectSqlFolders>()
+        .allows_sql_write(&settings_file, &workspace.active_project_id, path)
+        .unwrap_or(false)
+}
+
 #[tauri::command]
 pub(crate) async fn save_sql_file<R: Runtime>(
     app: tauri::AppHandle<R>,
+    window: WebviewWindow<R>,
     path: Option<String>,
     sql: String,
     baseline: Option<sql_files::SqlFileBaseline>,
@@ -227,13 +311,35 @@ pub(crate) async fn save_sql_file<R: Runtime>(
     if sql.len() > sql_files::SQL_FILE_LIMIT {
         return Err("SQL files must be 2 MiB or smaller.".into());
     }
+    let label = window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move || {
-        let selected = match path {
-            Some(path) => Some(std::path::PathBuf::from(path)),
-            None => choose_workspace_file(&app, WorkspaceDialog::Save)?,
+        let (selected, from_dialog) = match path {
+            Some(path) => {
+                let candidate = PathBuf::from(path);
+                if !candidate.is_absolute() {
+                    return Err("Select an absolute SQL file path.".into());
+                }
+                if candidate.file_name().is_none() {
+                    return Err("The SQL file requires a file name.".into());
+                }
+                if std::fs::metadata(&candidate).is_ok_and(|metadata| !metadata.is_file()) {
+                    return Err("Select a regular SQL file.".into());
+                }
+                if !save_path_authorized(&app, &label, &candidate) {
+                    return Err("Use Save As to choose this SQL file destination.".into());
+                }
+                (Some(candidate), false)
+            }
+            None => (choose_workspace_file(&app, WorkspaceDialog::Save)?, true),
         };
         selected
-            .map(|path| sql_files::write(&path, &sql, baseline.as_ref()))
+            .map(|path| {
+                let saved = sql_files::write(&path, &sql, baseline.as_ref())?;
+                if from_dialog {
+                    app.state::<AuthorizedSqlPaths>().allow(&path);
+                }
+                Ok(saved)
+            })
             .transpose()
     })
     .await

@@ -21,29 +21,31 @@ impl Drop for ResultExportLease {
         let Some(connection) = self.connection.take() else {
             return;
         };
-        tokio::spawn(async move {
-            let _ = timeout(
-                METADATA_TIMEOUT,
-                connection.control.client.query(
-                    "SELECT pg_catalog.pg_cancel_backend($1)",
-                    &[&connection.backend_pid],
-                ),
-            )
-            .await;
-            if !matches!(
-                timeout(
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                let _ = timeout(
                     METADATA_TIMEOUT,
-                    connection.query.client.batch_execute("ROLLBACK")
+                    connection.control.client.query(
+                        "SELECT pg_catalog.pg_cancel_backend($1)",
+                        &[&connection.backend_pid],
+                    ),
                 )
-                .await,
-                Ok(Ok(()))
-            ) && let Ok(mut state) = operation.state.lock()
-            {
-                state.connection = None;
-                state.grid.clear();
-            }
-            drop(operation);
-        });
+                .await;
+                if !matches!(
+                    timeout(
+                        METADATA_TIMEOUT,
+                        connection.query.client.batch_execute("ROLLBACK")
+                    )
+                    .await,
+                    Ok(Ok(()))
+                ) && let Ok(mut state) = operation.state.lock()
+                {
+                    state.connection = None;
+                    state.grid.clear();
+                }
+                drop(operation);
+            });
+        }
     }
 }
 

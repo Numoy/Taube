@@ -54,6 +54,7 @@ interface UseGridNavigationInput {
   inspectorReadOnly: string | null;
   relationshipReason: string | null;
   history(): GridHistory | null;
+  recordEditUndo(previous: GridDraft): void;
   changeDraft(next: GridDraft, record?: boolean): void;
   setError(value: string): void;
   setSelectionMode: Dispatch<SetStateAction<'cells' | 'rows' | 'column'>>;
@@ -227,7 +228,7 @@ export function useGridNavigation(input: UseGridNavigationInput) {
     } else input.setEditor(next);
   }
 
-  function changeCell(value: GridValue) {
+  function changeCell(value: GridValue, record = true) {
     if (
       !selectedRow ||
       !cell ||
@@ -237,7 +238,7 @@ export function useGridNavigation(input: UseGridNavigationInput) {
       selectedRow.deleted
     )
       return;
-    input.changeDraft(setGridCell(draft, selectedRow, cell.column, value, statement.rows));
+    input.changeDraft(setGridCell(draft, selectedRow, cell.column, value, statement.rows), record);
   }
 
   function changeSelectedCells(value: GridValue) {
@@ -275,11 +276,14 @@ export function useGridNavigation(input: UseGridNavigationInput) {
     input.changeDraft(next);
   }
 
-  function finishEditor(cancel = false) {
+  function finishEditor(cancel = false, restoreFocus = true) {
     if (!editor) return;
     const row = allRows.find((row) => row.id === editor.row);
     if (cancel && row)
-      input.changeDraft(setGridCell(draft, row, editor.column, editor.initial, statement.rows));
+      input.changeDraft(
+        setGridCell(draft, row, editor.column, editor.initial, statement.rows),
+        false,
+      );
     if (!cancel && row && editable) {
       const failure = validateGridValue(
         editable.columns[editor.column],
@@ -289,10 +293,11 @@ export function useGridNavigation(input: UseGridNavigationInput) {
         input.setError(`${editable.columns[editor.column].name}: ${failure}`);
         return false;
       }
+      input.recordEditUndo(setGridCell(draft, row, editor.column, editor.initial, statement.rows));
     }
     input.setEditor(null);
     input.setError('');
-    focusCell(editor);
+    if (restoreFocus) focusCell(editor);
     return true;
   }
 

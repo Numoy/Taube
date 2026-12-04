@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs::{self, File};
+use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -57,22 +57,47 @@ fn valid_key(value: &str) -> bool {
 }
 
 fn read(path: &Path) -> Result<CompletionLearningState, String> {
-    let metadata = match fs::metadata(path) {
+    const LIMIT: usize = 2 * 1024 * 1024;
+    let metadata = match fs::symlink_metadata(path) {
         Ok(value) => value,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Ok(CompletionLearningState::default());
         }
         Err(error) => return Err(error.to_string()),
     };
-    if metadata.len() > 2 * 1024 * 1024 {
+    if !metadata.file_type().is_file() {
+        return Err(
+            "Completion learning data must be a regular file. Reset learned completions to recover."
+                .into(),
+        );
+    }
+    if metadata.len() > LIMIT as u64 {
         return Err(
             "Completion learning data is oversized. Reset learned completions to recover.".into(),
         );
     }
-    let state: CompletionLearningState = serde_json::from_slice(
-        &fs::read(path).map_err(|error| error.to_string())?,
-    )
-    .map_err(|_| "Completion learning data is invalid. Reset learned completions to recover.")?;
+    let file = File::open(path).map_err(|error| error.to_string())?;
+    if !file
+        .metadata()
+        .is_ok_and(|meta| meta.is_file() && meta.len() <= LIMIT as u64)
+    {
+        return Err(
+            "Completion learning data is oversized or irregular. Reset learned completions to recover."
+                .into(),
+        );
+    }
+    let mut bytes = Vec::new();
+    file.take(LIMIT as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    if bytes.len() > LIMIT {
+        return Err(
+            "Completion learning data is oversized. Reset learned completions to recover.".into(),
+        );
+    }
+    let state: CompletionLearningState = serde_json::from_slice(&bytes).map_err(
+        |_| "Completion learning data is invalid. Reset learned completions to recover.",
+    )?;
     let mut contexts = HashSet::new();
     if state.version != 1
         || state.contexts.len() > 256
@@ -110,37 +135,28 @@ fn write(path: &Path, state: &CompletionLearningState) -> Result<(), String> {
         .parent()
         .ok_or("Completion learning directory is unavailable.")?;
     fs::create_dir_all(directory).map_err(|error| error.to_string())?;
-    let temporary = path.with_extension(format!(
-        "json.{}.{}.tmp",
-        std::process::id(),
-        state.revision
-    ));
-    let result = (|| {
-        let mut options = OpenOptions::new();
-        options.create_new(true).write(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options
-            .open(&temporary)
-            .map_err(|error| error.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            file.set_permissions(fs::Permissions::from_mode(0o600))
-                .map_err(|error| error.to_string())?;
-        }
-        file.write_all(&serde_json::to_vec(state).map_err(|error| error.to_string())?)
-            .map_err(|error| error.to_string())?;
-        file.sync_all().map_err(|error| error.to_string())?;
-        fs::rename(&temporary, path).map_err(|error| error.to_string())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(temporary);
+    let mut staging = tempfile::Builder::new();
+    staging.prefix(".completion-learning-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        staging.permissions(fs::Permissions::from_mode(0o600));
     }
-    result
+    let mut temporary = staging
+        .tempfile_in(directory)
+        .map_err(|error| error.to_string())?;
+    temporary
+        .as_file_mut()
+        .write_all(&serde_json::to_vec(state).map_err(|error| error.to_string())?)
+        .map_err(|error| error.to_string())?;
+    temporary
+        .as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
+    temporary
+        .persist(path)
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 impl CompletionLearning {

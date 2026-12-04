@@ -40,6 +40,87 @@ const outputAlias = (scope: SqlScope, name: string, clause: string) =>
   ['order', 'group'].includes(clause) && scope.outputs.some((output) => output.name === name);
 const completeRelation = (relation: ScopeRelation, metadata: SchemaInfo) =>
   relation.kind === 'table' && !!relation.table && tableDetailsLoaded(metadata, relation.table);
+const typeContinuations = new Set([
+  'precision',
+  'varying',
+  'with',
+  'without',
+  'time',
+  'zone',
+  'character',
+  'char',
+  'to',
+  'year',
+  'month',
+  'day',
+  'hour',
+  'minute',
+  'second',
+]);
+function collectCastTokens(leaves: SqlToken[]): Set<number> {
+  const skipped = new Set<number>();
+  for (let i = 0; i < leaves.length; i++) {
+    if (leaves[i].text !== '::') continue;
+    let j = i + 1;
+    if (j >= leaves.length) continue;
+    if (leaves[j + 1]?.text === '.') {
+      skipped.add(j);
+      j += 2;
+    }
+    if (j < leaves.length) {
+      skipped.add(j);
+      j++;
+    }
+    while (j < leaves.length) {
+      const word = tokenWord(leaves[j]);
+      if (typeContinuations.has(word)) {
+        skipped.add(j);
+        j++;
+        continue;
+      }
+      if (leaves[j].text === '(' || leaves[j].text === '[') {
+        const open = leaves[j].text;
+        const close = open === '(' ? ')' : ']';
+        let depth = 1;
+        j++;
+        while (j < leaves.length && depth > 0) {
+          if (leaves[j].text === open) depth++;
+          else if (leaves[j].text === close) depth--;
+          skipped.add(j);
+          j++;
+        }
+        continue;
+      }
+      break;
+    }
+  }
+  return skipped;
+}
+function isSetAssignmentTarget(leaves: SqlToken[], at: number): boolean {
+  const after = leaves[at + 1]?.text;
+  let rhsStart = -1;
+  if (after === '=') rhsStart = at + 1;
+  else {
+    let k = at + 1;
+    while (k < leaves.length && (leaves[k].text === ',' || tokenName(leaves[k]))) k++;
+    if (leaves[k]?.text === ')' && leaves[k + 1]?.text === '=') rhsStart = k + 1;
+  }
+  if (rhsStart < 0) return false;
+  let depth = 0;
+  for (let i = at - 1; i >= 0; i--) {
+    const word = tokenWord(leaves[i]);
+    if (leaves[i].text === ')') depth++;
+    else if (leaves[i].text === '(') {
+      if (depth > 0) depth--;
+      continue;
+    } else if (depth === 0) {
+      if (word === 'set') return true;
+      if (leaves[i].text === '=') return false;
+      if (['where', 'from', 'returning', 'using'].includes(word)) return false;
+    }
+  }
+  return false;
+}
 
 export function sqlSemanticDiagnostics(
   state: EditorState,
@@ -57,6 +138,7 @@ export function sqlSemanticDiagnostics(
   for (const statement of analysis.statements.slice(0, 100)) {
     const model = analyzeSqlScopes(state, statement.from + 1, index);
     const leaves = model.leaves.filter((token) => !token.kind.endsWith('Comment'));
+    const castTokens = collectCastTokens(leaves);
     for (const [at, token] of leaves.entries()) {
       const name = tokenName(token);
       const scope = scopeAt(model, token.from);
@@ -67,6 +149,7 @@ export function sqlSemanticDiagnostics(
       const before = leaves[at - 1],
         after = leaves[at + 1];
       if (
+        castTokens.has(at) ||
         tokenWord(before) === 'as' ||
         before?.text === '::' ||
         after?.text === '.' ||
@@ -74,6 +157,7 @@ export function sqlSemanticDiagnostics(
         ['=>', ':='].includes(after?.text ?? '')
       )
         continue;
+      if (clause === 'set' && isSetAssignmentTarget(leaves, at)) continue;
       const relations = visibleRelations(scope, token.from);
       if (before?.text === '.') {
         if (leaves[at - 3]?.text === '.' || leaves[at - 3]?.text === '::') continue;

@@ -50,7 +50,7 @@ pub(crate) async fn inspect(
         "SELECT n.nspname, c.relname, c.relkind::text, a.attnum, a.attname, NOT a.attnotnull,
          a.atthasdef OR a.attidentity <> '', a.attgenerated <> '' OR a.attidentity = 'a',
          EXISTS (SELECT 1 FROM pg_catalog.pg_constraint pk WHERE pk.conrelid = a.attrelid AND pk.contype = 'p' AND a.attnum = ANY(pk.conkey)),
-         tn.nspname, t.typname, t.oid, c.relhassubclass, pg_catalog.format_type(a.atttypid, a.atttypmod), ARRAY(SELECT e.enumlabel::text FROM pg_catalog.pg_enum e WHERE e.enumtypid = COALESCE(NULLIF(t.typbasetype, 0), t.oid) ORDER BY e.enumsortorder),
+         tn.nspname, t.typname, t.oid, c.relhassubclass, pg_catalog.format_type(a.atttypid, a.atttypmod), ARRAY(SELECT e.enumlabel::text FROM pg_catalog.pg_enum e WHERE e.enumtypid = COALESCE(NULLIF(t.typbasetype, 0), t.oid) ORDER BY e.enumsortorder LIMIT 65),
          element.typdelim
          FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
          JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid

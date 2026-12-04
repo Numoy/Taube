@@ -31,7 +31,7 @@ export function createEditorTabActions(
 ) {
   const {
     publishTabs,
-    setClosedTabs,
+    publishClosedTabs,
     tabsRef,
     currentId,
     setCloseSaveError,
@@ -47,7 +47,6 @@ export function createEditorTabActions(
     unsavedTab,
     pendingClose,
     tabs,
-    setTabs,
   } = workspace.editor;
   const {
     databaseSessionId,
@@ -152,12 +151,14 @@ export function createEditorTabActions(
       }
       closingRef.current = true;
       setClosing(true);
+      const generation = projectGeneration.current;
       try {
         for (const owner of owners) {
           const ids = gridResultIds(closingTabs, undefined, owner);
           if (owner && !remaining.some((tab) => consoleSessionKey(tab) === owner)) {
             if (databaseSessions.current.get(owner)?.busy) continue;
             const reply = await closeDatabaseSession(owner);
+            if (generation !== projectGeneration.current) return;
             if (!reply.ok) {
               setStatusError(formatDatabaseError(reply.error));
               return;
@@ -171,16 +172,18 @@ export function createEditorTabActions(
           } else if (owner === databaseSessionId) releaseGridResults(ids);
           else if (ids.length) {
             const reply = await sessionApi(owner || null).manageGridResults([], ids);
+            if (generation !== projectGeneration.current) return;
             if (!reply.ok) {
               setStatusError(formatDatabaseError(reply.error));
               return;
             }
           }
         }
-        setClosedTabs((previous) =>
+        const openTabs = tabsRef.current;
+        publishClosedTabs((previous) =>
           [
             ...previous,
-            ...tabs
+            ...openTabs
               .filter((tab) => closingIds.includes(tab.id))
               .map((tab) => ({
                 ...(tab.id === savedTab?.id ? savedTab : tab),
@@ -192,7 +195,6 @@ export function createEditorTabActions(
               })),
           ].slice(-20),
         );
-        const openTabs = tabsRef.current;
         publishTabs((items) => items.filter((tab) => !closingIds.includes(tab.id)));
         if (closingIds.includes(currentId.current)) {
           const index = openTabs.findIndex((tab) => tab.id === currentId.current);
@@ -218,7 +220,7 @@ export function createEditorTabActions(
   function reopenTab() {
     const tab = closedTabs.at(-1);
     if (!tab) return;
-    setClosedTabs((previous) => previous.slice(0, -1));
+    publishClosedTabs((previous) => previous.slice(0, -1));
     const restored = {
       ...tab,
       id: crypto.randomUUID(),
@@ -254,7 +256,7 @@ export function createEditorTabActions(
   }
   function pinTab(id = active?.id) {
     if (id)
-      setTabs((previous) =>
+      publishTabs((previous) =>
         previous.map((tab) => (tab.id === id ? { ...tab, pinned: !tab.pinned } : tab)),
       );
   }
@@ -289,7 +291,7 @@ export function createEditorTabActions(
       return;
     if (action === 'result.pin') {
       if (tab.pinnedResults?.includes(index)) {
-        setTabs((previous) =>
+        publishTabs((previous) =>
           previous.map((item) =>
             item.id === tabId
               ? {
@@ -305,7 +307,7 @@ export function createEditorTabActions(
         (recipe) => recipe.id === tab.resultRecipeIds?.[index],
       );
       if (savedRecipe && tab.coldResultRecipes?.includes(savedRecipe.id)) {
-        setTabs((previous) =>
+        publishTabs((previous) =>
           previous.map((item) =>
             item.id === tabId
               ? { ...item, pinnedResults: [...(item.pinnedResults ?? []), index] }
@@ -354,7 +356,7 @@ export function createEditorTabActions(
               ? formatDatabaseError(described.error)
               : 'This result cannot be restored automatically. Open its original SQL to run it manually.',
         };
-        setTabs((previous) =>
+        publishTabs((previous) =>
           previous.map((item) =>
             item.id === tabId
               ? {
@@ -428,7 +430,7 @@ export function createEditorTabActions(
         return resultId ? [resultId] : [];
       }),
     );
-    setTabs((previous) =>
+    publishTabs((previous) =>
       previous.map((item) =>
         item.id === tab.id
           ? {
@@ -466,23 +468,25 @@ export function createEditorTabActions(
 
   async function openSqlFile() {
     if (fileBusy) return;
+    const generation = projectGeneration.current;
     setFileBusy(true);
     try {
       const response = await api.openSqlFile();
+      if (generation !== projectGeneration.current) return;
       if (!response.ok) {
         setStatusError(response.error.message);
         return;
       }
       if (!response.value) return;
       const file = response.value;
-      const existing = tabs.find((tab) => tab.path === file.path);
+      const existing = tabsRef.current.find((tab) => tab.path === file.path);
       if (existing) {
         selectTab(existing.id);
         return;
       }
       const tab = addTab(file.sql);
       if (!tab) return;
-      setTabs((previous) =>
+      publishTabs((previous) =>
         previous.map((item) =>
           item.id === tab.id ? { ...item, name: sqlFileTabName(file.name), path: file.path } : item,
         ),
@@ -498,6 +502,7 @@ export function createEditorTabActions(
       setStatusError('Copy the read-only definition to a SQL file to save a separate script.');
       return false;
     }
+    const generation = projectGeneration.current;
     setStatusError('');
     setFileBusy(true);
     try {
@@ -506,6 +511,7 @@ export function createEditorTabActions(
         tab.sql,
         tab.path ? { path: tab.path, sql: tab.savedSql } : null,
       );
+      if (generation !== projectGeneration.current) return false;
       if (!response.ok) {
         if (id === unsavedTab) setCloseSaveError(response.error.message);
         else setStatusError(response.error.message);
@@ -517,10 +523,11 @@ export function createEditorTabActions(
         name: sqlFileTabName(response.value.name),
         savedSql: tab.sql,
       };
-      setTabs((previous) =>
+      publishTabs((previous) =>
         previous.map((item) => (item.id === id ? { ...item, ...saved } : item)),
       );
-      return { ...tab, ...saved };
+      const latest = tabsRef.current.find((item) => item.id === id) ?? tab;
+      return { ...latest, ...saved };
     } finally {
       setFileBusy(false);
     }
