@@ -4,6 +4,74 @@ use serde_json::{Value, json};
 use std::fs;
 use tauri::Manager;
 
+#[cfg(unix)]
+#[test]
+fn replacing_csv_preserves_existing_permissions_and_metadata() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    let directory = tempfile::tempdir().unwrap();
+    let app = app(directory.path());
+    let editor = window(&app, "main");
+    let path = directory.path().join("private.csv");
+    fs::write(&path, "old export").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let original = fs::metadata(&path).unwrap();
+
+    #[cfg(target_os = "macos")]
+    let metadata_command = |command: &str, args: &[&str]| {
+        let output = std::process::Command::new(command)
+            .args(args)
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+    #[cfg(target_os = "macos")]
+    let original_acl = {
+        metadata_command("/bin/chmod", &["+a", "everyone deny execute"]);
+        metadata_command(
+            "/usr/bin/xattr",
+            &["-w", "com.birdsql.test-note", "preserved"],
+        );
+        metadata_command("/bin/ls", &["-le"])
+            .lines()
+            .skip(1)
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+
+    app.state::<DialogChoices<&'static str>>()
+        .select("Export query results", Some(&path));
+    assert_eq!(
+        invoke(&editor, "export_csv", json!({"csv":"id\r\n7\r\n"})),
+        Ok(json!(true))
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), "id\r\n7\r\n");
+    let replaced = fs::metadata(&path).unwrap();
+    assert_eq!(replaced.mode() & 0o777, 0o600);
+    assert_eq!(replaced.uid(), original.uid());
+    assert_eq!(replaced.gid(), original.gid());
+    #[cfg(target_os = "macos")]
+    {
+        assert!(!original_acl.is_empty());
+        let replaced_acl = metadata_command("/bin/ls", &["-le"])
+            .lines()
+            .skip(1)
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        assert_eq!(replaced_acl, original_acl);
+        assert_eq!(
+            metadata_command("/usr/bin/xattr", &["-p", "com.birdsql.test-note"]),
+            "preserved\n"
+        );
+    }
+}
+
 #[test]
 fn ddl_result_and_archive_exports_keep_the_selected_scope_and_restore_into_the_chosen_database() {
     let (fixture, setup) = tauri::async_runtime::block_on(PostgresFixture::start());

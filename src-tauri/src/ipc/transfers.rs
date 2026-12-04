@@ -259,18 +259,28 @@ pub(crate) async fn export_csv<R: Runtime>(
             return Ok(false);
         };
         let path = destination.into_path().map_err(|error| error.to_string())?;
-        if let Ok(metadata) = std::fs::symlink_metadata(&path)
-            && (metadata.file_type().is_symlink() || !metadata.is_file())
-        {
-            return Err("Select a regular CSV file destination.".into());
-        }
+        let original = match std::fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.is_file() => {
+                let mut options = std::fs::OpenOptions::new();
+                options.write(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.custom_flags(nix::libc::O_NOFOLLOW);
+                }
+                Some(options.open(&path).map_err(|error| error.to_string())?)
+            }
+            Ok(_) => return Err("Select a regular CSV file destination.".into()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error.to_string()),
+        };
         let parent = path
             .parent()
             .ok_or_else(|| "Select a CSV destination folder.".to_string())?;
         let mut staging = tempfile::Builder::new();
         staging.prefix(".birdsql-csv-");
         #[cfg(unix)]
-        {
+        if original.is_none() {
             use std::os::unix::fs::PermissionsExt;
             staging.permissions(std::fs::Permissions::from_mode(0o666));
         }
@@ -281,7 +291,19 @@ pub(crate) async fn export_csv<R: Runtime>(
         temporary
             .as_file_mut()
             .write_all(csv.as_bytes())
-            .and_then(|()| temporary.as_file().sync_all())
+            .map_err(|error| error.to_string())?;
+        if let Some(original) = &original {
+            crate::sql_files::preserve_file_metadata(original, temporary.as_file()).map_err(
+                |error| {
+                    format!(
+                        "The CSV file's permissions and metadata could not be preserved: {error}"
+                    )
+                },
+            )?;
+        }
+        temporary
+            .as_file()
+            .sync_all()
             .map_err(|error| error.to_string())?;
         temporary
             .persist(&path)

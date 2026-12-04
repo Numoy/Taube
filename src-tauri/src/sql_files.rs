@@ -143,6 +143,42 @@ fn same_version(original: &std::fs::Metadata, current: &std::fs::Metadata) -> bo
     }
 }
 
+pub(crate) fn preserve_file_metadata(
+    original: &std::fs::File,
+    staged: &std::fs::File,
+) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        use nix::libc;
+        use std::os::fd::AsRawFd;
+        use std::os::unix::fs::MetadataExt;
+        if unsafe {
+            libc::fcopyfile(
+                original.as_raw_fd(),
+                staged.as_raw_fd(),
+                std::ptr::null_mut(),
+                libc::COPYFILE_METADATA,
+            )
+        } != 0
+        {
+            return Err(std::io::Error::last_os_error());
+        }
+        let source = original.metadata()?;
+        let destination = staged.metadata()?;
+        if (source.uid(), source.gid()) != (destination.uid(), destination.gid()) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "File ownership could not be preserved.",
+            ));
+        }
+        staged.set_modified(std::time::SystemTime::now())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        staged.set_permissions(original.metadata()?.permissions())
+    }
+}
+
 fn replace_sql_file(
     path: &std::path::Path,
     expected_sql: Option<&str>,
@@ -209,46 +245,9 @@ fn replace_sql_file(
         .map_err(|_| "The SQL file could not be staged for saving.")?;
     write(temporary.as_file_mut()).map_err(|_| "The SQL file could not be saved.")?;
     if let Some(original) = &original {
-        #[cfg(target_os = "macos")]
-        {
-            use nix::libc;
-            use std::os::fd::AsRawFd;
-            use std::os::unix::fs::MetadataExt;
-            if unsafe {
-                libc::fcopyfile(
-                    original.as_raw_fd(),
-                    temporary.as_raw_fd(),
-                    std::ptr::null_mut(),
-                    libc::COPYFILE_METADATA,
-                )
-            } != 0
-            {
-                return Err(
-                    "The SQL file's permissions and metadata could not be preserved.".into(),
-                );
-            }
-            let source = original
-                .metadata()
-                .map_err(|_| "The SQL file could not be inspected.")?;
-            let staged = temporary
-                .as_file()
-                .metadata()
-                .map_err(|_| "The staged SQL file could not be inspected.")?;
-            if (source.uid(), source.gid()) != (staged.uid(), staged.gid()) {
-                return Err(
-                    "The SQL file's ownership could not be preserved. Choose Save As.".into(),
-                );
-            }
-            temporary
-                .as_file()
-                .set_modified(std::time::SystemTime::now())
-                .map_err(|_| "The SQL file modification time could not be set.")?;
-        }
-        #[cfg(not(target_os = "macos"))]
-        original
-            .metadata()
-            .and_then(|metadata| temporary.as_file().set_permissions(metadata.permissions()))
-            .map_err(|_| "The SQL file's permissions could not be preserved.")?;
+        preserve_file_metadata(original, temporary.as_file()).map_err(|error| {
+            format!("The SQL file's permissions and metadata could not be preserved: {error}")
+        })?;
     }
     temporary
         .as_file()
