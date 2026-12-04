@@ -148,6 +148,13 @@ pub(crate) async fn save_workspace<R: Runtime>(
         .into_iter()
         .find(|project| project.id == workspace.active_project_id)
         .ok_or_else(|| "No active project was supplied.".to_string())?;
+    let saved = state.load(
+        &workspace_path(&app)?,
+        &profiles_path(&app)?,
+        window.label(),
+    )?;
+    super::files::authorize_workspace_tabs(&app, &saved);
+    super::files::validate_project_tab_paths(&app, &project)?;
     state.save_project(
         &workspace_path(&app)?,
         &profiles_path(&app)?,
@@ -352,6 +359,9 @@ pub(crate) async fn create_project_with_window<R: Runtime>(
     open_window: impl FnOnce(&str) -> Result<(), String>,
 ) -> Result<projects::ProjectCreation, String> {
     let _operation = state.operations.lock().await;
+    let saved = state.load(&workspace_path(app)?, &profiles_path(app)?, window.label())?;
+    super::files::authorize_workspace_tabs(app, &saved);
+    super::files::validate_project_tab_paths(app, &project)?;
     let id = project.id.clone();
     let mutate = || {
         state.add(

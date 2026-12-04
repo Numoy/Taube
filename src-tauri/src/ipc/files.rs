@@ -2,7 +2,10 @@
 use super::tests as ipc_tests;
 use super::workspace::{profiles_path, workspace_path};
 use crate::{
-    portable_project, project_sql, projects::WorkspaceState, sql_files, windows::ProjectWindows,
+    portable_project, project_sql,
+    projects::{ProjectWorkspace, WorkspaceState},
+    sql_files,
+    windows::ProjectWindows,
 };
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -54,6 +57,25 @@ pub(crate) fn authorize_workspace_tabs<R: Runtime>(
             }
         }
     }
+}
+
+pub(crate) fn validate_project_tab_paths<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    project: &ProjectWorkspace,
+) -> Result<(), String> {
+    let authorized = app.state::<AuthorizedSqlPaths>();
+    let folders = app.state::<project_sql::ProjectSqlFolders>();
+    for path in project.tabs.iter().filter_map(|tab| tab.path.as_deref()) {
+        let path = Path::new(path);
+        if !authorized.is_allowed(path)
+            && !folders.allows_sql_write(&project_sql_path(app)?, &project.id, path)?
+        {
+            return Err(
+                "Open the SQL file or use Save As before attaching its path to a project.".into(),
+            );
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn project_sql_path<R: Runtime>(
