@@ -354,6 +354,130 @@ exit 1
 }
 
 #[tokio::test]
+async fn claude_auth_handles_cli_banners_invalid_output_missing_binaries_and_timeouts() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = fixture(dir.path(), "#!/bin/sh\ncat status.txt\n");
+    for (output, expected) in [
+        ("CLI notice\n{\"loggedIn\":true}\n", Some(true)),
+        ("CLI notice\n{\"loggedIn\":false}\n", Some(false)),
+        ("CLI notice\n{\"loggedIn\":null}\n", None),
+        ("CLI notice\n{malformed}\n", None),
+        ("No status available", None),
+        ("} invalid {", None),
+    ] {
+        std::fs::write(dir.path().join("status.txt"), output).unwrap();
+        assert_eq!(claude::auth_status(&exe, dir.path()).await.0, expected);
+    }
+    assert_eq!(
+        claude::auth_status(&dir.path().join("missing"), dir.path())
+            .await
+            .0,
+        None
+    );
+    let slow = fixture(dir.path(), "#!/bin/sh\nsleep 10\n");
+    let status = tokio::time::timeout(
+        Duration::from_secs(5),
+        claude::auth_status(&slow, dir.path()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(status.0, None);
+}
+
+#[tokio::test]
+async fn claude_rejects_failed_or_empty_results_without_exposing_provider_details() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = fixture(
+        dir.path(),
+        "#!/bin/sh\ncat >/dev/null\ncat reply.jsonl\ncat error.txt >&2\nexit \"$(cat exit-code)\"\n",
+    );
+    for (frames, stderr, exit, expected) in [
+        (
+            r#"{"type":"result","is_error":true,"errors":["Quota exceeded","fixture-secret"]}"#,
+            "",
+            "1",
+            "account limits",
+        ),
+        (
+            r#"{"type":"result","is_error":true}"#,
+            "",
+            "0",
+            "account limits",
+        ),
+        ("", "Unauthorized fixture-secret", "1", "claude auth login"),
+        (
+            r#"{"type":"result","result":"SELECT 1;"}"#,
+            "fixture-secret",
+            "1",
+            "Update Claude Code",
+        ),
+        ("", "fixture-secret", "0", "Update Claude Code"),
+        (
+            r#"{"type":"result","result":""}"#,
+            "fixture-secret",
+            "0",
+            "account limits",
+        ),
+    ] {
+        std::fs::write(dir.path().join("reply.jsonl"), frames).unwrap();
+        std::fs::write(dir.path().join("error.txt"), stderr).unwrap();
+        std::fs::write(dir.path().join("exit-code"), exit).unwrap();
+        let error = claude::generate(&exe, dir.path(), "", QUESTION, |_| {})
+            .await
+            .unwrap_err();
+        assert!(error.contains(expected), "Expected {expected}: {error}");
+        assert!(!error.contains("fixture-secret"), "{error}");
+    }
+}
+
+#[tokio::test]
+async fn claude_accepts_final_only_answers_without_exposing_thinking_blocks() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = fixture(
+        dir.path(),
+        r#"#!/bin/sh
+cat >/dev/null
+echo '{"type":"stream_event","event":{"type":"message_start"}}'
+echo '{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"private reasoning"}]}}'
+echo '{"type":"result","result":"SELECT 3;"}'
+"#,
+    );
+    let mut streamed = Vec::new();
+    let answer = claude::generate(&exe, dir.path(), "", QUESTION, |text| {
+        streamed.push(text.to_string());
+    })
+    .await
+    .unwrap();
+    assert_eq!(answer, "SELECT 3;");
+    assert_eq!(streamed, ["SELECT 3;"]);
+}
+
+#[tokio::test]
+async fn claude_bounds_streamed_assistant_and_result_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = fixture(dir.path(), "#!/bin/sh\ncat >/dev/null\ncat reply.jsonl\n");
+    let part = "x".repeat(MAX_OUTPUT / 2 + 1);
+    let stream = serde_json::json!({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":part}}});
+    let assistant = serde_json::json!({"type":"assistant","message":{"content":[{"type":"text","text":part},{"type":"text","text":part}]}});
+    let result = serde_json::json!({"type":"result","result":"x".repeat(MAX_OUTPUT + 1)});
+    for frames in [
+        format!("{stream}\n{stream}"),
+        assistant.to_string(),
+        result.to_string(),
+    ] {
+        std::fs::write(dir.path().join("reply.jsonl"), format!("{frames}\n")).unwrap();
+        let mut streamed = Vec::new();
+        let error = claude::generate(&exe, dir.path(), "", QUESTION, |text| {
+            streamed.push(text.len());
+        })
+        .await
+        .unwrap_err();
+        assert!(error.contains("answer size limit"), "{error}");
+        assert!(streamed.iter().all(|length| *length <= MAX_OUTPUT));
+    }
+}
+
+#[tokio::test]
 async fn codex_caches_capability_probes_across_turns() {
     let dir = tempfile::tempdir().unwrap();
     let exe = fixture(
