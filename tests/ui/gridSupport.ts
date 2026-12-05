@@ -669,3 +669,12 @@ export async function cellMenu(page: Page, row: number | string, column: number)
   await gridCell(page, row, column).click({ button: 'right' });
   await expect(page.getByRole('menu', { name: 'Result cell actions', exact: true })).toBeVisible();
 }
+
+export const resultTabs = (page: Page) => page.locator('.result-tabs [role=tab]');
+
+export async function pinResult(page: Page, index: number) {
+  const tab = resultTabs(page).nth(index);
+  await tab.click({ button: 'right' });
+  await page.getByRole('menuitemcheckbox', { name: 'Pin Tab', exact: true }).click();
+  await expect(tab.getByLabel('Pinned result', { exact: true })).toBeVisible();
+}

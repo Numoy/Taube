@@ -31,7 +31,7 @@ const splitters = {
   ai: {
     label: 'Resize AI chat',
     min: 280,
-    max: 520,
+    max: 680,
     increase: 'ArrowLeft',
     decrease: 'ArrowRight',
     step: 20,
@@ -64,7 +64,7 @@ export function useWorkbenchLayout({
     sidebar: 290,
     services: 248,
     editor: 60,
-    ai: clamp('ai', Number(localStorage.getItem('birdsql-ai-width')) || 340),
+    ai: clamp('ai', Number(localStorage.getItem('birdsql-ai-width')) || 380),
   }));
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const [sidebar, setSidebar] = useState<ExplorerView>('database');

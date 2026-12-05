@@ -1,5 +1,4 @@
 import { formatDatabaseError } from './workbenchActions';
-import type { JobOrigin } from './backgroundJobs';
 import type {
   AppError,
   QueryResult,
@@ -10,16 +9,16 @@ import type {
 } from '../../shared/types';
 import { consoleSessionKey } from './consoleSessions';
 import type { WorkspaceTab as Tab } from './workspaceTab';
-import { serverIdentity } from '../connections/connectionIdentity';
 import { gridChanges, type GridDraft } from '../grid/gridDrafts';
 import { replaceResultTabs } from '../grid/ResultTabs';
 import { pinnedRecipesAfterPage } from '../grid/pinnedResults';
 import { recoverGridEdits } from '../grid/gridRecovery';
-import type { ResultExportRequest, ResultExportResult } from '../../shared/types';
 import type { WorkbenchState } from './useWorkbenchState';
 import type { WorkbenchProject } from './useWorkbenchProject';
 import type { DataSourceActions } from './useDataSourceActions';
 import type { WorkbenchActionHandlers } from './workbenchActions';
+import { createResultExportActions } from './createResultExportActions';
+import { createPinnedResultActions } from './createPinnedResultActions';
 
 export function createResultActions(
   workspace: Pick<
@@ -30,7 +29,7 @@ export function createResultActions(
   dataSources: Pick<DataSourceActions, 'refreshSchema'>,
   handlers: Pick<WorkbenchActionHandlers, 'runExecution'>,
 ) {
-  const { tabsRef, active, currentId, publishTabs } = workspace.editor;
+  const { tabsRef, currentId, publishTabs } = workspace.editor;
   const {
     transactionRef,
     setTransaction,
@@ -48,16 +47,10 @@ export function createResultActions(
     connection,
     running,
     refreshing,
-    setRunning,
     databaseSessionId,
   } = workspace.sessions;
-  const { profilesRef, modal, sourceCredentials } = workspace.sources;
   const {
     gridOperation,
-    setShowMonitor,
-    resultExportOwners,
-    foregroundResultExports,
-    setExportProgress,
     gridOperationOwner,
     setPageBusy,
     setGridBusy,
@@ -65,15 +58,10 @@ export function createResultActions(
     setStatementIndex,
     setServiceOutput,
     resultSelections,
-    coldSessionTab,
   } = workspace.results;
-  const { projectDialog, projectGeneration } = workspace.projects;
-  const { setActivityViewRequest, activity } = workspace.jobs;
-  const { layout } = workspace.layout;
+  const { projectGeneration } = workspace.projects;
   const { setStatusError } = workspace.dialogs;
-  const { currentProject, projectName, projects } = projectScope;
   const { refreshSchema } = dataSources;
-  const { runExecution } = handlers;
 
   function applyTransaction(status: TransactionStatus) {
     const interrupted = transactionRef.current.state !== 'idle';
@@ -220,71 +208,13 @@ export function createResultActions(
     );
     return true;
   }
-  function jobOrigin(sourceId: string | null): JobOrigin {
-    return {
-      projectId: currentProject?.id ?? 'default',
-      projectName,
-      sourceId,
-      sourceName: profilesRef.current.find((source) => source.id === sourceId)?.config.name ?? null,
-    };
-  }
-  function showActivity() {
-    setShowMonitor(false);
-    layout.setResultsVisible(true);
-    layout.setServicesTreeVisible(true);
-    setActivityViewRequest((value) => value + 1);
-  }
-  function backgroundResultExport() {
-    for (const [id, owner] of resultExportOwners.current)
-      if (owner === databaseSession) foregroundResultExports.current.delete(id);
-    showActivity();
-  }
-  async function exportResult(request: ResultExportRequest): Promise<ResultExportResult | null> {
-    const owner = databaseSession;
-    if (owner.busy || gridOperation.current)
-      throw new Error('Wait for this session’s current operation to finish before exporting.');
-    const cancel = async () => {
-      const response = await owner.api.cancelResultExport(request.exportId);
-      if (!response.ok) throw new Error(formatDatabaseError(response.error));
-      return response.value;
-    };
-    activity.begin({
-      id: request.exportId,
-      kind: 'export',
-      label: 'Export query results',
-      origin: jobOrigin(active?.dataSourceId ?? owner.profileId),
-      cancel,
-    });
-    owner.set('exporting', true);
-    resultExportOwners.current.set(request.exportId, owner);
-    foregroundResultExports.current.add(request.exportId);
-    setExportProgress(null);
-    try {
-      const response = await owner.api.exportResult(request);
-      if (!response.ok) throw new Error(formatDatabaseError(response.error));
-      if (response.value) {
-        activity.update(request.exportId, {
-          rows: response.value.rows,
-          bytes: response.value.bytes,
-        });
-        activity.finish(request.exportId, { path: response.value.path });
-      } else activity.canceled(request.exportId, 'No export destination was selected.');
-      return response.value;
-    } catch (error) {
-      activity.fail(request.exportId, error);
-      throw error;
-    } finally {
-      resultExportOwners.current.delete(request.exportId);
-      foregroundResultExports.current.delete(request.exportId);
-      owner.set('exporting', false);
-      setExportProgress((previous) => (previous?.exportId === request.exportId ? null : previous));
-    }
-  }
-  async function cancelResultExport(exportId: string) {
-    await activity.cancel(exportId);
-    const job = activity.jobs.find((job) => job.id === exportId);
-    if (job?.state === 'running' && job.detail) throw new Error(job.detail);
-  }
+  const exportActions = createResultExportActions(workspace, projectScope);
+  const pinnedActions = createPinnedResultActions(workspace, projectScope, handlers, {
+    gridResultIds,
+    manageGridResults,
+    releaseGridResults,
+    syncTransaction,
+  });
   async function requestGridPage(id: string, result: StatementResult, request: GridPageRequest) {
     if (
       !result.page ||
@@ -356,7 +286,7 @@ export function createResultActions(
         throw new Error(
           'The database returned an invalid result page. The previous page is preserved.',
         );
-      await describePinnedPage(id, resultId);
+      await pinnedActions.describePinnedPage(id, resultId);
       if (!current()) return;
       publishTabs((previous) =>
         previous.map((item) =>
@@ -668,239 +598,6 @@ export function createResultActions(
       setServiceOutput(true);
     } else resultSelections.current.set(id, { index: 0, output: true });
   }
-  function selectResult(tabId: string, index: number | null) {
-    setServiceOutput(index === null);
-    if (index === null) return;
-    setStatementIndex(index);
-    const tab = tabsRef.current.find((item) => item.id === tabId);
-    const recipeId = tab?.resultRecipeIds?.[index];
-    if (recipeId && tab?.coldResultRecipes?.includes(recipeId)) loadPinnedResult(tabId, recipeId);
-  }
-  function loadPinnedResult(tabId: string, recipeId: string) {
-    if (
-      running ||
-      executionOperation.current ||
-      gridOperation.current ||
-      gridDrafts.current.size ||
-      transactionRef.current.state !== 'idle' ||
-      modal ||
-      sourceCredentials ||
-      projectDialog ||
-      projects.switching ||
-      projects.lockedRef.current ||
-      !projects.ready
-    )
-      return;
-    const tab = tabsRef.current.find((item) => item.id === tabId);
-    const recipe = tab?.pinnedResultRecipes?.find((item) => item.id === recipeId);
-    if (!tab || !recipe) return;
-    const source = profilesRef.current.find((item) => item.id === recipe.sourceId);
-    const failure = !recipe.spec
-      ? (recipe.restoreReason ?? 'This result must be run manually from its original SQL.')
-      : !source
-        ? 'The original data source is no longer available. Restore it before loading this pinned result.'
-        : recipe.sourceTarget !== serverIdentity(source.config)
-          ? 'The original data source connection settings have changed. Open the original SQL and verify the target before running it.'
-          : null;
-    if (failure) {
-      publishTabs((previous) =>
-        previous.map((item) =>
-          item.id === tabId
-            ? { ...item, restoreErrors: { ...item.restoreErrors, [recipeId]: failure } }
-            : item,
-        ),
-      );
-      return;
-    }
-    if (
-      (tab.dataSourceId ?? null) !== recipe.sourceId ||
-      (tab.schemaName ?? null) !== recipe.schemaName
-    ) {
-      releaseGridResults(gridResultIds([tab]));
-      publishTabs((previous) =>
-        previous.map((item) =>
-          item.id === tabId
-            ? {
-                ...coldSessionTab(item),
-                dataSourceId: recipe.sourceId,
-                schemaName: recipe.schemaName,
-              }
-            : item,
-        ),
-      );
-    }
-    void runExecution({
-      execution: { sql: recipe.sql, offset: 0 },
-      tabId,
-      sourceId: recipe.sourceId,
-      schemaName: recipe.schemaName,
-      recipeId,
-    });
-  }
-  async function restorePinnedResult(tabId: string, recipeId: string) {
-    const origin = tabsRef.current.find((item) => item.id === tabId);
-    const recipe = origin?.pinnedResultRecipes?.find((item) => item.id === recipeId);
-    const index = origin?.resultRecipeIds?.indexOf(recipeId) ?? -1;
-    const original = origin?.result?.statements[index];
-    const source = profilesRef.current.find((item) => item.id === recipe?.sourceId);
-    if (
-      !origin ||
-      !recipe?.spec ||
-      !original ||
-      !source ||
-      recipe.sourceTarget !== serverIdentity(source.config) ||
-      gridOperation.current ||
-      gridDrafts.current.size ||
-      transactionRef.current.state !== 'idle'
-    )
-      return;
-    const generation = projectGeneration.current;
-    const target = sessionTarget.current;
-    const current = () => {
-      const tab = tabsRef.current.find((item) => item.id === tabId);
-      return (
-        generation === projectGeneration.current &&
-        target === sessionTarget.current &&
-        tab?.result?.statements[index] === original &&
-        tab.resultRecipeIds?.[index] === recipeId &&
-        tab.pinnedResultRecipes?.some((item) => item.id === recipeId) &&
-        !tab.hiddenResults?.includes(index) &&
-        (tab.dataSourceId ?? null) === recipe.sourceId &&
-        (tab.schemaName ?? null) === recipe.schemaName
-      );
-    };
-    const fail = (message: string) =>
-      publishTabs((previous) =>
-        previous.map((item) =>
-          item.id === tabId
-            ? { ...item, restoreErrors: { ...item.restoreErrors, [recipeId]: message } }
-            : item,
-        ),
-      );
-    gridOperation.current = true;
-    gridOperationOwner.current = databaseSessionId;
-    setRunning(tabId);
-    setStatusError('');
-    if (currentId.current === tabId) {
-      setStatementIndex(index);
-      setServiceOutput(false);
-    }
-    try {
-      const retained = await manageGridResults(gridResultIds(tabsRef.current));
-      if (!current()) return;
-      if (!retained.ok) {
-        fail(formatDatabaseError(retained.error));
-        return;
-      }
-      const response = await databaseApi.restoreGridResult(recipe.spec);
-      if (!current()) {
-        if (
-          response.ok &&
-          generation === projectGeneration.current &&
-          target === sessionTarget.current
-        )
-          releaseGridResults(
-            response.value.statements.flatMap((result) =>
-              result.edit?.resultId ? [result.edit.resultId] : [],
-            ),
-            false,
-          );
-        return;
-      }
-      if (!response.ok) {
-        fail(formatDatabaseError(response.error));
-        return;
-      }
-      const replacement = response.value.statements[0];
-      const resultId = replacement?.edit?.resultId;
-      if (!replacement?.page || !resultId || response.value.statements.length !== 1) {
-        fail('The database returned an invalid restored result. The pinned tab is preserved.');
-        return;
-      }
-      const held = await manageGridResults([...gridResultIds(tabsRef.current), resultId]);
-      if (!current()) {
-        releaseGridResults([resultId], false);
-        return;
-      }
-      if (!held.ok) {
-        releaseGridResults([resultId], false);
-        fail(formatDatabaseError(held.error));
-        return;
-      }
-      publishTabs((previous) =>
-        previous.map((item) =>
-          item.id === tabId && item.result?.statements[index] === original
-            ? {
-                ...item,
-                result: {
-                  ...item.result,
-                  statements: item.result.statements.map((value, position) =>
-                    position === index ? replacement : value,
-                  ),
-                },
-                resultIds: item.resultIds?.map((value, position) =>
-                  position === index ? resultId : value,
-                ),
-                pinnedResultRecipes: pinnedRecipesAfterPage(item, index, replacement),
-                coldResultRecipes: item.coldResultRecipes?.filter((id) => id !== recipeId),
-                restoreErrors: { ...item.restoreErrors, [recipeId]: '' },
-              }
-            : item,
-        ),
-      );
-    } catch {
-      if (current())
-        fail(
-          'Could not restore this pinned result. Its original SQL and page settings are preserved.',
-        );
-    } finally {
-      try {
-        if (generation === projectGeneration.current && target === sessionTarget.current) {
-          await syncTransaction();
-          await manageGridResults();
-        }
-      } finally {
-        gridOperation.current = false;
-        gridOperationOwner.current = null;
-        setRunning(null);
-      }
-    }
-  }
-  async function describePinnedPage(tabId: string, resultId: string) {
-    const tab = tabsRef.current.find((item) => item.id === tabId);
-    const index = tab?.resultIds?.indexOf(resultId) ?? -1;
-    const recipeId = tab?.resultRecipeIds?.[index];
-    if (!recipeId) return;
-    const generation = projectGeneration.current;
-    const target = sessionTarget.current;
-    const response = await databaseApi.describeGridResult(resultId);
-    if (
-      generation !== projectGeneration.current ||
-      target !== sessionTarget.current ||
-      !response.ok
-    )
-      return;
-    publishTabs((previous) =>
-      previous.map((item) =>
-        item.id === tabId && item.resultIds?.includes(resultId)
-          ? {
-              ...item,
-              pinnedResultRecipes: item.pinnedResultRecipes?.map((recipe) =>
-                recipe.id === recipeId
-                  ? {
-                      ...recipe,
-                      spec: response.value,
-                      sql: response.value.sql,
-                      restoreReason: null,
-                    }
-                  : recipe,
-              ),
-            }
-          : item,
-      ),
-    );
-  }
-
   return {
     applyTransaction,
     syncTransaction,
@@ -909,19 +606,15 @@ export function createResultActions(
     manageGridResults,
     releaseGridResults,
     releaseReplacedResults,
-    jobOrigin,
-    showActivity,
-    backgroundResultExport,
-    exportResult,
-    cancelResultExport,
+    ...exportActions,
     requestGridPage,
     submitGridDraft,
     refreshGridTabs,
     finishGridTransaction,
     queryFailed,
-    selectResult,
-    loadPinnedResult,
-    restorePinnedResult,
+    selectResult: pinnedActions.selectResult,
+    loadPinnedResult: pinnedActions.loadPinnedResult,
+    restorePinnedResult: pinnedActions.restorePinnedResult,
   };
 }
 

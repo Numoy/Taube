@@ -113,7 +113,11 @@ if scenario == "permission":
     send({"id":100,"method":"session/request_permission","params":{}})
 elif scenario == "oversized":
     print("x" * 550000,flush=True)
+elif scenario == "missing_update":
+    send({"method":"session/update","params":{"sessionId":"fixture","update":{}}})
+    result(chat,{"stopReason":"end_turn"})
 else:
+    send({"method":"session/update","params":{"sessionId":"fixture","update":{"sessionUpdate":"future_event"}}})
     for text in ["SELECT ", "1;"]:
         send({"method":"session/update","params":{"sessionId":"fixture","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}}}})
     result(chat,{"stopReason":"end_turn"})
@@ -121,7 +125,14 @@ else:
 
 #[tokio::test]
 async fn google_negotiates_a_gemini_model_and_streams_only_the_assistant_answer() {
-    for scenario in ["normal", "switch", "wrong model", "permission", "oversized"] {
+    for scenario in [
+        "normal",
+        "switch",
+        "wrong model",
+        "permission",
+        "oversized",
+        "missing_update",
+    ] {
         let dir = tempfile::tempdir().unwrap();
         let exe = fixture(dir.path(), GOOGLE);
         std::fs::write(dir.path().join("scenario"), scenario).unwrap();
@@ -147,6 +158,7 @@ async fn google_negotiates_a_gemini_model_and_streams_only_the_assistant_answer(
                 }
                 "permission" => assert_eq!(err, EXTRA_ACCESS),
                 "oversized" => assert!(err.contains("size limit")),
+                "missing_update" => assert_eq!(err, PROTOCOL_ERROR),
                 _ => unreachable!(),
             }
         }
@@ -201,5 +213,373 @@ fn mac_gui_discovery_handles_node_version_managers_without_a_shell() {
     assert_eq!(
         node_bins(dir.path()),
         [nvm.join("v22.10.1/bin"), nvm.join("v22.9.4/bin")]
+    );
+}
+
+#[tokio::test]
+async fn claude_streams_deltas_reads_stdin_only_and_rejects_tool_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = fixture(
+        dir.path(),
+        r#"#!/bin/sh
+for arg in "$@"; do
+    case "$arg" in *synthetic*) exit 9 ;; esac
+done
+case " $* " in
+    *" -p "*|*" --print "*) ;;
+    *) exit 10 ;;
+esac
+case " $* " in
+    *" --output-format stream-json "*) ;;
+    *) exit 11 ;;
+esac
+case " $* " in
+    *" --no-session-persistence "*) ;;
+    *) exit 12 ;;
+esac
+case " $* " in
+    *" --strict-mcp-config "*) ;;
+    *) exit 13 ;;
+esac
+/bin/cat > received
+scenario=$(/bin/cat scenario)
+if [ "$scenario" = "stream" ]; then
+    echo '{"type":"system","subtype":"init"}'
+    echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"SELECT "}}}'
+    echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"1;"}}}'
+    echo '{"type":"result","is_error":false,"result":"SELECT 1;"}'
+    exit 0
+fi
+if [ "$scenario" = "fallback" ]; then
+    echo '{"type":"assistant","message":{"content":[{"type":"text","text":"SELECT 2;"}]}}'
+    echo '{"type":"result","is_error":false,"result":""}'
+    exit 0
+fi
+if [ "$scenario" = "tool" ]; then
+    echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}'
+    exit 0
+fi
+if [ "$scenario" = "auth" ]; then
+    echo '{"type":"result","is_error":true,"result":"Not logged in. Please run claude auth login."}'
+    exit 1
+fi
+"#,
+    );
+    std::fs::write(dir.path().join("scenario"), "stream").unwrap();
+    let mut streamed = Vec::new();
+    let answer = claude::generate(&exe, dir.path(), "SQL rules", QUESTION, |text| {
+        streamed.push(text.to_string());
+    })
+    .await
+    .unwrap();
+    assert_eq!(answer, "SELECT 1;");
+    assert_eq!(streamed, ["SELECT ", "SELECT 1;"]);
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("received")).unwrap(),
+        QUESTION
+    );
+
+    std::fs::write(dir.path().join("scenario"), "fallback").unwrap();
+    let mut fallback_streamed = Vec::new();
+    let fallback = claude::generate(&exe, dir.path(), "", QUESTION, |text| {
+        fallback_streamed.push(text.to_string());
+    })
+    .await
+    .unwrap();
+    assert_eq!(fallback, "SELECT 2;");
+    assert_eq!(fallback_streamed, ["SELECT 2;"]);
+
+    std::fs::write(dir.path().join("scenario"), "tool").unwrap();
+    let tool_err = claude::generate(&exe, dir.path(), "", QUESTION, |_| {})
+        .await
+        .unwrap_err();
+    assert_eq!(tool_err, EXTRA_ACCESS);
+
+    std::fs::write(dir.path().join("scenario"), "auth").unwrap();
+    let auth_err = claude::generate(&exe, dir.path(), "", QUESTION, |_| {})
+        .await
+        .unwrap_err();
+    assert!(auth_err.contains("claude auth login"), "{auth_err}");
+}
+
+#[tokio::test]
+async fn claude_auth_status_parses_logged_in_state_and_filters_environment() {
+    for key in [
+        "PGPASSWORD",
+        "BIRDSQL_CREDENTIAL_BROKER",
+        "TAURI_SIGNING_PRIVATE_KEY",
+        "DATABASE_URL",
+        "GITHUB_TOKEN",
+        "SSH_AUTH_SOCK",
+        "CLAUDE_PROJECT_DIR",
+    ] {
+        assert!(!claude::cli_environment(key), "{key}");
+    }
+    for key in [
+        "HOME",
+        "ANTHROPIC_API_KEY",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "AWS_PROFILE",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "CLAUDE_CODE_USE_FOUNDRY",
+        "AZURE_TENANT_ID",
+    ] {
+        assert!(claude::cli_environment(key), "{key}");
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let exe = fixture(
+        dir.path(),
+        r#"#!/bin/sh
+if [ "$1" = "auth" ] && [ "$2" = "status" ]; then
+    cat status.json
+    exit 0
+fi
+exit 1
+"#,
+    );
+    std::fs::write(dir.path().join("status.json"), r#"{"loggedIn":true}"#).unwrap();
+    assert_eq!(
+        claude::auth_status(&exe, dir.path()).await,
+        (Some(true), Some("Signed in".into()))
+    );
+    std::fs::write(dir.path().join("status.json"), r#"{"loggedIn":false}"#).unwrap();
+    assert_eq!(
+        claude::auth_status(&exe, dir.path()).await,
+        (
+            Some(false),
+            Some("Run claude auth login in Terminal".into())
+        )
+    );
+}
+
+#[tokio::test]
+async fn codex_caches_capability_probes_across_turns() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = fixture(
+        dir.path(),
+        r#"#!/bin/sh
+if [ "$1" = login ]; then
+    echo "Logged in using ChatGPT" >&2
+    exit 0
+fi
+case "$*" in
+    "exec --help") echo x >> "$(dirname "$0")/probe_count"; echo "--strict-config --ignore-user-config --ignore-rules --ephemeral --json"; exit 0 ;;
+    *"features list") echo "shell_tool stable true"; exit 0 ;;
+    "app-server "*) echo '{"configRequirements":{"requirements":null}}'; exit 0 ;;
+esac
+/bin/cat > /dev/null
+echo '{"type":"item.completed","item":{"type":"agent_message","text":"SELECT 1;"}}'
+echo '{"type":"turn.completed","usage":{}}'
+"#,
+    );
+    assert_eq!(
+        codex::generate(&exe, dir.path(), "", QUESTION, |_| {})
+            .await
+            .unwrap(),
+        "SELECT 1;"
+    );
+    assert_eq!(
+        codex::generate(&exe, dir.path(), "", QUESTION, |_| {})
+            .await
+            .unwrap(),
+        "SELECT 1;"
+    );
+    let count = std::fs::read_to_string(dir.path().join("probe_count"))
+        .unwrap()
+        .lines()
+        .count();
+    assert_eq!(count, 1);
+}
+
+#[tokio::test]
+async fn executable_node_bins_and_generate_input_guards_behave_deterministically() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = dir.path().join("plain");
+    std::fs::write(&plain, "echo hi").unwrap();
+    assert!(!executable(&plain));
+    assert!(!executable(&dir.path().join("missing")));
+    let run = fixture(dir.path(), "#!/bin/sh\nexit 0\n");
+    assert!(executable(&run));
+
+    let nvm = dir.path().join(".nvm/versions/node");
+    std::fs::create_dir_all(nvm.join("v18.19.0/bin")).unwrap();
+    std::fs::create_dir_all(nvm.join("v22.4.1/bin")).unwrap();
+    std::fs::create_dir_all(nvm.join("not-semver/bin")).unwrap();
+    let bins = node_bins(dir.path());
+    assert_eq!(
+        bins,
+        vec![nvm.join("v22.4.1/bin"), nvm.join("v18.19.0/bin")]
+    );
+
+    let canceled = Cancellation::default();
+    let oversized = "x".repeat(MAX_INPUT + 1);
+    assert!(
+        generate("codex", &oversized, "", &canceled, |_| {})
+            .await
+            .is_err()
+    );
+    assert!(
+        generate("unknown", "hi", "sql", &canceled, |_| {})
+            .await
+            .is_err()
+    );
+    canceled.cancel();
+    assert_eq!(
+        generate("codex", "hi", "sql", &canceled, |_| {})
+            .await
+            .unwrap_err(),
+        "Operation canceled."
+    );
+}
+
+#[tokio::test]
+async fn check_auth_reports_claude_codex_gemini_and_unknown_providers() {
+    let dir = tempfile::tempdir().unwrap();
+    let claude_script = dir.path().join("claude-fixture");
+    std::fs::write(&claude_script, "#!/bin/sh\necho '{\"loggedIn\":true}'\n").unwrap();
+    std::fs::set_permissions(&claude_script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        check_auth("claude", &claude_script).await,
+        (Some(true), Some("Signed in".into()))
+    );
+
+    let codex_script = dir.path().join("codex-fixture");
+    std::fs::write(
+        &codex_script,
+        "#!/bin/sh\necho 'Logged in using ChatGPT' >&2\nexit 0\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&codex_script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        check_auth("codex", &codex_script).await,
+        (Some(true), Some("Signed in with ChatGPT".into()))
+    );
+
+    let codex_unauth = dir.path().join("codex-unauth-fixture");
+    std::fs::write(
+        &codex_unauth,
+        "#!/bin/sh\necho 'Not logged in' >&2\nexit 1\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&codex_unauth, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        check_auth("codex", &codex_unauth).await,
+        (Some(false), Some("Run codex login in Terminal".into()))
+    );
+
+    assert_eq!(
+        check_auth("gemini", &codex_script).await,
+        (None, Some("Uses agy Terminal sign-in".into()))
+    );
+    assert_eq!(check_auth("other", &codex_script).await, (None, None));
+}
+
+#[tokio::test]
+async fn codex_handles_streaming_updates_outdated_cli_and_protocol_errors() {
+    let outdated_dir = tempfile::tempdir().unwrap();
+    let outdated = fixture(
+        outdated_dir.path(),
+        r#"#!/bin/sh
+if [ "$1" = login ]; then
+    echo "Logged in using ChatGPT" >&2
+    exit 0
+fi
+case "$*" in
+    "exec --help") echo "--ephemeral"; exit 0 ;;
+    *"features list") echo "shell_tool stable true"; exit 0 ;;
+    "app-server "*) echo '{"configRequirements":{"requirements":null}}'; exit 0 ;;
+esac
+exit 1
+"#,
+    );
+    let err = codex::generate(&outdated, outdated_dir.path(), "", QUESTION, |_| {})
+        .await
+        .unwrap_err();
+    assert!(err.contains("Update Codex CLI"), "{err}");
+
+    let probe_fail_dir = tempfile::tempdir().unwrap();
+    let probe_fail = fixture(
+        probe_fail_dir.path(),
+        r#"#!/bin/sh
+if [ "$1" = login ]; then
+    echo "Logged in using ChatGPT" >&2
+    exit 0
+fi
+exit 1
+"#,
+    );
+    assert!(
+        codex::generate(&probe_fail, probe_fail_dir.path(), "", QUESTION, |_| {})
+            .await
+            .is_err()
+    );
+
+    let stream_dir = tempfile::tempdir().unwrap();
+    let stream_exe = fixture(
+        stream_dir.path(),
+        r#"#!/usr/bin/env python3
+import os, pathlib, sys
+root = pathlib.Path(sys.argv[0]).parent
+args = " ".join(sys.argv[1:])
+if sys.argv[1:] == ["login", "status"]:
+    print("Logged in using ChatGPT", file=sys.stderr)
+    sys.exit(0)
+if args == "exec --help":
+    print("--strict-config --ignore-user-config --ignore-rules --ephemeral --json")
+    sys.exit(0)
+if "features list" in args:
+    print("shell_tool stable true")
+    sys.exit(0)
+if args.startswith("app-server "):
+    print('{"configRequirements":{"requirements":null}}')
+    sys.exit(0)
+sys.stdin.read()
+scenario = (root / "scenario").read_text()
+if scenario == "ok":
+    print('{"type":"custom.notice"}', flush=True)
+    print('{"type":"item.updated","item":{"type":"agent_message","text":"SELECT "}}', flush=True)
+    print('{"type":"item.completed","item":{"type":"agent_message","text":"SELECT 1;"}}', flush=True)
+    print('{"type":"turn.completed","usage":{}}', flush=True)
+elif scenario == "oversized":
+    import json
+    print(json.dumps({"type":"item.updated","item":{"type":"agent_message","text":"a" * 270000}}), flush=True)
+elif scenario == "missing_text":
+    print('{"type":"item.completed","item":{"type":"agent_message"}}', flush=True)
+elif scenario == "missing_type":
+    print('{}', flush=True)
+"#,
+    );
+
+    std::fs::write(stream_dir.path().join("scenario"), "ok").unwrap();
+    let mut updates = Vec::new();
+    let ok = codex::generate(&stream_exe, stream_dir.path(), "", QUESTION, |chunk| {
+        updates.push(chunk.to_string())
+    })
+    .await
+    .unwrap();
+    assert_eq!(ok, "SELECT 1;");
+    assert_eq!(updates, ["SELECT ", "SELECT 1;"]);
+
+    std::fs::write(stream_dir.path().join("scenario"), "oversized").unwrap();
+    let size_err = codex::generate(&stream_exe, stream_dir.path(), "", QUESTION, |_| {})
+        .await
+        .unwrap_err();
+    assert!(size_err.contains("size limit"), "{size_err}");
+
+    std::fs::write(stream_dir.path().join("scenario"), "missing_text").unwrap();
+    assert_eq!(
+        codex::generate(&stream_exe, stream_dir.path(), "", QUESTION, |_| {})
+            .await
+            .unwrap_err(),
+        PROTOCOL_ERROR
+    );
+
+    std::fs::write(stream_dir.path().join("scenario"), "missing_type").unwrap();
+    assert_eq!(
+        codex::generate(&stream_exe, stream_dir.path(), "", QUESTION, |_| {})
+            .await
+            .unwrap_err(),
+        PROTOCOL_ERROR
     );
 }

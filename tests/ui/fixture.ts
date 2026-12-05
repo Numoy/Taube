@@ -8,11 +8,19 @@ import type { AiChatResponse, AiCloudStatus, InstalledAssistantStatus } from '..
 import type { Page } from '@playwright/test';
 import { expect, test as base } from './coverage';
 import { installTauriMockApi, type MockFixtureState } from './fixtureMockApi';
+import { installAiMockHandler } from './fixtureMockAi';
+import { installProjectMockHandler } from './fixtureMockProjects';
 
 export async function editorText(page: Page, text: string, position = text.length) {
   await page.getByRole('textbox', { name: 'SQL editor' }).click();
   await page.keyboard.press('Meta+A');
   await page.keyboard.insertText(text);
+  if (position >= text.length) return;
+  if (position < text.length - position) {
+    await page.keyboard.press('Meta+ArrowUp');
+    for (let index = 0; index < position; index++) await page.keyboard.press('ArrowRight');
+    return;
+  }
   for (let index = text.length; index > position; index--) await page.keyboard.press('ArrowLeft');
 }
 export async function chooseExplorerEntry(
@@ -103,9 +111,33 @@ function installFixtureState() {
   const defaultAssistants: InstalledAssistantStatus = {
     revision: 0,
     providers: [
-      { id: 'codex', revision: 0, installed: true, approved: false },
-      { id: 'gemini', revision: 0, installed: true, approved: false },
-      { id: 'claude', revision: 0, installed: true, approved: false },
+      {
+        id: 'codex',
+        revision: 0,
+        installed: true,
+        approved: false,
+        authenticated: true,
+        authDetail: 'Signed in with ChatGPT',
+        binaryPath: '/opt/homebrew/bin/codex',
+      },
+      {
+        id: 'gemini',
+        revision: 0,
+        installed: true,
+        approved: false,
+        authenticated: null,
+        authDetail: 'Uses agy Terminal sign-in',
+        binaryPath: '/opt/homebrew/bin/agy',
+      },
+      {
+        id: 'claude',
+        revision: 0,
+        installed: true,
+        approved: false,
+        authenticated: true,
+        authDetail: 'Signed in',
+        binaryPath: '/Users/test/.local/bin/claude',
+      },
     ],
   };
   const state: MockFixtureState = {
@@ -482,6 +514,10 @@ function installFixtureState() {
         state.aiCloud = structuredClone(value);
         localStorage.setItem('test-ai-cloud-config', JSON.stringify(value.config));
       },
+      setInstalledAssistantStatus: (value: InstalledAssistantStatus) => {
+        localStorage.setItem(state.installedKey, JSON.stringify(value));
+        state.emitEvent('installed-assistants-changed', structuredClone(value));
+      },
     },
   });
   window.addEventListener('storage', (event) => {
@@ -501,6 +537,8 @@ function installFixtureState() {
 const test = base.extend({
   page: async ({ page }, use) => {
     await page.context().addInitScript(installFixtureState);
+    await page.context().addInitScript(installAiMockHandler);
+    await page.context().addInitScript(installProjectMockHandler);
     await page.context().addInitScript(installTauriMockApi);
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'Projects', exact: true })).toBeEnabled();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import type {
   AppError,
   ConnectionConfig,
@@ -6,7 +6,6 @@ import type {
   ObjectDefinition,
   ObjectUsage,
   ObjectUsages,
-  ProjectSqlFiles,
   SchemaInfo,
 } from '../../shared/types';
 import { api } from '../api';
@@ -21,47 +20,11 @@ import {
 } from '../editor/definitionNavigation';
 import type { EditorHandle } from '../editor/Editor';
 import type { SqlSymbol } from '../editor/sqlNavigation';
-import {
-  findSqlUsages,
-  findSqlUsagesAsync,
-  mergeSqlUsageDocuments,
-  relocateSqlUsage,
-  sqlFileTabName,
-  type SqlUsage,
-  type SqlUsageDocument,
-  type SqlUsageResult,
-} from '../editor/sqlUsages';
 import { newTab, type WorkspaceTab as Tab } from './workspaceTab';
+import { useProjectSqlFiles, type NavigationOriginLike } from './useProjectSqlFiles';
+import { useSqlUsageSearch } from './useSqlUsageSearch';
 
-type NavigationOrigin = {
-  tabId: string;
-  sql: string;
-  sourceId: string | null;
-  schemaName: string | null;
-  sourceTarget: string;
-  generation: number;
-  from: number;
-  to: number;
-};
-type UsagePopup = {
-  symbol: SqlSymbol;
-  owner: NavigationOrigin;
-  projectId: string;
-  documents: SqlUsageDocument[];
-  result: SqlUsageResult;
-  catalog?: ObjectUsages;
-  loading: boolean;
-  error?: string;
-  diskLoading: boolean;
-  diskProgress?: number;
-  diskError?: string;
-  diskWarnings: string[];
-  roots: string[];
-  aliases: Record<string, string>;
-  diskTruncated: boolean;
-  navigating?: boolean;
-  searchId: number;
-};
+type NavigationOrigin = NavigationOriginLike;
 type CatalogRequest = { kind: 'definition' | 'usages'; symbol: SqlSymbol; owner: NavigationOrigin };
 
 interface NavigationOptions {
@@ -122,21 +85,11 @@ export function useWorkspaceNavigation({
   navigationFailure,
   setStatusError,
 }: NavigationOptions) {
-  const selectedSourceId = active?.dataSourceId ?? null;
   const [symbolPopup, setSymbolPopup] = useState<{
     symbols: SqlSymbol[];
     mode: 'documentation' | 'declaration' | 'usages';
     selectIn: boolean;
   } | null>(null);
-  const [usagesPopup, setUsagesPopup] = useState<UsagePopup | null>(null);
-  const usageSequence = useRef(0);
-  const usageAbort = useRef<AbortController | null>(null);
-  const usageNavigationBusy = useRef(false);
-  const usageNavigationSequence = useRef(0);
-  const [projectFiles, setProjectFiles] = useState<ProjectSqlFiles | null>(null);
-  const [projectFilesLoading, setProjectFilesLoading] = useState(false);
-  const [projectFilesError, setProjectFilesError] = useState('');
-  const projectFilesSequence = useRef(0);
   const [definitionLoading, setDefinitionLoading] = useState(false);
   const catalogSequence = useRef(0);
   const pendingCatalogRequest = useRef<CatalogRequest | null>(null);
@@ -153,21 +106,93 @@ export function useWorkspaceNavigation({
   const editorSelectionSequence = useRef(0);
   const [explorerReveal, setExplorerReveal] = useState<ExplorerReveal | null>(null);
   const revealSequence = useRef(0);
+  const usagesFolderRef = useRef<{
+    onChanged(projectId: string): boolean;
+    onError(message: string): void;
+  } | null>(null);
 
-  useEffect(
-    () => () => {
-      usageAbort.current?.abort();
+  const {
+    projectFiles,
+    setProjectFiles,
+    projectFilesLoading,
+    projectFilesError,
+    refreshProjectFiles,
+    changeProjectFolder,
+    openProjectFile,
+    resetProjectFiles,
+  } = useProjectSqlFiles({
+    projectId,
+    projectGeneration,
+    tabsRef,
+    active,
+    navigationInteraction,
+    navigationOrigin,
+    navigationOwnerCurrent,
+    currentId,
+    fileBusy,
+    setFileBusy,
+    selectTab,
+    publishTabs,
+    nextTabNumber,
+    onFolderChanged: (id) => usagesFolderRef.current?.onChanged(id) ?? false,
+    onFolderChangeError: (message) => usagesFolderRef.current?.onError(message),
+  });
+
+  const {
+    usagesPopup,
+    setUsagesPopup,
+    usageSequence,
+    resetUsages,
+    loadUsageFiles,
+    findUsages,
+    navigateUsage,
+  } = useSqlUsageSearch({
+    projectId,
+    tabsRef,
+    profilesRef,
+    sourceMetadata,
+    publishTabs,
+    nextTabNumber,
+    setProjectFiles,
+    setStatusError,
+    navigationOrigin,
+    navigationOwnerCurrent,
+    rememberNavigation,
+    selectNavigation,
+    invalidateCatalog,
+    closeSymbolPopup: () => setSymbolPopup(null),
+    loadCatalogUsages: (symbol, owner) => void loadCatalog({ kind: 'usages', symbol, owner }),
+  });
+
+  usagesFolderRef.current = {
+    onChanged: (targetProjectId) => {
+      if (
+        usagesPopup &&
+        usagesPopup.searchId === usageSequence.current &&
+        navigationOwnerCurrent(usagesPopup.owner)
+      ) {
+        void loadUsageFiles(
+          usagesPopup.symbol,
+          usagesPopup.owner,
+          targetProjectId,
+          usagesPopup.searchId,
+        );
+        return true;
+      }
+      return false;
     },
-    [],
-  );
+    onError: (message) => {
+      if (usagesPopup)
+        setUsagesPopup((previous) =>
+          previous?.owner === usagesPopup.owner ? { ...previous, diskError: message } : previous,
+        );
+    },
+  };
 
   function resetNavigation() {
     invalidateCatalog();
-    projectFilesSequence.current++;
-    setProjectFiles(null);
-    setProjectFilesError('');
-    setProjectFilesLoading(false);
-    setUsagesPopup(null);
+    resetProjectFiles();
+    resetUsages();
     setSymbolPopup(null);
     setNavigationHistory({ back: [], forward: [] });
     setEditorSelection(null);
@@ -245,10 +270,7 @@ export function useWorkspaceNavigation({
   }
 
   function invalidateCatalog() {
-    usageAbort.current?.abort();
-    usageSequence.current++;
-    usageNavigationSequence.current++;
-    usageNavigationBusy.current = false;
+    resetUsages();
     cancelCatalogRequest();
   }
   async function loadCatalog(request: CatalogRequest, supplied?: ConnectionConfig) {
@@ -346,414 +368,6 @@ export function useWorkspaceNavigation({
       return false;
     } finally {
       if (sequence === catalogSequence.current) setDefinitionLoading(false);
-    }
-  }
-  function openUsageDocuments(owner: NavigationOrigin): SqlUsageDocument[] {
-    return tabsRef.current
-      .filter((tab) => !tab.definition || tab.definition.sourceTarget === owner.sourceTarget)
-      .map((tab) => {
-        const metadata = tab.dataSourceId ? (sourceMetadata[tab.dataSourceId] ?? null) : null;
-        return {
-          id: tab.id,
-          name: `${tab.name}.sql`,
-          path: tab.path ?? undefined,
-          sourceId: tab.dataSourceId ?? null,
-          sql: tab.sql,
-          kind: tab.definition ? 'ddl' : tab.path ? 'file' : 'console',
-          declarations: tab.definition?.declarations,
-          metadata:
-            metadata && tab.schemaName ? { ...metadata, searchPath: [tab.schemaName] } : metadata,
-        };
-      });
-  }
-  async function refreshProjectFiles() {
-    const generation = projectGeneration.current,
-      sequence = ++projectFilesSequence.current;
-    if (!projectId) return null;
-    setProjectFilesLoading(true);
-    setProjectFilesError('');
-    const response = await api.projectSqlFiles(
-      tabsRef.current.flatMap((tab) => (tab.path ? [tab.path] : [])),
-    );
-    if (generation !== projectGeneration.current || sequence !== projectFilesSequence.current)
-      return null;
-    setProjectFilesLoading(false);
-    if (!response.ok) {
-      setProjectFilesError(response.error.message);
-      return null;
-    }
-    if (!response.value || response.value.projectId !== projectId) {
-      setProjectFilesError('The SQL folder response does not belong to this project.');
-      return null;
-    }
-    setProjectFiles(response.value);
-    return response.value;
-  }
-  async function changeProjectFolder(remove?: string) {
-    if (fileBusy || !projectId) return;
-    const generation = projectGeneration.current,
-      popup = usagesPopup;
-    projectFilesSequence.current++;
-    setFileBusy(true);
-    setProjectFilesLoading(false);
-    setProjectFilesError('');
-    try {
-      const response = remove
-        ? await api.removeProjectSqlFolder(remove)
-        : await api.addProjectSqlFolder();
-      if (generation !== projectGeneration.current) return;
-      if (!response.ok) {
-        setProjectFilesError(response.error.message);
-        if (popup)
-          setUsagesPopup((previous) =>
-            previous?.owner === popup.owner
-              ? { ...previous, diskError: response.error.message }
-              : previous,
-          );
-        return;
-      }
-      if (response.value.projectId !== projectId) {
-        setProjectFilesError('The SQL folder response does not belong to this project.');
-        return;
-      }
-      setProjectFiles(response.value);
-      if (
-        popup &&
-        popup.searchId === usageSequence.current &&
-        navigationOwnerCurrent(popup.owner)
-      ) {
-        void loadUsageFiles(popup.symbol, popup.owner, projectId, popup.searchId);
-      } else await refreshProjectFiles();
-    } finally {
-      if (generation === projectGeneration.current) setFileBusy(false);
-    }
-  }
-  async function openProjectFile(path: string) {
-    if (fileBusy || !projectId) return;
-    const generation = projectGeneration.current,
-      ticket = navigationInteraction.current,
-      owner = navigationOrigin();
-    const existing = tabsRef.current.find(
-      (tab) => tab.path && (projectFiles?.aliases[tab.path] ?? tab.path) === path,
-    );
-    if (existing) {
-      selectTab(existing.id);
-      return;
-    }
-    setFileBusy(true);
-    setProjectFilesError('');
-    try {
-      const response = await api.readProjectSqlFile(path);
-      if (
-        generation !== projectGeneration.current ||
-        ticket !== navigationInteraction.current ||
-        (owner ? !navigationOwnerCurrent(owner) : !!currentId.current)
-      )
-        return;
-      if (!response.ok) {
-        setProjectFilesError(response.error.message);
-        return;
-      }
-      if (response.value.projectId !== projectId || response.value.path !== path) {
-        setProjectFilesError('The SQL file identity changed. Refresh the project folders.');
-        return;
-      }
-      const opened = tabsRef.current.find(
-        (tab) => tab.path && (projectFiles?.aliases[tab.path] ?? tab.path) === response.value.path,
-      );
-      if (opened) {
-        selectTab(opened.id);
-        return;
-      }
-      const sql = response.value.sql.replace(/\r\n?/g, '\n');
-      const tab: Tab = {
-        ...newTab(nextTabNumber(), sql),
-        name: sqlFileTabName(response.value.name),
-        path: response.value.path,
-        dataSourceId: selectedSourceId,
-        schemaName: active?.schemaName ?? null,
-      };
-      publishTabs((previous) => [...previous, tab]);
-      selectTab(tab.id);
-    } finally {
-      if (generation === projectGeneration.current) setFileBusy(false);
-    }
-  }
-  async function loadUsageFiles(
-    symbol: SqlSymbol,
-    owner: NavigationOrigin,
-    projectId: string,
-    searchId: number,
-    preserveError = '',
-  ) {
-    if (searchId !== usageSequence.current || !navigationOwnerCurrent(owner)) return;
-    setUsagesPopup((previous) =>
-      previous?.owner === owner
-        ? { ...previous, diskLoading: true, diskError: preserveError || undefined }
-        : previous,
-    );
-    const controller = new AbortController();
-    usageAbort.current?.abort();
-    usageAbort.current = controller;
-    const valid = () =>
-      !controller.signal.aborted &&
-      searchId === usageSequence.current &&
-      navigationOwnerCurrent(owner);
-    try {
-      const response = await api.projectSqlFiles(
-        tabsRef.current.flatMap((tab) => (tab.path ? [tab.path] : [])),
-      );
-      if (!valid()) return;
-      if (!response.ok || !response.value || response.value.projectId !== projectId) {
-        const error = response.ok
-          ? 'The SQL folder response does not belong to this project.'
-          : response.error.message;
-        setUsagesPopup((previous) =>
-          previous?.owner === owner
-            ? { ...previous, diskLoading: false, diskError: error }
-            : previous,
-        );
-        return;
-      }
-      const snapshot = response.value;
-      setProjectFiles(snapshot);
-      const metadata = owner.sourceId ? (sourceMetadata[owner.sourceId] ?? null) : null;
-      const boundMetadata =
-        metadata && owner.schemaName ? { ...metadata, searchPath: [owner.schemaName] } : metadata;
-      const documents = mergeSqlUsageDocuments(
-        openUsageDocuments(owner),
-        snapshot.files,
-        snapshot.aliases,
-        owner.sourceId,
-        boundMetadata,
-      );
-      const result = await findSqlUsagesAsync(
-        { documentId: owner.tabId, sourceId: owner.sourceId, symbol },
-        documents,
-        {
-          signal: controller.signal,
-          onProgress: (result) => {
-            if (valid())
-              setUsagesPopup((previous) =>
-                previous?.owner === owner
-                  ? {
-                      ...previous,
-                      diskProgress: result.searchedDocuments,
-                      documents,
-                      roots: snapshot.roots,
-                      aliases: snapshot.aliases,
-                      diskWarnings: snapshot.warnings,
-                      diskTruncated: snapshot.truncated,
-                    }
-                  : previous,
-              );
-          },
-        },
-      );
-      if (valid())
-        setUsagesPopup((previous) =>
-          previous?.owner === owner
-            ? {
-                ...previous,
-                result,
-                documents,
-                diskLoading: false,
-                diskError: preserveError || undefined,
-                roots: snapshot.roots,
-                aliases: snapshot.aliases,
-                diskWarnings: snapshot.warnings,
-                diskTruncated: snapshot.truncated,
-              }
-            : previous,
-        );
-    } catch (error) {
-      if (valid())
-        setUsagesPopup((previous) =>
-          previous?.owner === owner
-            ? {
-                ...previous,
-                diskLoading: false,
-                diskError:
-                  error instanceof Error
-                    ? error.message
-                    : 'Project SQL files could not be searched.',
-              }
-            : previous,
-        );
-    }
-  }
-  function findUsages(symbol: SqlSymbol, owner = navigationOrigin(), load = true) {
-    if (!owner || !navigationOwnerCurrent(owner) || !projectId) return;
-    invalidateCatalog();
-    const searchId = usageSequence.current;
-    const documents = openUsageDocuments(owner);
-    const result = findSqlUsages(
-      { documentId: owner.tabId, sourceId: owner.sourceId, symbol },
-      documents,
-      { maxDocuments: 100, maxBytes: 2_097_152, maxIdentifiers: 10_000 },
-    );
-    const catalog = !symbol.range && !!definitionTarget(symbol) && !!owner.sourceId;
-    setSymbolPopup(null);
-    setStatusError('');
-    setUsagesPopup({
-      symbol,
-      owner,
-      projectId,
-      documents,
-      result,
-      loading: catalog,
-      diskLoading: !symbol.range || result.truncated,
-      diskProgress: 0,
-      diskWarnings: [],
-      roots: [],
-      aliases: {},
-      diskTruncated: false,
-      searchId,
-    });
-    if (!symbol.range) void loadUsageFiles(symbol, owner, projectId, searchId);
-    else if (result.truncated) {
-      const controller = new AbortController();
-      usageAbort.current = controller;
-      void findSqlUsagesAsync(
-        { documentId: owner.tabId, sourceId: owner.sourceId, symbol },
-        documents,
-        {
-          signal: controller.signal,
-          onProgress: (progress) => {
-            if (
-              !controller.signal.aborted &&
-              searchId === usageSequence.current &&
-              navigationOwnerCurrent(owner)
-            )
-              setUsagesPopup((previous) =>
-                previous?.owner === owner
-                  ? { ...previous, diskProgress: progress.searchedDocuments }
-                  : previous,
-              );
-          },
-        },
-      )
-        .then((result) => {
-          if (
-            !controller.signal.aborted &&
-            searchId === usageSequence.current &&
-            navigationOwnerCurrent(owner)
-          )
-            setUsagesPopup((previous) =>
-              previous?.owner === owner ? { ...previous, result, diskLoading: false } : previous,
-            );
-        })
-        .catch(() => {});
-    }
-    if (catalog && load) void loadCatalog({ kind: 'usages', symbol, owner });
-  }
-  async function navigateUsage(usage: SqlUsage) {
-    const popup = usagesPopup,
-      document = popup?.documents.find((document) => document.id === usage.documentId);
-    if (!popup || !document || usageNavigationBusy.current || !navigationOwnerCurrent(popup.owner))
-      return;
-    const navigationTicket = ++usageNavigationSequence.current;
-    const valid = () =>
-      navigationTicket === usageNavigationSequence.current &&
-      popup.searchId === usageSequence.current &&
-      navigationOwnerCurrent(popup.owner);
-    const fail = (message: string) => {
-      if (valid()) {
-        setUsagesPopup((previous) =>
-          previous?.owner === popup.owner
-            ? { ...previous, navigating: false, diskError: message }
-            : previous,
-        );
-        if (document.path)
-          void loadUsageFiles(popup.symbol, popup.owner, popup.projectId, popup.searchId, message);
-      }
-    };
-    usageNavigationBusy.current = true;
-    setUsagesPopup((previous) =>
-      previous?.owner === popup.owner ? { ...previous, navigating: true } : previous,
-    );
-    try {
-      let latest = tabsRef.current.find(
-        (tab) =>
-          tab.id === document.id ||
-          (document.path && tab.path && (popup.aliases[tab.path] ?? tab.path) === document.path),
-      );
-      let currentSql = latest?.sql ?? document.sql;
-      if (!latest && document.path) {
-        const response = await api.readProjectSqlFile(document.path);
-        if (!valid()) return;
-        if (!response.ok) {
-          fail(response.error.message);
-          return;
-        }
-        if (response.value.projectId !== popup.projectId || response.value.path !== document.path) {
-          fail('The SQL file identity changed. Refresh Find Usages.');
-          return;
-        }
-        currentSql = response.value.sql;
-        latest = tabsRef.current.find(
-          (tab) => tab.path && (popup.aliases[tab.path] ?? tab.path) === document.path,
-        );
-        if (latest) currentSql = latest.sql;
-      }
-      if (!valid()) return;
-      if (
-        latest &&
-        (latest.dataSourceId ?? (latest.path ? popup.owner.sourceId : null)) !== usage.sourceId
-      ) {
-        fail('This file now uses another data source. Refresh Find Usages.');
-        return;
-      }
-      const moved = relocateSqlUsage(
-        { documentId: popup.owner.tabId, sourceId: popup.owner.sourceId, symbol: popup.symbol },
-        document,
-        usage,
-        currentSql,
-      );
-      if (!moved) {
-        fail(
-          'This SQL file changed and the reference is no longer uniquely identifiable. Refresh Find Usages.',
-        );
-        return;
-      }
-      if (!latest) {
-        if (!document.path) {
-          fail('This SQL document was closed. Refresh Find Usages.');
-          return;
-        }
-        const sql = currentSql.replace(/\r\n?/g, '\n');
-        latest = {
-          ...newTab(nextTabNumber(), sql),
-          name: sqlFileTabName(document.name),
-          path: document.path,
-          dataSourceId: popup.owner.sourceId,
-          schemaName: popup.owner.schemaName,
-        };
-        const created = latest;
-        publishTabs((previous) => [...previous, created]);
-      }
-      rememberNavigation(popup.owner);
-      setUsagesPopup(null);
-      invalidateCatalog();
-      const destinationSource = profilesRef.current.find(
-        (source) => source.id === latest!.dataSourceId,
-      );
-      selectNavigation({
-        ...popup.owner,
-        tabId: latest.id,
-        sql: latest.sql,
-        sourceId: latest.dataSourceId ?? null,
-        sourceTarget: destinationSource ? sessionIdentity(destinationSource.config) : '',
-        schemaName: latest.schemaName ?? null,
-        from: moved.from,
-        to: moved.to,
-      });
-    } finally {
-      if (navigationTicket === usageNavigationSequence.current) usageNavigationBusy.current = false;
-      if (valid())
-        setUsagesPopup((previous) =>
-          previous?.owner === popup.owner ? { ...previous, navigating: false } : previous,
-        );
     }
   }
   function navigateCatalogUsage(usage: ObjectUsage) {

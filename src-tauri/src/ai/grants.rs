@@ -35,11 +35,15 @@ struct Settings {
 }
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ProviderStatus {
     id: Agent,
     revision: u64,
     approved: bool,
     installed: bool,
+    authenticated: Option<bool>,
+    auth_detail: Option<String>,
+    binary_path: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -62,9 +66,47 @@ impl Settings {
                     revision: self.grant_revision(id),
                     approved: self.approved.contains(&id),
                     installed: crate::ai::installed::detect(id.id()).is_some(),
+                    authenticated: None,
+                    auth_detail: None,
+                    binary_path: None,
                 })
                 .into(),
         }
+    }
+
+    async fn status_with_auth(&self) -> Status {
+        async fn probe(agent: Agent) -> (bool, Option<bool>, Option<String>, Option<String>) {
+            match crate::ai::installed::detect(agent.id()) {
+                Some(path) => {
+                    let (authenticated, auth_detail) =
+                        crate::ai::installed::check_auth(agent.id(), &path).await;
+                    (
+                        true,
+                        authenticated,
+                        auth_detail,
+                        Some(path.display().to_string()),
+                    )
+                }
+                None => (false, None, None, None),
+            }
+        }
+        let mut status = self.status();
+        let results = tokio::join!(
+            probe(Agent::Codex),
+            probe(Agent::Gemini),
+            probe(Agent::Claude)
+        );
+        for (provider, (installed, authenticated, auth_detail, binary_path)) in status
+            .providers
+            .iter_mut()
+            .zip([results.0, results.1, results.2])
+        {
+            provider.installed = installed;
+            provider.authenticated = authenticated;
+            provider.auth_detail = auth_detail;
+            provider.binary_path = binary_path;
+        }
+        status
     }
 
     fn load(path: &Path) -> Result<Self, String> {
@@ -181,7 +223,7 @@ impl Grants {
     }
 }
 
-fn path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+fn path<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_data_dir()
@@ -189,8 +231,8 @@ fn path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .join("ai-installed.json"))
 }
 
-pub(crate) fn subscribe(
-    app: &tauri::AppHandle,
+pub(crate) fn subscribe<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
     agent: Agent,
     revision: u64,
 ) -> Result<watch::Receiver<u64>, String> {
@@ -199,23 +241,26 @@ pub(crate) fn subscribe(
 }
 
 #[tauri::command]
-pub(crate) fn installed_assistant_status(app: tauri::AppHandle) -> Result<Status, String> {
-    app.state::<Grants>()
-        .with_settings(&path(&app)?, |settings| Ok(settings.clone()))
-        .map(|settings| settings.status())
+pub(crate) async fn installed_assistant_status<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Status, String> {
+    let settings = app
+        .state::<Grants>()
+        .with_settings(&path(&app)?, |settings| Ok(settings.clone()))?;
+    Ok(settings.status_with_auth().await)
 }
 
 #[tauri::command]
-pub(crate) fn configure_installed_assistant(
-    app: tauri::AppHandle,
+pub(crate) async fn configure_installed_assistant<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     provider: Agent,
     approved: bool,
     expected_revision: u64,
 ) -> Result<Status, String> {
-    let saved = app
-        .state::<Grants>()
-        .configure(&path(&app)?, provider, approved, expected_revision)?
-        .status();
+    let settings =
+        app.state::<Grants>()
+            .configure(&path(&app)?, provider, approved, expected_revision)?;
+    let saved = settings.status_with_auth().await;
     let _ = app.emit("installed-assistants-changed", &saved);
     Ok(saved)
 }
@@ -319,5 +364,31 @@ mod tests {
         let path = dir.path().join("grants.json");
         std::fs::write(&path, r#"{"approved":["codex"]}"#).unwrap();
         assert!(Grants::default().subscribe(&path, Agent::Codex, 0).is_err());
+    }
+
+    #[tokio::test]
+    async fn status_reports_all_providers_and_noop_configure_preserves_revision() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("grants.json");
+        let grants = Grants::default();
+        let initial = grants.configure(&path, Agent::Gemini, false, 0).unwrap();
+        assert_eq!(initial.revision, 0);
+        let status = initial.status();
+        assert_eq!(status.revision, 0);
+        assert_eq!(
+            status
+                .providers
+                .iter()
+                .map(|p| p.id.id())
+                .collect::<Vec<_>>(),
+            vec!["codex", "gemini", "claude"]
+        );
+        let with_auth = initial.status_with_auth().await;
+        assert_eq!(with_auth.providers.len(), 3);
+        let approved = grants.configure(&path, Agent::Gemini, true, 0).unwrap();
+        assert_eq!(approved.revision, 1);
+        let unchanged = grants.configure(&path, Agent::Gemini, true, 1).unwrap();
+        assert_eq!(unchanged.revision, 1);
+        assert!(grants.configure(&path, Agent::Codex, true, 0).is_err());
     }
 }

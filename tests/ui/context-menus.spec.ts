@@ -689,3 +689,84 @@ test('closing an execution target during connection prevents its captured SQL fr
     'SELECT id, display_name, email FROM public.customers;',
   ]);
 });
+
+test('context submenus open beside their parent menu without overlap and stay inside the viewport', async ({
+  page,
+}) => {
+  await openEditableGrid(page);
+  await page.getByRole('button', { name: 'customers', exact: true }).click({ button: 'right' });
+  const objectMenu = page.getByRole('menu', { name: 'Database object actions', exact: true });
+  await expect(objectMenu).toBeVisible();
+  await objectMenu.getByRole('menuitem', { name: 'SQL Scripts', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  const scriptsSubmenu = objectMenu.getByRole('menu', { name: 'SQL Scripts', exact: true });
+  await expect(scriptsSubmenu).toBeVisible();
+  const objectBox = await objectMenu.boundingBox();
+  const scriptsBox = await scriptsSubmenu.boundingBox();
+  expect(objectBox).not.toBeNull();
+  expect(scriptsBox).not.toBeNull();
+  expect(
+    scriptsBox!.x >= objectBox!.x + objectBox!.width ||
+      scriptsBox!.x + scriptsBox!.width <= objectBox!.x,
+  ).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  await cellMenu(page, 0, 1);
+  const cellContext = page.getByRole('menu', { name: 'Result cell actions', exact: true });
+  await cellContext.getByRole('menuitem', { name: 'Change Data Extractor', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  const extractorSubmenu = cellContext.getByRole('menu', {
+    name: 'Change Data Extractor',
+    exact: true,
+  });
+  await expect(extractorSubmenu).toBeVisible();
+  const cellBox = await cellContext.boundingBox();
+  const extractorBox = await extractorSubmenu.boundingBox();
+  expect(cellBox).not.toBeNull();
+  expect(extractorBox).not.toBeNull();
+  expect(
+    extractorBox!.x >= cellBox!.x + cellBox!.width ||
+      extractorBox!.x + extractorBox!.width <= cellBox!.x,
+  ).toBe(true);
+  expect(extractorBox!.x).toBeGreaterThanOrEqual(0);
+  expect(extractorBox!.y).toBeGreaterThanOrEqual(0);
+  expect(extractorBox!.x + extractorBox!.width).toBeLessThanOrEqual(1380);
+  expect(extractorBox!.y + extractorBox!.height).toBeLessThanOrEqual(850);
+});
+
+test('only one menu stays open when right-clicking across panes or inside an open action menu', async ({
+  page,
+}) => {
+  await openEditableGrid(page);
+  await page.getByRole('button', { name: 'Choose explorer view', exact: true }).click();
+  const explorerMenu = page.getByRole('menu', { name: 'Choose explorer view', exact: true });
+  await expect(explorerMenu).toBeVisible();
+  await explorerMenu
+    .getByRole('menuitemcheckbox', { name: 'Database Explorer', exact: true })
+    .click({ button: 'right' });
+  await expect(explorerMenu).toBeVisible();
+  await expect(
+    page.getByRole('menu', { name: 'Database Explorer options', exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator('[role="menu"]')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'customers', exact: true }).click({ button: 'right' });
+  await expect(
+    page.getByRole('menu', { name: 'Database object actions', exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('[role="menu"]')).toHaveCount(1);
+
+  await page.getByRole('textbox', { name: 'SQL editor', exact: true }).click({ button: 'right' });
+  await expect(page.getByRole('menu', { name: 'SQL editor actions', exact: true })).toBeVisible();
+  await expect(page.locator('[role="menu"]')).toHaveCount(1);
+
+  await cellMenu(page, 0, 1);
+  await expect(page.locator('[role="menu"]')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Sort by id', exact: true }).click({ button: 'right' });
+  await expect(
+    page.getByRole('menu', { name: 'Result column actions', exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('[role="menu"]')).toHaveCount(1);
+});

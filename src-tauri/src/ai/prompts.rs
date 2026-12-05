@@ -193,6 +193,15 @@ pub(crate) fn chat_prompt(request: &ChatRequest) -> Result<String, String> {
     {
         return Err("The previous chat table references are invalid.".into());
     }
+    if request.pinned_relations.len() > 120
+        || request.pinned_relations.iter().any(|relation| {
+            [&relation.schema, &relation.name]
+                .iter()
+                .any(|name| name.is_empty() || !check_text(name, 1024))
+        })
+    {
+        return Err("The selected table references are invalid or exceed 120 tables.".into());
+    }
     let schema = schema_json(
         &request.tables,
         &request.foreign_keys,

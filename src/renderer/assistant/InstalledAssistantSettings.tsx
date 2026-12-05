@@ -1,4 +1,7 @@
+import { useState } from 'react';
+import { Check, Copy, ShieldAlert, ShieldCheck, Terminal } from 'lucide-react';
 import type { InstalledAssistantId, InstalledAssistantStatus } from '../../shared/ai';
+import { api } from '../api';
 import { installedLabels } from './useAiWorkspace';
 
 type Props = {
@@ -8,10 +11,19 @@ type Props = {
   onConfigure(approved: boolean): void;
 };
 
+const loginCommand: Record<InstalledAssistantId, string> = {
+  claude: 'claude auth login',
+  codex: 'codex login',
+  gemini: 'agy',
+};
+
 export function InstalledAssistantSettings({ provider, status, busy, onConfigure }: Props) {
+  const [copied, setCopied] = useState(false);
   const grant = status?.providers.find((item) => item.id === provider);
   const label = installedLabels[provider];
-  const signIn = {
+  const cmd = loginCommand[provider];
+
+  const signInHelp = {
     codex: (
       <>
         Run <code>codex login</code> in Terminal and choose ChatGPT sign-in.
@@ -19,65 +31,105 @@ export function InstalledAssistantSettings({ provider, status, busy, onConfigure
     ),
     gemini: (
       <>
-        Run <code>agy</code> in Terminal and sign in with Google. BirdSQL uses the CLI’s macOS
-        Keychain sign-in.
+        Run <code>agy</code> in Terminal and sign in with Google (macOS Keychain sign-in).
       </>
     ),
     claude: (
       <>
-        Sign in using <code>claude</code> in Terminal.
+        Run <code>claude auth login</code> in Terminal to sign in to your Claude account.
       </>
     ),
   }[provider];
+
+  const accountText = !grant
+    ? 'Checking…'
+    : !grant.installed
+      ? 'Install CLI first'
+      : grant.authenticated === true
+        ? grant.authDetail || 'Signed in'
+        : grant.authenticated === false
+          ? grant.authDetail || 'Sign in required'
+          : grant.authDetail || 'Uses CLI sign-in';
+
   return (
     <section className="ai-installed-settings" aria-label={`${label} settings`}>
-      <p>
-        {grant?.installed
-          ? 'Found on this Mac.'
-          : grant
-            ? 'CLI not found on this Mac.'
-            : 'Checking this Mac…'}{' '}
-        {signIn} Your CLI account limits apply.
-      </p>
-      {provider === 'claude' ? (
-        <>
-          <p>
-            Choose Start in the chat panel to open Claude Code in an empty temporary folder. Claude
-            receives the text you enter or paste. BirdSQL does not attach SQL, catalog metadata,
-            result rows or earlier BirdSQL chats.
-          </p>
-          <p>
-            Claude Code sends your input and any authorized tool output to its configured service,
-            which may be Anthropic or your organization’s backend. Its own settings and permissions
-            govern access to local files and connected services.
-          </p>
-        </>
-      ) : (
-        <>
-          <p>
-            Send shares your message, recent turns with {label} and the selected SQL or current
-            draft, including literal values. Attached errors and query plans may also contain
-            values.
-          </p>
+      <div className="ai-status-grid">
+        <div className="ai-status-row">
+          <span>CLI</span>
+          <strong title={grant?.binaryPath ?? undefined}>
+            <Terminal size={13} aria-hidden="true" />
+            {grant?.installed
+              ? 'Found on this Mac'
+              : grant
+                ? 'Not found on this Mac'
+                : 'Checking this Mac…'}
+          </strong>
+        </div>
+        <div className="ai-status-row">
+          <span>Account</span>
+          <strong className={grant?.authenticated === false ? 'warn' : ''}>
+            {accountText}
+            <button
+              type="button"
+              className="ai-copy-cmd"
+              title={`Copy ${cmd}`}
+              onClick={() => {
+                void api.copyText(cmd).then((reply) => {
+                  if (reply.ok) setCopied(true);
+                });
+              }}
+            >
+              {copied ? <Check size={11} /> : <Copy size={11} />}
+              <code>{cmd}</code>
+            </button>
+          </strong>
+        </div>
+        <div className="ai-status-row">
+          <span>Access</span>
+          <strong>
+            {grant?.approved ? (
+              <span className="ai-access-badge allowed">
+                <ShieldCheck size={13} aria-hidden="true" />
+                Allowed
+              </span>
+            ) : (
+              <span className="ai-access-badge">
+                <ShieldAlert size={13} aria-hidden="true" />
+                Permission required
+              </span>
+            )}
+          </strong>
+        </div>
+      </div>
+
+      <p className="ai-installed-hint">{signInHelp} Your CLI account limits apply.</p>
+
+      <ul className="ai-scope-list">
+        <li>
+          <strong>Included:</strong> Active SQL draft or selection, table structures (DDL, keys,
+          foreign keys, comments, enum values), attached errors/plans, and PostgreSQL validation
+          diagnostics for repair.
+        </li>
+        <li>
+          <strong>Excluded:</strong> Table row data, saved database passwords, and SSH keys.
+        </li>
+        <li>
+          <strong>Isolation:</strong> Built-in CLI tools and MCP servers are disabled for text-only
+          SQL chat.
           {provider === 'codex' && (
-            <p>
-              Codex may also send your global CLI instructions, such as{' '}
-              <code>~/.codex/AGENTS.md</code>, to its configured service.
-            </p>
+            <>
+              {' '}
+              Codex may also include your global CLI instructions (such as{' '}
+              <code>~/.codex/AGENTS.md</code>).
+            </>
           )}
-          <p>
-            To find the right relations, {label} may receive table and column names and
-            relationships from across the database, plus selected definitions, comments and enum
-            values. To review or repair SQL, it can also receive generated SQL and PostgreSQL
-            validation diagnostics. BirdSQL excludes connection credentials and result rows.
-          </p>
-        </>
-      )}
+        </li>
+      </ul>
+
       <div className="ai-installed-permission">
-        <span>{grant?.approved ? 'Permission granted' : 'Permission required'}</span>
         <button
           type="button"
-          className="subtle-button"
+          className={grant?.approved ? 'subtle-button' : 'primary-button'}
           disabled={busy || !grant || (!grant.approved && !grant.installed)}
           onClick={() => grant && onConfigure(!grant.approved)}
         >

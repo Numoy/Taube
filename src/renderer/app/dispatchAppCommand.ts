@@ -102,24 +102,6 @@ export function dispatchAppCommand(id: string, fromMenu: boolean, app: AppContro
       : focused?.closest('[role="menu"], [role="menubar"], .action-menu, .find-action-popup')
         ? lastContentFocus.current?.element
         : focused;
-  if (commandFocus?.closest('.claude-panel-slot')) {
-    const terminal = commandFocus.closest('.xterm');
-    if (terminal && ['edit.copy', 'edit.paste', 'edit.selectAll'].includes(id)) {
-      terminal.dispatchEvent(
-        new CustomEvent('birdsql-terminal-edit', { detail: id, bubbles: true }),
-      );
-    }
-    if (
-      /^(run|code|grid|edit)\./.test(id) ||
-      [
-        'navigate.gotoLine',
-        'navigate.declaration',
-        'navigate.findUsages',
-        'navigate.selectInDatabase',
-      ].includes(id)
-    )
-      return;
-  }
   const historyAction = id === 'edit.undo' || id === 'edit.redo';
   if (
     historyAction &&

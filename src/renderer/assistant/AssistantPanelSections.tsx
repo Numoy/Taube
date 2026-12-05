@@ -57,6 +57,7 @@ export function CapturedContext<Target>({ turn }: { turn: AssistantConversationT
   const { context, response } = turn;
   const tables = response?.contextTables ?? [];
   const inspected = response?.schemaInspected;
+  const pinned = context.request.pinnedRelations ?? [];
   return (
     <details className="assistant-chat-turn-context">
       <summary>
@@ -72,6 +73,9 @@ export function CapturedContext<Target>({ turn }: { turn: AssistantConversationT
           {context.schemaTargetLabel ?? 'PostgreSQL'}
         </p>
         <pre>{context.request.currentSql || 'Empty SQL draft'}</pre>
+        {pinned.length > 0 && (
+          <p>Pinned tables: {pinned.map((table) => `${table.schema}.${table.name}`).join(', ')}</p>
+        )}
         {response ? (
           <p>
             {inspected ? 'Database schema inspected' : 'Database schema was not inspected'}
@@ -223,6 +227,7 @@ export function AssistantContextPreview<Target>({
   includeError,
   includePlan,
   planPreview,
+  pinnedTables,
   previousMessages,
 }: {
   context: AssistantPanelContext<Target>;
@@ -232,30 +237,32 @@ export function AssistantContextPreview<Target>({
   includeError: boolean;
   includePlan: boolean;
   planPreview: string | null;
+  pinnedTables?: { schema: string; name: string }[];
   previousMessages: AiChatMessage[];
 }) {
   return (
-    <details
+    <div
       className={
         provider.kind === 'local'
           ? 'assistant-chat-context'
           : 'assistant-chat-context assistant-chat-sharing'
       }
+      role="region"
+      aria-label="What will be sent"
     >
-      <summary title="Review the context for your next message">
-        {provider.kind !== 'local' && <strong>What will be sent</strong>}
-        <Database size={13} aria-hidden="true" />
+      <div className="assistant-chat-context-header">
+        <strong>{provider.kind === 'local' ? 'Context preview' : 'What will be sent'}</strong>
         <span
           className="assistant-chat-source"
           title={`${context.projectName} / ${context.sourceName}`}
         >
+          <Database size={12} aria-hidden="true" />
           {context.sourceName}
         </span>
-        {provider.kind === 'local' && context.schemaTargetLabel && (
+        {context.schemaTargetLabel && (
           <code title={context.schemaTargetLabel}>{context.schemaTargetLabel}</code>
         )}
-        <ChevronDown size={13} aria-hidden="true" />
-      </summary>
+      </div>
       <div className="assistant-chat-context-details">
         {provider.kind !== 'local' && (
           <p>
@@ -263,21 +270,17 @@ export function AssistantContextPreview<Target>({
           </p>
         )}
         <p>
-          {context.projectName} / {context.sourceName}
-          {provider.kind !== 'local' &&
-            context.schemaTargetLabel &&
-            ` · ${context.schemaTargetLabel}`}
-        </p>
-        <p>
           <FileCode2 size={12} />
           {context.documentName} · {context.request.selectedSql ? 'Selected SQL' : 'Current SQL'}
         </p>
         <pre>{context.request.currentSql || 'Empty SQL draft'}</pre>
         {context.hasDataSource && (
           <p>
-            {provider.kind === 'local'
-              ? 'BirdSQL searches the selected database’s catalog on this Mac. The final answer uses selected table definitions. Result rows are excluded.'
-              : 'Discovery may send table names, column names and relationships from across the database, plus selected definitions, comments and enum values. To review or repair SQL, the provider can receive generated SQL and PostgreSQL validation diagnostics.'}
+            {pinnedTables && pinnedTables.length > 0
+              ? `Pinned table structures (${pinnedTables.length}): ${pinnedTables.map((t) => `${t.schema}.${t.name}`).join(', ')}.`
+              : provider.kind === 'local'
+                ? 'BirdSQL searches the selected database’s catalog on this Mac. The final answer uses selected table definitions. Result rows are excluded.'
+                : 'Auto includes full table structures (columns, types, keys, foreign keys, comments, enums) from the connected catalog that fit the budget. Result rows and passwords are excluded.'}
           </p>
         )}
         {includeError && context.errorContext && (
@@ -320,6 +323,6 @@ export function AssistantContextPreview<Target>({
           </p>
         )}
       </div>
-    </details>
+    </div>
   );
 }

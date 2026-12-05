@@ -22,6 +22,7 @@ async fn real_local_chat_reads_actual_schema_and_follows_up_on_a_current_value_q
     service.execute("CREATE TABLE public.\"User\" (id integer PRIMARY KEY, name text NOT NULL, \"generalRank\" integer NOT NULL); INSERT INTO public.\"User\" VALUES (1,'Ada',20),(2,'Grace',39),(3,'Linus',31),(4,'Dorothy',39);".into()).await.unwrap();
     let mut request = ChatRequest {
         previous_relations: vec![],
+        pinned_relations: vec![],
         messages: vec![],
         current_sql: "SELECT * FROM public.\"UserRankHistory\"".into(),
         selected_sql: false,
@@ -140,6 +141,7 @@ async fn real_local_chat_inspects_rank_history_and_clarifies_a_missing_baseline(
     service.execute("CREATE TABLE public.\"User\" (id integer PRIMARY KEY, name text NOT NULL, \"generalRank\" integer NOT NULL); INSERT INTO public.\"User\" VALUES (1,'Ada',20),(2,'Grace',39),(3,'Linus',31),(4,'Dorothy',39),(5,'Barbara',30),(6,'Edsger',31),(7,'Donald',99);".into()).await.unwrap();
     let mut request = ChatRequest {
         previous_relations: vec![],
+        pinned_relations: vec![],
         messages: vec![ChatMessage {
             role: MessageRole::User,
             content: "Find users that improve general rank by 10.".into(),
@@ -818,6 +820,7 @@ async fn real_local_model_completes_at_cursor_and_follows_up_in_chat() {
     }
     let chat = ChatRequest {
         previous_relations: vec![],
+        pinned_relations: vec![],
         messages: vec![
             ChatMessage {
                 role: MessageRole::User,

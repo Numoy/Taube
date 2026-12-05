@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import type {
   AiChatRequest,
+  AiChatResponse,
   AiInlineProvider,
   AiProvider,
   InstalledAssistantStatus,
@@ -15,13 +16,14 @@ interface Host {
     emitEvent(name: string, value: unknown): void;
     setAssistantReady(): void;
     setAiInlineText(text: string): void;
+    setAiChatResponse(value: Partial<AiChatResponse>): void;
     holdAiChat(): void;
     releaseAiChat(value: { text: string }): void;
     setLateAiChatCancel(value: boolean): void;
     getAiChatCancels(): number;
+    setInstalledAssistantStatus(value: InstalledAssistantStatus): void;
     executed: string[];
   };
-  terminalStarts?: number;
   __TAURI_INTERNALS__: {
     invoke(name: string, args?: Record<string, unknown>): Promise<InstalledAssistantStatus>;
   };
@@ -29,14 +31,23 @@ interface Host {
 const panel = (page: Page) => page.getByRole('region', { name: 'AI chat', exact: true });
 const requests = (page: Page) =>
   page.evaluate(() => (window as unknown as Host).__fieldworkTest.aiChatRequests);
-async function select(page: Page, id: 'local' | 'codex' | 'gemini' | 'claude') {
+
+const tabNames = {
+  local: /Local/,
+  codex: /OpenAI Codex/,
+  gemini: /Antigravity/,
+  claude: /Claude Code/,
+} as const;
+
+async function select(page: Page, id: keyof typeof tabNames) {
   await page.evaluate(() =>
     (window as unknown as Host).__fieldworkTest.emitMenuAction('ai.settings'),
   );
   const settings = page.getByRole('dialog', { name: 'AI settings' });
-  await settings.getByLabel('AI provider', { exact: true }).selectOption(id);
+  await settings.getByRole('tab', { name: tabNames[id] }).click();
   return settings;
 }
+
 async function send(page: Page, prompt: string) {
   await panel(page).getByRole('textbox', { name: 'AI chat message' }).fill(prompt);
   await panel(page).getByRole('button', { name: 'Send AI message' }).click();
@@ -66,14 +77,15 @@ test('installed assistants require their own grant, use only their conversation 
   await settings.getByRole('button', { name: 'Allow OpenAI Codex', exact: true }).click();
   await settings.getByRole('button', { name: 'Done' }).click();
   await expect(composer).toHaveValue('Draft before approval.');
-  const preview = chat.locator('.assistant-chat-context');
-  await preview.getByText('What will be sent').click();
+
+  await chat.getByRole('button', { name: 'Review what will be sent' }).click();
+  const preview = chat.getByRole('region', { name: 'What will be sent' });
+  await expect(preview).toBeVisible();
   await expect(preview).toContainText('Verification workspace');
   await expect(preview).toContainText("SELECT 'fixture literal' FROM public.customers;");
   await expect(preview).toContainText('Up to four recent completed turns');
-  await expect(preview).toContainText('PostgreSQL validation diagnostics');
   await expect(preview).toContainText('~/.codex/AGENTS.md');
-  await expect(submit).toHaveAccessibleDescription(/OpenAI Codex receives SQL and chat/);
+  await expect(submit).toHaveAccessibleDescription(/OpenAI Codex · SQL & schema/);
   expect(await requests(page)).toHaveLength(1);
   await send(page, 'Check this with Codex.');
   await expect(chat.getByLabel('Proposed SQL', { exact: true })).toBeVisible();
@@ -135,6 +147,77 @@ test('installed assistants require their own grant, use only their conversation 
   expect(await page.evaluate(() => (window as unknown as Host).__fieldworkTest.executed)).toEqual(
     [],
   );
+});
+
+test('unified Claude Code chat supports inline provider switching, inline approval, table pinning, and applying SQL', async ({
+  page,
+}) => {
+  await connect(page);
+  await editorText(page, 'SELECT id FROM public.customers;');
+  const chat = panel(page);
+
+  await chat.getByRole('button', { name: 'Switch AI provider' }).click();
+  await page.getByRole('menuitemradio', { name: /Claude Code/ }).click();
+
+  await expect(chat.getByRole('button', { name: 'Allow Claude Code' })).toBeVisible();
+  await expect(chat.getByRole('button', { name: 'Send AI message' })).toBeDisabled();
+  await chat.getByRole('button', { name: 'Allow Claude Code' }).click();
+  await expect(chat.getByRole('button', { name: 'Allow Claude Code' })).toHaveCount(0);
+
+  await chat.getByRole('button', { name: 'Select table structures for AI context' }).click();
+  const picker = chat.getByRole('dialog', { name: 'Table structure context' });
+  await expect(picker).toBeVisible();
+  await picker.getByLabel('Filter tables or columns').fill('display_name');
+  await expect(picker).toContainText('public.customers');
+  await expect(picker).not.toContainText('public.orders');
+  await picker.getByRole('checkbox').check();
+  await picker.getByRole('button', { name: 'Close table context picker' }).click();
+  await expect(
+    chat.getByRole('button', { name: 'Select table structures for AI context' }),
+  ).toContainText('1 table');
+
+  await page.evaluate(() =>
+    (window as unknown as Host).__fieldworkTest.setAiChatResponse({
+      text: 'Select display names.\n\n```sql\nSELECT display_name FROM public.customers;\n```',
+    }),
+  );
+  await send(page, 'Fetch customer names.');
+  await expect(chat.getByLabel('Proposed SQL', { exact: true })).toHaveText(
+    'SELECT display_name FROM public.customers;',
+  );
+  expect((await requests(page)).at(-1)).toMatchObject({
+    provider: { kind: 'installed', provider: 'claude', revision: 1 },
+    request: {
+      pinnedRelations: [{ schema: 'public', name: 'customers' }],
+      messages: [{ role: 'user', content: 'Fetch customer names.' }],
+    },
+  });
+
+  await chat.getByRole('button', { name: 'Apply changes', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'SQL editor' })).toContainText(
+    'SELECT display_name FROM public.customers;',
+  );
+
+  await chat.getByRole('button', { name: 'Reset table context to Auto' }).click();
+  await expect(
+    chat.getByRole('button', { name: 'Select table structures for AI context' }),
+  ).toContainText('All tables (2)');
+
+  await page.evaluate(async () => {
+    const host = window as unknown as Host;
+    const status = await host.__TAURI_INTERNALS__.invoke('installed_assistant_status');
+    const updated = {
+      ...status,
+      providers: status.providers.map((item) =>
+        item.id === 'claude'
+          ? { ...item, authenticated: false, authDetail: 'Run claude auth login in Terminal' }
+          : item,
+      ),
+    };
+    host.__fieldworkTest.setInstalledAssistantStatus(updated);
+  });
+  await expect(chat).toContainText('Sign in required');
+  await expect(chat).toContainText('claude auth login');
 });
 
 test('another window can choose and approve Google while Codex completes this window’s request', async ({
@@ -219,32 +302,71 @@ test('revoking an installed assistant during chat cancels the request and ignore
   await expect(chat.getByRole('region', { name: 'SQL proposal' })).toHaveCount(0);
 });
 
-test('selecting or approving Claude opens only its interactive panel and sends no BirdSQL context', async ({
+test('reports missing or unauthenticated CLIs, copies login commands, and recovers from stale grant revisions', async ({
   page,
 }) => {
-  await editorText(page, "SELECT 'keep in BirdSQL';");
   await page.evaluate(() => {
     const host = window as unknown as Host;
-    const original = host.__TAURI_INTERNALS__.invoke;
-    host.terminalStarts = 0;
-    host.__TAURI_INTERNALS__.invoke = async (command, args) => {
-      if (command === 'claude_terminal_start') host.terminalStarts!++;
-      return original(command, args);
-    };
+    host.__fieldworkTest.setInstalledAssistantStatus({
+      revision: 3,
+      providers: [
+        {
+          id: 'codex',
+          revision: 1,
+          approved: false,
+          installed: false,
+          authenticated: null,
+          authDetail: null,
+          binaryPath: null,
+        },
+        {
+          id: 'gemini',
+          revision: 2,
+          approved: false,
+          installed: true,
+          authenticated: null,
+          authDetail: 'Uses agy Terminal sign-in',
+          binaryPath: '/usr/local/bin/agy',
+        },
+        {
+          id: 'claude',
+          revision: 3,
+          approved: true,
+          installed: true,
+          authenticated: false,
+          authDetail: 'Run claude auth login in Terminal',
+          binaryPath: '/usr/local/bin/claude',
+        },
+      ],
+    });
   });
-  await page.evaluate(() => (window as unknown as Host).__fieldworkTest.setAssistantReady());
-  await send(page, 'Keep this conversation in BirdSQL.');
-  await expect(panel(page).getByLabel('Proposed SQL', { exact: true })).toBeVisible();
-  const settings = await select(page, 'claude');
-  await expect(settings).toContainText('Claude receives the text you enter or paste');
-  await settings.getByRole('button', { name: 'Allow Claude Code' }).click();
-  await settings.getByRole('button', { name: 'Done' }).click();
-  await expect(page.getByRole('textbox', { name: 'AI chat message' })).toHaveCount(0);
-  await expect(page.locator('#workspace-ai-chat')).toContainText('Claude Code');
-  await expect(page.locator('#workspace-ai-chat')).not.toContainText('keep in BirdSQL');
-  expect(await requests(page)).toHaveLength(1);
-  expect(await page.evaluate(() => (window as unknown as Host).terminalStarts)).toBe(0);
-  const localSettings = await select(page, 'local');
-  await localSettings.getByRole('button', { name: 'Done' }).click();
-  await expect(panel(page)).toContainText('Keep this conversation in BirdSQL.');
+
+  const codexSettings = await select(page, 'codex');
+  await expect(codexSettings.getByRole('tab', { name: /OpenAI Codex/ })).toContainText('Not found');
+  await expect(codexSettings).toContainText('Not found on this Mac');
+
+  await codexSettings.getByRole('tab', { name: /Claude Code/ }).click();
+  await codexSettings.locator('button[title="Copy claude auth login"]').click();
+
+  await codexSettings.getByRole('tab', { name: /Antigravity/ }).click();
+  await page.evaluate(() => {
+    const raw = localStorage.getItem('test-installed-assistants');
+    if (raw) {
+      const parsed = JSON.parse(raw) as InstalledAssistantStatus;
+      parsed.revision = 9;
+      localStorage.setItem('test-installed-assistants', JSON.stringify(parsed));
+    }
+  });
+  await codexSettings.getByRole('button', { name: 'Allow Google Antigravity' }).click();
+  await expect(codexSettings.getByRole('alert')).toContainText(
+    'Assistant settings changed in another window.',
+  );
+  await codexSettings.getByRole('button', { name: 'Done' }).click();
+
+  const chat = panel(page);
+  await chat.getByRole('button', { name: 'Switch AI provider' }).click();
+  await page.getByRole('menuitemradio', { name: /Claude Code/ }).click();
+  await expect(chat.getByText('Sign in required')).toBeVisible();
+  await chat.locator('button[title="Copy claude auth login"]').click();
+  await chat.getByRole('button', { name: 'Refresh AI status' }).click();
 });

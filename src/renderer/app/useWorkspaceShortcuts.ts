@@ -75,8 +75,6 @@ export function useWorkspaceShortcuts(
 
     function historyKey(event: KeyboardEvent) {
       if (!(event.target instanceof Node) || !workbench.current?.contains(event.target)) return;
-      if (event.target instanceof Element && event.target.closest('.claude-panel-slot .xterm'))
-        return;
       if (
         event.defaultPrevented ||
         event.isComposing ||
@@ -93,11 +91,7 @@ export function useWorkspaceShortcuts(
     }
 
     function keyDown(event: KeyboardEvent) {
-      if (
-        event.defaultPrevented ||
-        (event.target instanceof Element && event.target.closest('.claude-panel-slot .xterm'))
-      )
-        return;
+      if (event.defaultPrevented) return;
       const popup = !!document.querySelector('[role="menu"], [role="dialog"], .shortcut-popover');
       if (event.key === 'Escape') {
         if (!(event.target instanceof Element && event.target.closest('.assistant-chat')))

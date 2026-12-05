@@ -217,7 +217,8 @@ pub(super) async fn generate(
             ) => {}
             Some("config_option_update")
                 if matches!(model_options(update), Some(Model::Active)) => {}
-            _ => return Err(PROTOCOL_ERROR.into()),
+            Some(_) => {}
+            None => return Err(PROTOCOL_ERROR.into()),
         }
         Ok(())
     })

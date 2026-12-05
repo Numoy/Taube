@@ -1,3 +1,5 @@
+#[path = "ai_chat/external.rs"]
+mod external;
 #[path = "ai_chat/inspection.rs"]
 mod inspection;
 #[path = "ai_chat/review.rs"]
@@ -18,6 +20,7 @@ use support::PostgresFixture;
 fn request(connection: &str) -> ChatRequest {
     ChatRequest {
         previous_relations: vec![],
+        pinned_relations: vec![],
         messages: vec![ChatMessage {
             role: MessageRole::User,
             content: "Find users whose general rank improved by at least 10 places.".into(),

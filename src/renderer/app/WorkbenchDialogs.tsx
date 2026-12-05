@@ -1,32 +1,55 @@
-import { X } from 'lucide-react';
-import birdsqlMark from '../assets/birdsql-mark.svg';
-import { version as appVersion } from '../../../package.json';
-import { buildInfo } from '../buildInfo';
 import { connectionErrorText } from '../connections/connection';
 import { ContextMenu, type MenuEntry } from '../components/Menus';
 import { editorContextEntries, editorTabContextEntries } from '../editor/EditorContextEntries';
 import { resultTabContextEntries, type ResultTabAction } from '../grid/ResultTabs';
 import { FindActionDialog } from '../components/FindActionDialog';
+import { useDialogFocus } from '../components/useDialogFocus';
 import { QueryExecutionDialogs } from './useQueryActions';
-import { SchemaDesigner } from '../tools/SchemaDesigner';
-import { SchemaCompare } from '../tools/SchemaCompare';
-import { AiSettings } from '../assistant/AiSettings';
-import { QueryAssistant } from '../assistant/QueryAssistant';
-import { UpdateDialog } from '../components/UpdateDialog';
-import { GettingStarted } from '../components/GettingStartedDialog';
-import { SupportDiagnostics } from '../components/SupportDiagnostics';
 import { ConsoleRename } from '../editor/ConsoleRename';
 import SourceCredentials from '../connections/SourceCredentials';
-import { PgToolsDialog } from '../tools/PgToolsDialog';
-import { DdlExportDialog } from '../tools/DdlExportDialog';
-import { ConnectionManager } from '../connections/ConnectionManager';
 import { WorkspaceNavigationDialogs } from './WorkspaceNavigationDialogs';
-import { PreferencesDialog } from '../components/PreferencesDialog';
-import { ProjectTransferDialog } from '../projects/ProjectTransferDialog';
-import { CompletionSettings } from '../editor/CompletionSettings';
-import { RecoveryDialog } from '../grid/RecoveryDialog';
+import { LazyDialog, lazyNamed } from '../components/LazyDialog';
+import {
+  AboutDialog,
+  GoToLineDialog,
+  ShortcutsPopover,
+  UnsavedChangesDialog,
+} from './WorkbenchInlineDialogs';
 import { formatDatabaseError } from './workbenchActions';
 import type { AppController } from './appController';
+
+const SchemaDesigner = lazyNamed(() => import('../tools/SchemaDesigner'), 'SchemaDesigner');
+const SchemaCompare = lazyNamed(() => import('../tools/SchemaCompare'), 'SchemaCompare');
+const AiSettings = lazyNamed(() => import('../assistant/AiSettings'), 'AiSettings');
+const QueryAssistant = lazyNamed(() => import('../assistant/QueryAssistant'), 'QueryAssistant');
+const UpdateDialog = lazyNamed(() => import('../components/UpdateDialog'), 'UpdateDialog');
+const GettingStarted = lazyNamed(
+  () => import('../components/GettingStartedDialog'),
+  'GettingStarted',
+);
+const SupportDiagnostics = lazyNamed(
+  () => import('../components/SupportDiagnostics'),
+  'SupportDiagnostics',
+);
+const PgToolsDialog = lazyNamed(() => import('../tools/PgToolsDialog'), 'PgToolsDialog');
+const DdlExportDialog = lazyNamed(() => import('../tools/DdlExportDialog'), 'DdlExportDialog');
+const ConnectionManager = lazyNamed(
+  () => import('../connections/ConnectionManager'),
+  'ConnectionManager',
+);
+const PreferencesDialog = lazyNamed(
+  () => import('../components/PreferencesDialog'),
+  'PreferencesDialog',
+);
+const ProjectTransferDialog = lazyNamed(
+  () => import('../projects/ProjectTransferDialog'),
+  'ProjectTransferDialog',
+);
+const CompletionSettings = lazyNamed(
+  () => import('../editor/CompletionSettings'),
+  'CompletionSettings',
+);
+const RecoveryDialog = lazyNamed(() => import('../grid/RecoveryDialog'), 'RecoveryDialog');
 
 interface WorkbenchDialogsProps {
   app: AppController;
@@ -130,14 +153,16 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
     help,
     setRenameDialog,
     contextMenu,
-    gotoDialog,
-    actionDialog,
-    unsavedDialog,
-    aboutDialog,
     setGotoPosition,
     gotoPosition,
   } = workspace.dialogs;
   const { projects, updates, addTab, queryActions, navigation } = projectScope;
+  const actionDialog = useDialogFocus<HTMLElement>(findAction, {
+    onEscape: () => {
+      setFindAction(false);
+      editor.current?.focus();
+    },
+  });
   const { cancelCatalogRequest, pendingCatalogRequest, retryCatalog } = projectScope.navigation;
   const { replaceSuggestedQuery, closeAssistant, connectAssistantSource, applySuggestedQuery } =
     sqlAssistant;
@@ -245,22 +270,41 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
     return success;
   }
 
+  const recoveryTab = recoveryTabId ? tabs.find((tab) => tab.id === recoveryTabId) : undefined;
+  const contextMenuTab =
+    contextMenu?.kind === 'tab' ? tabs.find((tab) => tab.id === contextMenu.tabId) : undefined;
+  const resultMenuTab = resultMenu ? tabs.find((tab) => tab.id === resultMenu.tabId) : undefined;
+  const schemaDesignSource =
+    schemaTools?.kind === 'design'
+      ? schemaTools.sources.find((source) => source.id === schemaTools.sourceId)
+      : undefined;
+  const pgToolSource = pgTool
+    ? profiles.find((source) => source.id === pgTool.sourceId)
+    : undefined;
+  const ddlExportSource = ddlExport
+    ? profiles.find((source) => source.id === ddlExport.sourceId)
+    : undefined;
+
   return (
     <>
       {recoveryTabId && (
-        <RecoveryDialog
-          edits={tabs.find((tab) => tab.id === recoveryTabId)?.recoveredEdits ?? []}
-          onClose={() => setRecoveryTabId(null)}
-          onCopy={(text) => {
-            void app.copyText(text);
-          }}
-          onDiscard={() => {
-            publishTabs((items) =>
-              items.map((tab) => (tab.id === recoveryTabId ? { ...tab, recoveredEdits: [] } : tab)),
-            );
-            setRecoveryTabId(null);
-          }}
-        />
+        <LazyDialog>
+          <RecoveryDialog
+            edits={recoveryTab?.recoveredEdits ?? []}
+            onClose={() => setRecoveryTabId(null)}
+            onCopy={(text) => {
+              void app.copyText(text);
+            }}
+            onDiscard={() => {
+              publishTabs((items) =>
+                items.map((tab) =>
+                  tab.id === recoveryTabId ? { ...tab, recoveredEdits: [] } : tab,
+                ),
+              );
+              setRecoveryTabId(null);
+            }}
+          />
+        </LazyDialog>
       )}
       {contextMenu && (
         <ContextMenu
@@ -292,8 +336,8 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
                   tabIds: tabs.map((tab) => tab.id),
                   targetId: contextMenu.tabId ?? '',
                   runningId:
-                    tabs.find((tab) => tab.id === contextMenu.tabId && tabRunning(tab))?.id ?? null,
-                  targetPath: tabs.find((tab) => tab.id === contextMenu.tabId)?.path ?? null,
+                    contextMenuTab && tabRunning(contextMenuTab) ? contextMenuTab.id : null,
+                  targetPath: contextMenuTab?.path ?? null,
                   fileBusy,
                   hasClosedTabs: !!closedTabs.length,
                   pinnedTabIds: tabs.filter((tab) => tab.pinned).map((tab) => tab.id),
@@ -313,19 +357,25 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
             else if (id === 'tab.closeLeft') editorTabs.closeTabGroup('left', contextMenu.tabId);
             else if (id === 'tab.closeRight') editorTabs.closeTabGroup('right', contextMenu.tabId);
             else if (id === 'tab.reopen') editorTabs.reopenTab();
-            else if (id === 'tab.copyPath')
-              void app.copyText(tabs.find((tab) => tab.id === contextMenu.tabId)?.path ?? '');
+            else if (id === 'tab.copyPath') void app.copyText(contextMenuTab?.path ?? '');
             else if (id === 'tab.rename') {
-              const tab = tabs.find((item) => item.id === contextMenu.tabId);
-              if (tab) setRenameDialog({ kind: 'tab', id: tab.id, name: tab.name });
+              if (contextMenuTab)
+                setRenameDialog({ kind: 'tab', id: contextMenuTab.id, name: contextMenuTab.name });
             } else if (id === 'tab.independent') {
-              const tab = tabs.find((item) => item.id === contextMenu.tabId);
-              if (tab && !tab.definition)
-                addTab(tab.sql, tab.dataSourceId ?? null, tab.schemaName ?? null, true);
+              if (contextMenuTab && !contextMenuTab.definition)
+                addTab(
+                  contextMenuTab.sql,
+                  contextMenuTab.dataSourceId ?? null,
+                  contextMenuTab.schemaName ?? null,
+                  true,
+                );
             } else if (id === 'tab.duplicate') {
-              const tab = tabs.find((item) => item.id === contextMenu.tabId);
-              if (tab && !tab.definition)
-                addTab(tab.sql, tab.dataSourceId ?? null, tab.schemaName ?? null);
+              if (contextMenuTab && !contextMenuTab.definition)
+                addTab(
+                  contextMenuTab.sql,
+                  contextMenuTab.dataSourceId ?? null,
+                  contextMenuTab.schemaName ?? null,
+                );
             } else command(id, true);
           }}
         />
@@ -336,25 +386,16 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
           y={resultMenu.y}
           label="Result tab actions"
           entries={resultTabContextEntries(
-            tabs
-              .find((tab) => tab.id === resultMenu.tabId)
-              ?.result?.statements.filter(
-                (_, index) =>
-                  !tabs.find((tab) => tab.id === resultMenu.tabId)?.hiddenResults?.includes(index),
-              ).length ?? 0,
+            resultMenuTab?.result?.statements.filter(
+              (_, index) => !resultMenuTab.hiddenResults?.includes(index),
+            ).length ?? 0,
             busy,
-            !!tabs
-              .find((tab) => tab.id === resultMenu.tabId)
-              ?.pinnedResults?.includes(resultMenu.index),
-            tabs
-              .find((tab) => tab.id === resultMenu.tabId)
-              ?.result?.statements.filter(
-                (_, index) =>
-                  !tabs
-                    .find((tab) => tab.id === resultMenu.tabId)
-                    ?.hiddenResults?.includes(index) &&
-                  !tabs.find((tab) => tab.id === resultMenu.tabId)?.pinnedResults?.includes(index),
-              ).length ?? 0,
+            !!resultMenuTab?.pinnedResults?.includes(resultMenu.index),
+            resultMenuTab?.result?.statements.filter(
+              (_, index) =>
+                !resultMenuTab.hiddenResults?.includes(index) &&
+                !resultMenuTab.pinnedResults?.includes(index),
+            ).length ?? 0,
           )}
           onClose={() => setResultMenu(null)}
           onAction={(id) =>
@@ -363,61 +404,19 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         />
       )}
       {gotoPosition !== null && (
-        <div className="modal-backdrop">
-          <form
-            ref={gotoDialog}
-            tabIndex={-1}
-            className="confirm-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Go to Line:Column"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const match = /^(\d+)(?::(\d+))?$/.exec(gotoPosition.trim());
-              if (!match) return;
-              const line = Number(match[1]),
-                column = Number(match[2] ?? '1');
-              if (
-                !Number.isSafeInteger(line) ||
-                !Number.isSafeInteger(column) ||
-                line < 1 ||
-                column < 1
-              )
-                return;
-              setGotoPosition(null);
-              editor.current?.gotoPosition(line, column);
-              requestAnimationFrame(() => editor.current?.focus());
-            }}
-          >
-            <h2>Go to Line:Column</h2>
-            <label className="form-field">
-              Line:Column
-              <input
-                aria-label="Line:Column"
-                value={gotoPosition}
-                pattern="[0-9]+(:[0-9]+)?"
-                required
-                onFocus={(event) => event.currentTarget.select()}
-                onChange={(event) => setGotoPosition(event.target.value)}
-              />
-            </label>
-            <div className="dialog-actions">
-              <button
-                type="button"
-                className="subtle-button"
-                onClick={() => {
-                  setGotoPosition(null);
-                  requestAnimationFrame(() => editor.current?.focus());
-                }}
-              >
-                Cancel
-              </button>
-              <button type="submit" className="primary-button">
-                Go
-              </button>
-            </div>
-          </form>
-        </div>
+        <GoToLineDialog
+          value={gotoPosition}
+          onChange={setGotoPosition}
+          onSubmit={(line, column) => {
+            setGotoPosition(null);
+            editor.current?.gotoPosition(line, column);
+            requestAnimationFrame(() => editor.current?.focus());
+          }}
+          onCancel={() => {
+            setGotoPosition(null);
+            requestAnimationFrame(() => editor.current?.focus());
+          }}
+        />
       )}
       {findAction && (
         <FindActionDialog
@@ -425,202 +424,124 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
           dialog={actionDialog}
           onRun={runFoundAction}
           onClose={() => setFindAction(false)}
-          onEscape={() => {
-            setFindAction(false);
-            editor.current?.focus();
-          }}
         />
       )}
       {unsavedTab && (
-        <div className="modal-backdrop">
-          <section
-            ref={unsavedDialog}
-            tabIndex={-1}
-            className="confirm-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Unsaved SQL changes"
-          >
-            <h2>Save changes to {tabAwaitingClose?.name}.sql?</h2>
-            <p>Your SQL has unsaved changes.</p>
-            {closeSaveError && (
-              <div className="connection-error" role="alert">
-                {closeSaveError}
-              </div>
-            )}
-            <div className="dialog-actions">
-              <button
-                className="subtle-button"
-                disabled={fileBusy}
-                onClick={() => {
-                  setUnsavedTab(null);
-                  setPendingClose([]);
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                className="subtle-button"
-                disabled={fileBusy}
-                onClick={() => editorTabs.closeTabs(pendingClose, unsavedTab)}
-              >
-                Discard
-              </button>
-              {closeSaveError && tabAwaitingClose?.path && (
-                <button
-                  className="subtle-button"
-                  disabled={fileBusy}
-                  onClick={() => void editorTabs.saveClosingTab(true)}
-                >
-                  Save As…
-                </button>
-              )}
-              <button
-                className="primary-button"
-                disabled={fileBusy}
-                onClick={() => void editorTabs.saveClosingTab()}
-              >
-                Save
-              </button>
-            </div>
-          </section>
-        </div>
+        <UnsavedChangesDialog
+          tabName={tabAwaitingClose?.name}
+          hasPath={!!tabAwaitingClose?.path}
+          fileBusy={fileBusy}
+          closeSaveError={closeSaveError}
+          onCancel={() => {
+            setUnsavedTab(null);
+            setPendingClose([]);
+          }}
+          onDiscard={() => editorTabs.closeTabs(pendingClose, unsavedTab)}
+          onSaveAs={() => void editorTabs.saveClosingTab(true)}
+          onSave={() => void editorTabs.saveClosingTab()}
+        />
       )}
       <QueryExecutionDialogs actions={queryActions} />
       {schemaTools?.kind === 'design' && (
-        <SchemaDesigner
-          sourceName={
-            schemaTools.sources.find((source) => source.id === schemaTools.sourceId)?.config.name ??
-            'Data source'
-          }
-          schema={schemaTools.schema}
-          table={schemaTools.table}
-          readOnly={
-            schemaTools.sources.find((source) => source.id === schemaTools.sourceId)?.config
-              .readOnly
-          }
-          onLoad={(schema) => databaseTools.loadToolSchema(schemaTools.sourceId, schema)}
-          onOpenSql={(sql) =>
-            databaseTools.openSchemaSql(sql, schemaTools.sourceId, schemaTools.schema)
-          }
-          onClose={() => setSchemaTools(null)}
-        />
+        <LazyDialog>
+          <SchemaDesigner
+            sourceName={schemaDesignSource?.config.name ?? 'Data source'}
+            schema={schemaTools.schema}
+            table={schemaTools.table}
+            readOnly={schemaDesignSource?.config.readOnly}
+            onLoad={(schema) => databaseTools.loadToolSchema(schemaTools.sourceId, schema)}
+            onOpenSql={(sql) =>
+              databaseTools.openSchemaSql(sql, schemaTools.sourceId, schemaTools.schema)
+            }
+            onClose={() => setSchemaTools(null)}
+          />
+        </LazyDialog>
       )}
       {schemaTools?.kind === 'compare' && (
-        <SchemaCompare
-          sources={schemaTools.sources.map((source) => ({
-            id: source.id,
-            name: source.config.name,
-            readOnly: source.config.readOnly,
-            schemas: schemaCache[source.id]?.schema.schemas,
-          }))}
-          initialSourceId={schemaTools.sourceId}
-          onLoad={databaseTools.loadToolSchema}
-          onOpenSql={databaseTools.openSchemaSql}
-          onClose={() => setSchemaTools(null)}
-        />
+        <LazyDialog>
+          <SchemaCompare
+            sources={schemaTools.sources.map((source) => ({
+              id: source.id,
+              name: source.config.name,
+              readOnly: source.config.readOnly,
+              schemas: schemaCache[source.id]?.schema.schemas,
+            }))}
+            initialSourceId={schemaTools.sourceId}
+            onLoad={databaseTools.loadToolSchema}
+            onOpenSql={databaseTools.openSchemaSql}
+            onClose={() => setSchemaTools(null)}
+          />
+        </LazyDialog>
       )}
       {aiSettingsOpen && (
-        <AiSettings
-          ai={ai}
-          onClose={() => {
-            setAiSettingsOpen(false);
-            void ai.refresh();
-          }}
-        />
+        <LazyDialog>
+          <AiSettings
+            ai={ai}
+            onClose={() => {
+              setAiSettingsOpen(false);
+              void ai.refresh();
+            }}
+          />
+        </LazyDialog>
       )}
       {assistantContext && (
-        <QueryAssistant
-          initialMode={assistantContext.mode}
-          selectionLabel={
-            assistantContext.target &&
-            (assistantContext.target.from !== 0 ||
-              assistantContext.target.to !== assistantContext.target.document.length)
-              ? 'Selected SQL'
-              : 'Current SQL draft'
-          }
-          errorContext={assistantContext.errorContext}
-          onReplace={assistantContext.target ? replaceSuggestedQuery : undefined}
-          activity={activity}
-          activityOrigin={resultActions.jobOrigin(assistantContext.sourceId)}
-          onBackground={() => {
-            closeAssistant();
-            resultActions.showActivity();
-          }}
-          schema={
-            assistantContext.schema && assistantContext.schemaName
-              ? { ...assistantContext.schema, searchPath: [assistantContext.schemaName] }
-              : assistantContext.schema
-          }
-          currentSql={assistantContext.sql}
-          sourceName={assistantContext.sourceName}
-          sourceSelected={!!assistantContext.sourceId}
-          connectionId={assistantContext.connectionId}
-          onConnect={connectAssistantSource}
-          onClose={closeAssistant}
-          onApply={applySuggestedQuery}
-        />
+        <LazyDialog>
+          <QueryAssistant
+            initialMode={assistantContext.mode}
+            selectionLabel={
+              assistantContext.target &&
+              (assistantContext.target.from !== 0 ||
+                assistantContext.target.to !== assistantContext.target.document.length)
+                ? 'Selected SQL'
+                : 'Current SQL draft'
+            }
+            errorContext={assistantContext.errorContext}
+            onReplace={assistantContext.target ? replaceSuggestedQuery : undefined}
+            activity={activity}
+            activityOrigin={resultActions.jobOrigin(assistantContext.sourceId)}
+            onBackground={() => {
+              closeAssistant();
+              resultActions.showActivity();
+            }}
+            schema={
+              assistantContext.schema && assistantContext.schemaName
+                ? { ...assistantContext.schema, searchPath: [assistantContext.schemaName] }
+                : assistantContext.schema
+            }
+            currentSql={assistantContext.sql}
+            sourceName={assistantContext.sourceName}
+            sourceSelected={!!assistantContext.sourceId}
+            connectionId={assistantContext.connectionId}
+            onConnect={connectAssistantSource}
+            onClose={closeAssistant}
+            onApply={applySuggestedQuery}
+          />
+        </LazyDialog>
       )}
-      {updates.open && <UpdateDialog updates={updates} />}
+      {updates.open && (
+        <LazyDialog>
+          <UpdateDialog updates={updates} />
+        </LazyDialog>
+      )}
       {gettingStartedOpen && (
-        <GettingStarted
-          onClose={() => setGettingStartedOpen(false)}
-          onConnect={() => dataSources.openGettingStartedSource('general')}
-          onImport={() => dataSources.openGettingStartedSource('import')}
-          onAiSettings={() => {
-            setGettingStartedOpen(false);
-            setAiSettingsOpen(true);
-          }}
-        />
+        <LazyDialog>
+          <GettingStarted
+            onClose={() => setGettingStartedOpen(false)}
+            onConnect={() => dataSources.openGettingStartedSource('general')}
+            onImport={() => dataSources.openGettingStartedSource('import')}
+            onAiSettings={() => {
+              setGettingStartedOpen(false);
+              setAiSettingsOpen(true);
+            }}
+          />
+        </LazyDialog>
       )}
-      {diagnosticsOpen && <SupportDiagnostics onClose={() => setDiagnosticsOpen(false)} />}
-      {about && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setAbout(false);
-          }}
-        >
-          <section
-            ref={aboutDialog}
-            tabIndex={-1}
-            className="confirm-dialog getting-started"
-            role="dialog"
-            aria-modal="true"
-            aria-label="About BirdSQL"
-          >
-            <button
-              className="icon-button about-close"
-              aria-label="Close about"
-              onClick={() => setAbout(false)}
-            >
-              <X size={16} />
-            </button>
-            <div className="about-brand">
-              <img src={birdsqlMark} alt="" />
-              <h2>BirdSQL</h2>
-            </div>
-            <p>
-              A PostgreSQL desktop workspace with Rust, SSH tunnels, and schema-aware SQL
-              completion.
-            </p>
-            <p>
-              Use the project selector to keep separate connection lists, SQL drafts, and history.
-              Open Data Sources to connect or import DataGrip settings. Use SSH for a bastion
-              server. Double-click tables to open data.
-            </p>
-            <p>
-              ⌘ Return executes the statement at the cursor; ⌘ ⇧ Return executes all SQL. ⌃ Space
-              completes identifiers. Use File → Open / Save for SQL files.
-            </p>
-            <small>
-              Version {appVersion} · Build {buildInfo.revision.slice(0, 7)}
-              {buildInfo.dirty ? ' (modified)' : ''} · Independent console sessions · Table editing
-              with manual transactions
-            </small>
-          </section>
-        </div>
+      {diagnosticsOpen && (
+        <LazyDialog>
+          <SupportDiagnostics onClose={() => setDiagnosticsOpen(false)} />
+        </LazyDialog>
       )}
+      {about && <AboutDialog onClose={() => setAbout(false)} />}
       {renameDialog && (
         <ConsoleRename
           key={`${renameDialog.kind}:${renameDialog.id}`}
@@ -648,81 +569,77 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         />
       )}
       {pgTool && (
-        <PgToolsDialog
-          sshEnabled={
-            !!profiles.find((source) => source.id === pgTool.sourceId)?.config.ssh?.enabled
-          }
-          mode={pgTool.mode}
-          sourceName={
-            profiles.find((source) => source.id === pgTool.sourceId)?.config.name ?? 'Data source'
-          }
-          target={(() => {
-            const targetConfig = profiles.find((source) => source.id === pgTool.sourceId)?.config;
-            return targetConfig
-              ? `${targetConfig.database} @ ${targetConfig.host}:${targetConfig.port}`
-              : '';
-          })()}
-          initialScope={pgTool.scope}
-          onBackup={databaseTools.backupDatabase}
-          onRestore={databaseTools.restoreDatabase}
-          onCancel={async (id) => {
-            await activity.cancel(id);
-            const job = activity.jobs.find((job) => job.id === id);
-            if (job?.state === 'running' && job.detail) throw new Error(job.detail);
-          }}
-          onBackground={() => {
-            setPgTool(null);
-            resultActions.showActivity();
-          }}
-          onClose={() => setPgTool(null)}
-        />
+        <LazyDialog>
+          <PgToolsDialog
+            sshEnabled={!!pgToolSource?.config.ssh?.enabled}
+            mode={pgTool.mode}
+            sourceName={pgToolSource?.config.name ?? 'Data source'}
+            target={
+              pgToolSource
+                ? `${pgToolSource.config.database} @ ${pgToolSource.config.host}:${pgToolSource.config.port}`
+                : ''
+            }
+            initialScope={pgTool.scope}
+            onBackup={databaseTools.backupDatabase}
+            onRestore={databaseTools.restoreDatabase}
+            onCancel={async (id) => {
+              await activity.cancel(id);
+              const job = activity.jobs.find((job) => job.id === id);
+              if (job?.state === 'running' && job.detail) throw new Error(job.detail);
+            }}
+            onBackground={() => {
+              setPgTool(null);
+              resultActions.showActivity();
+            }}
+            onClose={() => setPgTool(null)}
+          />
+        </LazyDialog>
       )}
       {ddlExport && (
-        <DdlExportDialog
-          sourceName={
-            profiles.find((source) => source.id === ddlExport.sourceId)?.config.name ??
-            'Data source'
-          }
-          database={
-            profiles.find((source) => source.id === ddlExport.sourceId)?.config.database ?? ''
-          }
-          initialScope={ddlExport.scope}
-          onExport={databaseTools.exportDdl}
-          onBackground={() => {
-            setDdlExport(null);
-            resultActions.showActivity();
-          }}
-          onClose={() => setDdlExport(null)}
-        />
+        <LazyDialog>
+          <DdlExportDialog
+            sourceName={ddlExportSource?.config.name ?? 'Data source'}
+            database={ddlExportSource?.config.database ?? ''}
+            initialScope={ddlExport.scope}
+            onExport={databaseTools.exportDdl}
+            onBackground={() => {
+              setDdlExport(null);
+              resultActions.showActivity();
+            }}
+            onClose={() => setDdlExport(null)}
+          />
+        </LazyDialog>
       )}
       {modal && (
-        <ConnectionManager
-          initialTab={managerInitialTab}
-          initialConfig={config}
-          initialProfileId={managerId}
-          profiles={profiles}
-          connecting={connecting}
-          error={connectError}
-          sshHostKey={sshHostKey}
-          onClearError={() => {
-            setConnectError('');
-            setSshHostKey(null);
-          }}
-          onChoose={async (id) => {
-            const source = profilesRef.current.find((profile) => profile.id === id);
-            return source && (await ensureCredentials(source)) ? sourceConfig(source) : null;
-          }}
-          onClose={() => {
-            pendingExecution.current = null;
-            pendingSourceRequest.current = null;
-            setModal(false);
-          }}
-          onConnect={queryExecution.managerConnect}
-          onSave={dataSources.saveProfile}
-          onImport={dataSources.importProfiles}
-          onImportCredentials={importDataGripCredentials}
-          onRemove={dataSources.removeProfile}
-        />
+        <LazyDialog>
+          <ConnectionManager
+            initialTab={managerInitialTab}
+            initialConfig={config}
+            initialProfileId={managerId}
+            profiles={profiles}
+            connecting={connecting}
+            error={connectError}
+            sshHostKey={sshHostKey}
+            onClearError={() => {
+              setConnectError('');
+              setSshHostKey(null);
+            }}
+            onChoose={async (id) => {
+              const source = profilesRef.current.find((profile) => profile.id === id);
+              return source && (await ensureCredentials(source)) ? sourceConfig(source) : null;
+            }}
+            onClose={() => {
+              pendingExecution.current = null;
+              pendingSourceRequest.current = null;
+              setModal(false);
+            }}
+            onConnect={queryExecution.managerConnect}
+            onSave={dataSources.saveProfile}
+            onImport={dataSources.importProfiles}
+            onImportCredentials={importDataGripCredentials}
+            onRemove={dataSources.removeProfile}
+          />
+        </LazyDialog>
       )}
       <WorkspaceNavigationDialogs
         navigation={navigation}
@@ -731,64 +648,39 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         focusEditor={() => editor.current?.focus()}
       />
       {preferencesOpen && (
-        <PreferencesDialog
-          preferences={preferences}
-          preferencesError={preferencesError}
-          onChange={updatePreferences}
-          onReset={resetPreferences}
-          completion={completionLearning}
-          onClose={() => setPreferencesOpen(false)}
-        />
+        <LazyDialog>
+          <PreferencesDialog
+            preferences={preferences}
+            preferencesError={preferencesError}
+            onChange={updatePreferences}
+            onReset={resetPreferences}
+            completion={completionLearning}
+            onClose={() => setPreferencesOpen(false)}
+          />
+        </LazyDialog>
       )}
       {projectTransfer && (
-        <ProjectTransferDialog
-          mode={projectTransfer.mode}
-          project={projectTransfer.project}
-          projects={projects.workspace?.projects ?? []}
-          preferences={preferences}
-          onPreferences={updatePreferences}
-          onImport={projects.importProject}
-          onClose={() => setProjectTransfer(null)}
-        />
+        <LazyDialog>
+          <ProjectTransferDialog
+            mode={projectTransfer.mode}
+            project={projectTransfer.project}
+            projects={projects.workspace?.projects ?? []}
+            preferences={preferences}
+            onPreferences={updatePreferences}
+            onImport={projects.importProject}
+            onClose={() => setProjectTransfer(null)}
+          />
+        </LazyDialog>
       )}
       {completionSettingsOpen && (
-        <CompletionSettings
-          store={completionLearning}
-          onClose={() => setCompletionSettingsOpen(false)}
-        />
+        <LazyDialog>
+          <CompletionSettings
+            store={completionLearning}
+            onClose={() => setCompletionSettingsOpen(false)}
+          />
+        </LazyDialog>
       )}
-      {help && (
-        <div className="shortcut-popover">
-          <div>
-            <strong>At your fingertips</strong>
-            <button
-              className="icon-button"
-              aria-label="Close shortcuts"
-              onClick={() => setHelp(false)}
-            >
-              <X size={14} />
-            </button>
-          </div>
-          <p>
-            Run statement or selection<kbd>⌘ Return</kbd>
-          </p>
-          <p>
-            Run all statements<kbd>⌘ ⇧ Return</kbd>
-          </p>
-          <p>
-            Show autocomplete<kbd>⌃ Space</kbd>
-          </p>
-          <p>
-            New query tab<kbd>⌘ N</kbd>
-          </p>
-          <p>
-            Find in editor<kbd>⌘ F</kbd>
-          </p>
-          <p>
-            Indent selection<kbd>Tab</kbd>
-          </p>
-        </div>
-      )}
+      {help && <ShortcutsPopover onClose={() => setHelp(false)} />}
     </>
   );
 }

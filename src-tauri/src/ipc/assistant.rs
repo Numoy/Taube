@@ -102,9 +102,9 @@ pub(crate) async fn generate_query<R: Runtime>(
 }
 
 #[tauri::command]
-pub(crate) async fn ai_inline(
-    app: tauri::AppHandle,
-    window: WebviewWindow,
+pub(crate) async fn ai_inline<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    window: WebviewWindow<R>,
     request_id: String,
     provider: ai::Provider,
     request: ai::InlineRequest,
@@ -113,9 +113,9 @@ pub(crate) async fn ai_inline(
 }
 
 #[tauri::command]
-pub(crate) async fn ai_chat(
-    app: tauri::AppHandle,
-    window: WebviewWindow,
+pub(crate) async fn ai_chat<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    window: WebviewWindow<R>,
     request_id: String,
     provider: ai::Provider,
     request: ai::ChatRequest,

@@ -4,8 +4,7 @@ export type InstalledAssistantId = 'codex' | 'gemini' | 'claude';
 export type AiProviderChoice = 'local' | 'cloud' | InstalledAssistantId;
 export type AiInlineProvider = { kind: 'local'; modelId: string } | { kind: 'cloud' };
 export type AiProvider =
-  | AiInlineProvider
-  | { kind: 'installed'; provider: Exclude<InstalledAssistantId, 'claude'>; revision: number };
+  AiInlineProvider | { kind: 'installed'; provider: InstalledAssistantId; revision: number };
 export interface InstalledAssistantStatus {
   revision: number;
   providers: {
@@ -13,6 +12,9 @@ export interface InstalledAssistantStatus {
     revision: number;
     installed: boolean;
     approved: boolean;
+    authenticated?: boolean | null;
+    authDetail?: string | null;
+    binaryPath?: string | null;
   }[];
 }
 export interface AiSchemaContext {
@@ -37,6 +39,7 @@ export interface AiChatMessage {
 export interface AiChatRequest extends AiSchemaContext {
   messages: AiChatMessage[];
   previousRelations?: Pick<TableInfo, 'schema' | 'name'>[];
+  pinnedRelations?: Pick<TableInfo, 'schema' | 'name'>[];
   currentSql: string;
   selectedSql: boolean;
   errorContext: string | null;

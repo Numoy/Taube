@@ -174,18 +174,6 @@ pub fn run() {
                 );
             }
         })
-        .on_page_load(|webview, event| {
-            if matches!(event.event(), tauri::webview::PageLoadEvent::Started)
-                && webview.try_state::<ai::claude::ClaudeTerminals>().is_some()
-            {
-                let app = webview.app_handle().clone();
-                let label = webview.label().to_owned();
-                tauri::async_runtime::spawn_blocking(move || {
-                    app.state::<ai::claude::ClaudeTerminals>()
-                        .close_window(&label);
-                });
-            }
-        })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event
                 && let Some(databases) = window
@@ -209,12 +197,6 @@ pub fn run() {
                     .app_handle()
                     .state::<assistant::Assistant>()
                     .close_window(window.label());
-                let app = window.app_handle().clone();
-                let label = window.label().to_owned();
-                tauri::async_runtime::spawn_blocking(move || {
-                    app.state::<ai::claude::ClaudeTerminals>()
-                        .close_window(&label);
-                });
                 let state = window.app_handle().state::<ProjectWindows>();
                 if let Ok(mut pending) = state.quit.lock() {
                     let progress = pending.destroyed(window.label());
@@ -231,7 +213,6 @@ pub fn run() {
         .manage(updates::Updates::default())
         .manage(assistant::Assistant::default())
         .manage(ai::grants::Grants::default())
-        .manage(ai::claude::ClaudeTerminals::default())
         .manage(ai::cloud::CloudState::default())
         .manage(completion_learning::CompletionLearning::default())
         .invoke_handler(tauri::generate_handler![
@@ -245,11 +226,6 @@ pub fn run() {
             ipc::assistant::ai_chat,
             ai::grants::installed_assistant_status,
             ai::grants::configure_installed_assistant,
-            ai::claude::claude_terminal_start,
-            ai::claude::claude_terminal_write,
-            ai::claude::claude_terminal_read,
-            ai::claude::claude_terminal_resize,
-            ai::claude::claude_terminal_close,
             ipc::assistant::ai_cloud_status,
             ipc::assistant::configure_ai_cloud,
             ipc::assistant::assistant_status,
@@ -333,7 +309,6 @@ pub fn run() {
         .expect("Failed to build BirdSQL")
         .run(|app, event| {
             if matches!(&event, tauri::RunEvent::Exit) {
-                app.state::<ai::claude::ClaudeTerminals>().close_all();
                 app.state::<assistant::Assistant>().shutdown();
                 local_inference::unload();
             }

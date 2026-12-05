@@ -206,9 +206,8 @@ export function useAiWorkspace() {
   }
   const grant = installed.status?.providers.find((item) => item.id === choice);
   const grantRevision = grant?.revision ?? -1;
-  const provider = useMemo<AiProvider | null>(() => {
-    if (choice === 'claude') return null;
-    if (choice === 'codex' || choice === 'gemini')
+  const provider = useMemo<AiProvider>(() => {
+    if (choice === 'codex' || choice === 'gemini' || choice === 'claude')
       return { kind: 'installed', provider: choice, revision: grantRevision };
     return inlineProvider;
   }, [choice, grantRevision, inlineProvider]);
@@ -223,11 +222,127 @@ export function useAiWorkspace() {
   } else if (choice !== 'local') {
     providerLabel = installedLabels[choice];
     ready = !!grant?.approved && grant.installed;
-    unavailableReason = `Allow ${providerLabel} in AI settings.`;
+    unavailableReason = `Allow ${providerLabel} to share SQL and table structures.`;
     if (!grant) unavailableReason = 'Check installed assistant status in AI settings.';
     else if (!grant.installed)
       unavailableReason = `Install ${providerLabel} and sign in to its CLI, then refresh AI settings.`;
   }
+  const installedAuth =
+    choice === 'claude' || choice === 'codex' || choice === 'gemini'
+      ? {
+          installed: grant?.installed ?? false,
+          approved: grant?.approved ?? false,
+          authenticated: grant?.authenticated ?? null,
+          authDetail: grant?.authDetail ?? null,
+          binaryPath: grant?.binaryPath ?? null,
+        }
+      : null;
+  const authWarning =
+    installedAuth && installedAuth.installed && installedAuth.authenticated === false
+      ? installedAuth.authDetail || `Sign in to ${providerLabel} in Terminal.`
+      : null;
+  const providerOptions = useMemo(() => {
+    const localReady = !!model?.ready;
+    const cloudReady = cloudAiReady(cloud);
+    const cliOption = (id: InstalledAssistantId) => {
+      const item = installed.status?.providers.find((entry) => entry.id === id);
+      const label = installedLabels[id];
+      if (!item) {
+        return {
+          id,
+          label,
+          category: 'installed' as const,
+          ready: false,
+          statusTag: 'Checking…',
+          statusTone: 'off' as const,
+          detail: 'Checking CLI installation',
+        };
+      }
+      if (!item.installed) {
+        return {
+          id,
+          label,
+          category: 'installed' as const,
+          ready: false,
+          statusTag: 'Not found',
+          statusTone: 'off' as const,
+          detail: 'CLI not found on this Mac',
+        };
+      }
+      if (item.authenticated === false) {
+        return {
+          id,
+          label,
+          category: 'installed' as const,
+          ready: false,
+          statusTag: 'Sign in',
+          statusTone: 'warning' as const,
+          detail: item.authDetail || 'Sign in from Terminal',
+        };
+      }
+      if (!item.approved) {
+        return {
+          id,
+          label,
+          category: 'installed' as const,
+          ready: false,
+          statusTag: 'Allow',
+          statusTone: 'warning' as const,
+          detail: 'Permission required',
+        };
+      }
+      return {
+        id,
+        label,
+        category: 'installed' as const,
+        ready: true,
+        statusTag: 'Ready',
+        statusTone: 'ready' as const,
+        detail: item.authDetail || 'Installed CLI ready',
+      };
+    };
+    return [
+      {
+        id: 'local' as const,
+        label: model?.label ?? 'Local AI',
+        category: 'local' as const,
+        ready: localReady,
+        statusTag: localReady ? 'Ready' : 'Download',
+        statusTone: localReady ? ('ready' as const) : ('off' as const),
+        detail: localReady ? 'On this Mac' : 'Download a local model',
+      },
+      cliOption('claude'),
+      cliOption('codex'),
+      cliOption('gemini'),
+      {
+        id: 'cloud' as const,
+        label: cloud?.config.model.trim() || 'Cloud API',
+        category: 'cloud' as const,
+        ready: cloudReady,
+        statusTag: cloudReady ? 'Ready' : 'Set up',
+        statusTone: cloudReady ? ('ready' as const) : ('off' as const),
+        detail:
+          cloudReady && cloud ? new URL(cloud.config.baseUrl).origin : 'OpenAI-compatible API',
+      },
+    ];
+  }, [model, cloud, installed.status]);
+  const configureInstalled = useCallback(
+    async (id: InstalledAssistantId, approved: boolean): Promise<string | null> => {
+      if (!installed.status) return 'Installed assistant status is not ready yet.';
+      const response = await api.configureInstalledAssistant(
+        id,
+        approved,
+        installed.status.revision,
+      );
+      if (response.ok) {
+        installed.receive(response.value);
+        return null;
+      }
+      await installed.refresh();
+      return response.error.message;
+    },
+    [installed],
+  );
   let recipient = providerLabel;
   if (choice === 'cloud' && cloud && ready) recipient = new URL(cloud.config.baseUrl).origin;
   return {
@@ -236,6 +351,9 @@ export function useAiWorkspace() {
     choice,
     provider,
     providerLabel,
+    providerOptions,
+    installedAuth,
+    authWarning,
     recipient,
     modelId,
     ready,
@@ -246,6 +364,7 @@ export function useAiWorkspace() {
     error,
     refresh: () => Promise.all([refresh(), installed.refresh()]),
     installed,
+    configureInstalled,
     grantRevision,
     setCloud,
     unavailableReason,

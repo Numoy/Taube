@@ -139,3 +139,55 @@ test('initially-open modal opened from toolbar button restores focus to that tri
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
 });
+
+test('inline dialogs validate, dismiss on backdrop or close button, and duplicate tabs cleanly', async ({
+  page,
+}) => {
+  await page.keyboard.press('Meta+l');
+  const gotoDialog = page.getByRole('dialog', { name: 'Go to Line:Column', exact: true });
+  await gotoDialog.getByRole('textbox', { name: 'Line:Column', exact: true }).fill('0:1');
+  await gotoDialog.getByRole('button', { name: 'Go', exact: true }).click();
+  await expect(gotoDialog).toBeVisible();
+  await gotoDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(gotoDialog).toHaveCount(0);
+
+  await page.evaluate(() =>
+    (
+      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
+    ).__fieldworkTest.emitMenuAction('help.about'),
+  );
+  const about = page.getByRole('dialog', { name: 'About BirdSQL', exact: true });
+  await expect(about).toBeVisible();
+  await page.locator('.modal-backdrop').click({ position: { x: 8, y: 8 } });
+  await expect(about).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Keyboard shortcuts', exact: true }).click();
+  await expect(page.getByText('At your fingertips', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Close shortcuts', exact: true }).click();
+  await expect(page.getByText('At your fingertips', { exact: true })).toHaveCount(0);
+
+  await page.evaluate(() =>
+    (
+      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
+    ).__fieldworkTest.emitMenuAction('code.completionSettings'),
+  );
+  const completionDialog = page.getByRole('dialog', {
+    name: 'SQL Completion Settings',
+    exact: true,
+  });
+  await completionDialog
+    .getByRole('button', { name: 'Reset learned completions', exact: true })
+    .click();
+  await page.keyboard.press('Escape');
+  await expect(completionDialog).toHaveCount(0);
+
+  await editorText(page, 'SELECT 7;');
+  await page.getByRole('tab', { name: 'Query 1.sql', exact: true }).click({ button: 'right' });
+  await page
+    .getByRole('menu', { name: 'Editor tab actions', exact: true })
+    .getByRole('menuitem', { name: 'Duplicate with Independent Session', exact: true })
+    .click();
+  await expect(
+    page.getByRole('tablist', { name: 'SQL files', exact: true }).getByRole('tab'),
+  ).toHaveCount(2);
+});

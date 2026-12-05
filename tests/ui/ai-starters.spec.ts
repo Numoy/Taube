@@ -168,8 +168,8 @@ test('a multibyte plan above the native limit is reviewed and sent as the same b
   const chat = page.getByRole('region', { name: 'AI chat', exact: true });
   await chat.getByRole('button', { name: 'Explain query plan', exact: true }).click();
   await expect(chat.getByText('Plan summary', { exact: true })).toBeVisible();
-  const context = chat.locator('details.assistant-chat-context');
-  await context.locator(':scope > summary').click();
+  await chat.getByRole('button', { name: 'Review what will be sent' }).click();
+  const context = chat.getByRole('region', { name: 'What will be sent' });
   await context.getByText('Query plan included', { exact: true }).click();
   const preview = await context.locator('details pre').innerText();
   for (const field of [

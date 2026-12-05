@@ -1,11 +1,14 @@
+import { Suspense, useState } from 'react';
 import { ChevronRight, Plus, X } from 'lucide-react';
 import {
   FolderIcon as FolderOpen,
   QueryConsoleIcon as FileCode2,
 } from '../components/DatabaseIcons';
-import { AssistantPanel } from '../assistant/AssistantPanel';
-import { ClaudeTerminal } from '../assistant/ClaudeTerminal';
+import { lazyNamed } from '../components/LazyDialog';
+import '../assistant/ai-layout.css';
 import type { AppController } from './appController';
+
+const AssistantPanel = lazyNamed(() => import('../assistant/AssistantPanel'), 'AssistantPanel');
 
 interface RightToolPaneProps {
   app: AppController;
@@ -18,7 +21,9 @@ export function RightToolPane({ app }: RightToolPaneProps) {
   const { closing } = workspace.projects;
   const { setAiSettingsOpen, ai, setAiChatBusy } = workspace.assistant;
   const { layout, rightPanel } = workspace.layout;
-  const { projects, currentProject, projectName } = projectScope;
+  const [aiMounted, setAiMounted] = useState(rightPanel === 'ai');
+  if (rightPanel === 'ai' && !aiMounted) setAiMounted(true);
+  const { projects, projectName } = projectScope;
   const {
     changeProjectFolder,
     projectFilesLoading,
@@ -44,48 +49,48 @@ export function RightToolPane({ app }: RightToolPaneProps) {
     <>
       {rightPanel === 'ai' && <div className="ai-divider" {...layout.divider('ai')} />}
       <div
-        className={ai.choice === 'claude' ? 'ai-panel-slot claude-panel-slot' : 'ai-panel-slot'}
+        className="ai-panel-slot"
         id="workspace-ai-chat"
         hidden={rightPanel !== 'ai'}
         style={{ width: layout.sizes.ai }}
       >
-        <AssistantPanel
-          requestScopeKey={JSON.stringify([
-            aiScopeKey,
-            aiChatConnectionId,
-            aiMetadataRevision,
-            ai.ready,
-            ai.choice === 'cloud' ? ai.cloud?.revision : null,
-            closing,
-            projects.switching,
-          ])}
-          context={aiChatContext}
-          getContext={getAiChatContext}
-          prepareContext={prepareAiChatContext}
-          provider={ai.provider}
-          providerLabel={ai.providerLabel}
-          recipient={ai.recipient}
-          ready={ai.ready}
-          unavailableReason={ai.unavailableReason}
-          visible={!!ai.provider && rightPanel === 'ai'}
-          onConfigure={() => setAiSettingsOpen(true)}
-          onHide={layout.hideRightPane}
-          onApply={applyAiChat}
-          onOpenConsole={openAiConsole}
-          onRevealReference={revealAiReference}
-          onBeforeSend={cancelInlineRequests}
-          onBusyChange={setAiChatBusy}
-        />
-        {ai.choice === 'claude' && (
-          <ClaudeTerminal
-            key={JSON.stringify([currentProject?.id, ai.grantRevision, ai.ready])}
-            revision={ai.grantRevision}
-            ready={ai.ready}
-            unavailableReason={ai.unavailableReason}
-            visible={rightPanel === 'ai'}
-            onConfigure={() => setAiSettingsOpen(true)}
-            onHide={layout.hideRightPane}
-          />
+        {(aiMounted || rightPanel === 'ai') && (
+          <Suspense fallback={null}>
+            <AssistantPanel
+              requestScopeKey={JSON.stringify([
+                aiScopeKey,
+                aiChatConnectionId,
+                aiMetadataRevision,
+                ai.ready,
+                ai.choice === 'cloud' ? ai.cloud?.revision : null,
+                closing,
+                projects.switching,
+              ])}
+              context={aiChatContext}
+              getContext={getAiChatContext}
+              prepareContext={prepareAiChatContext}
+              provider={ai.provider}
+              providerChoice={ai.choice}
+              providerLabel={ai.providerLabel}
+              providerOptions={ai.providerOptions}
+              installedAuth={ai.installedAuth}
+              authWarning={ai.authWarning}
+              recipient={ai.recipient}
+              ready={ai.ready}
+              unavailableReason={ai.unavailableReason}
+              visible={rightPanel === 'ai'}
+              onSelectProvider={ai.setProvider}
+              onAllowInstalled={(id) => ai.configureInstalled(id, true)}
+              onRefreshAi={ai.refresh}
+              onConfigure={() => setAiSettingsOpen(true)}
+              onHide={layout.hideRightPane}
+              onApply={applyAiChat}
+              onOpenConsole={openAiConsole}
+              onRevealReference={revealAiReference}
+              onBeforeSend={cancelInlineRequests}
+              onBusyChange={setAiChatBusy}
+            />
+          </Suspense>
         )}
       </div>
       {rightPanel && rightPanel !== 'ai' && (

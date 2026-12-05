@@ -7,6 +7,7 @@ use std::future::ready;
 fn conversation(messages: Vec<ChatMessage>) -> ChatRequest {
     ChatRequest {
         previous_relations: vec![],
+        pinned_relations: vec![],
         messages,
         current_sql: String::new(),
         selected_sql: false,
@@ -242,6 +243,7 @@ async fn canceled_chat_never_returns_a_late_proposal() {
     let canceled = Cancellation::default();
     let request = ChatRequest {
         previous_relations: vec![],
+        pinned_relations: vec![],
         messages: vec![ChatMessage {
             role: MessageRole::User,
             content: "Explain a SELECT statement".into(),
@@ -269,4 +271,62 @@ async fn canceled_chat_never_returns_a_late_proposal() {
     )
     .await;
     assert!(result.err().unwrap().message.contains("canceled"));
+}
+
+#[tokio::test]
+async fn disconnected_requests_reject_schema_tables_and_run_with_mode_delegates() {
+    let canceled = Cancellation::default();
+    let mut request = conversation(vec![ChatMessage {
+        role: MessageRole::User,
+        content: "Count orders".into(),
+    }]);
+    request.tables = vec![crate::database::TableInfo {
+        schema: "public".into(),
+        name: "orders".into(),
+        kind: "table".into(),
+        columns: vec![],
+        unique_keys: vec![],
+        unique_keys_truncated: false,
+        comment: None,
+    }];
+    let error = match run_with_mode(
+        request,
+        None,
+        ChatMode::Local,
+        &canceled,
+        |_, _, _| -> std::future::Ready<Result<String, String>> {
+            panic!("disconnected schema request should not call generator")
+        },
+        |_, _| {},
+    )
+    .await
+    {
+        Err(error) => error,
+        Ok(_) => panic!("disconnected schema request should error"),
+    };
+    assert!(
+        error
+            .message
+            .contains("Connect to the selected data source")
+    );
+
+    let external_request = conversation(vec![ChatMessage {
+        role: MessageRole::User,
+        content: "Explain SELECT 1;".into(),
+    }]);
+    let reply = match run_with_mode(
+        external_request,
+        None,
+        ChatMode::External,
+        &canceled,
+        |_, _, _| ready(Ok("Returns literal 1.".into())),
+        |_, _| {},
+    )
+    .await
+    {
+        Ok(reply) => reply,
+        Err(error) => panic!("external request failed: {}", error.message),
+    };
+    assert_eq!(reply.text, "Returns literal 1.");
+    assert!(!reply.validated);
 }

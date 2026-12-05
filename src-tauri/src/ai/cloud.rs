@@ -273,7 +273,7 @@ struct EventStream {
 impl EventStream {
     fn push(&mut self, bytes: &[u8], mut progress: impl FnMut(&str)) -> Result<(), String> {
         self.seen += bytes.len();
-        if self.seen > 512 * 1024 {
+        if self.seen > 2 * 1024 * 1024 {
             return Err("The AI response exceeded its size limit.".into());
         }
         self.pending.extend_from_slice(bytes);
@@ -320,7 +320,7 @@ impl EventStream {
                 .pointer("/delta/content")
                 .and_then(|content| content.as_str())
             {
-                if content.contains('\0') || self.text.len() + content.len() > 32000 {
+                if content.contains('\0') || self.text.len() + content.len() > 128_000 {
                     return Err("The AI response exceeded its text limit.".into());
                 }
                 self.text.push_str(content);
@@ -397,7 +397,7 @@ async fn send_request(
     } else {
         "max_tokens"
     };
-    body[limit_field] = serde_json::json!(if inline { 96 } else { 1536 });
+    body[limit_field] = serde_json::json!(if inline { 96 } else { 4096 });
     let mut request = client.post(url).json(&body);
     if let Some(key) = key {
         request = request.bearer_auth(key);
@@ -461,12 +461,12 @@ async fn send_request(
     Ok(text)
 }
 
-pub(crate) fn snapshot(app: &tauri::AppHandle) -> Result<Snapshot, String> {
+pub(crate) fn snapshot<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<Snapshot, String> {
     app.state::<CloudState>().snapshot(&settings_path(app)?)
 }
 
-pub async fn generate(
-    app: &tauri::AppHandle,
+pub async fn generate<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
     instructions: &str,
     prompt: &str,
     inline: bool,
