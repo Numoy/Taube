@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Code2, FileCode2, Play, X } from 'lucide-react';
+import { useDialogFocus } from '../components/useDialogFocus';
 import type { SqlExecution, SqlExecutionOptions } from './sqlStatements';
 import './execution-chooser.css';
 
@@ -23,10 +24,7 @@ export default function ExecutionChooser({ options, onExecute, onPreview, onClos
         ),
   );
   const [search, setSearch] = useState('');
-  const dialog = useRef<HTMLDivElement>(null);
-  const restoreFocus = useRef(
-    document.activeElement instanceof HTMLElement ? document.activeElement : null,
-  );
+  const dialog = useDialogFocus<HTMLDivElement>(true, { onEscape: close });
   const callbacks = useRef({ onPreview, onClose, onExecute });
   callbacks.current = { onPreview, onClose, onExecute };
   const choices = useMemo(() => {
@@ -77,10 +75,8 @@ export default function ExecutionChooser({ options, onExecute, onPreview, onClos
   const selectedChoice = filtered[Math.min(selected, filtered.length - 1)];
 
   useEffect(() => {
-    const restore = restoreFocus.current;
     return () => {
       callbacks.current.onPreview(null);
-      restore?.focus();
     };
   }, []);
   useEffect(() => {
@@ -106,15 +102,12 @@ export default function ExecutionChooser({ options, onExecute, onPreview, onClos
       <div
         className="execution-chooser"
         ref={dialog}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="execution-chooser-title"
         onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            close();
-          } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
             const next = filtered.length
               ? (selected + (event.key === 'ArrowDown' ? 1 : -1) + filtered.length) %
@@ -137,20 +130,6 @@ export default function ExecutionChooser({ options, onExecute, onPreview, onClos
             event.preventDefault();
             event.stopPropagation();
             execute(selectedChoice.execution);
-          } else if (event.key === 'Tab') {
-            const controls = [
-              ...(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input') ??
-                []),
-            ];
-            const first = controls[0],
-              last = controls.at(-1);
-            if (event.shiftKey && document.activeElement === first) {
-              event.preventDefault();
-              last?.focus();
-            } else if (!event.shiftKey && document.activeElement === last) {
-              event.preventDefault();
-              first?.focus();
-            }
           }
         }}
       >

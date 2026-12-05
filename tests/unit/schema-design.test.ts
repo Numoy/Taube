@@ -7,8 +7,8 @@ import type {
   SchemaSnapshot,
   SchemaTable,
 } from '../../src/shared/schemaDesign';
+import { compareSchemaStructures } from '../../src/renderer/tools/schemaCompareEngine';
 import {
-  compareSchemaStructures,
   constraintSql,
   designTable,
   nonDestructiveSchemaSelection,

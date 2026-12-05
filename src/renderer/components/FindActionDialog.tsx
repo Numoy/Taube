@@ -7,7 +7,6 @@ interface Props {
   dialog: RefObject<HTMLElement | null>;
   onRun(id: string): void;
   onClose(): void;
-  onEscape(): void;
 }
 
 interface Action {
@@ -39,7 +38,7 @@ function menuActions(groups: MenuGroup[]) {
   return [...actions.values()];
 }
 
-export function FindActionDialog({ groups, dialog, onRun, onClose, onEscape }: Props) {
+export function FindActionDialog({ groups, dialog, onRun, onClose }: Props) {
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const search = query.toLocaleLowerCase();
@@ -68,9 +67,6 @@ export function FindActionDialog({ groups, dialog, onRun, onClose, onEscape }: P
     } else if (event.key === 'Enter' && selected) {
       event.preventDefault();
       onRun(selected.id);
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      onEscape();
     }
   }
 

@@ -6,7 +6,11 @@ import { useDialogFocus } from './useDialogFocus';
 import './support-diagnostics.css';
 
 export function SupportDiagnostics({ onClose }: { onClose: () => void }) {
-  const dialog = useDialogFocus<HTMLElement>(true);
+  const dialog = useDialogFocus<HTMLElement>(true, {
+    onEscape: () => {
+      if (!saving) onClose();
+    },
+  });
   const alive = useRef(true);
   const [report, setReport] = useState<DiagnosticReport | null>(null);
   const [request, setRequest] = useState(0);
@@ -71,13 +75,6 @@ export function SupportDiagnostics({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-label="Support diagnostics"
         className="confirm-dialog support-diagnostics"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            if (!saving) onClose();
-          }
-        }}
       >
         <header>
           <div>

@@ -24,7 +24,7 @@ interface Props {
 }
 
 export function QueryParameters({ sql, names, scope, onCancel, onRun }: Props) {
-  const dialog = useDialogFocus<HTMLFormElement>(true);
+  const dialog = useDialogFocus<HTMLFormElement>(true, { onEscape: onCancel });
   const [bindings, setBindings] = useState<Record<string, ParameterBinding>>(() =>
     Object.fromEntries(
       names.map((name) => [
@@ -44,15 +44,7 @@ export function QueryParameters({ sql, names, scope, onCancel, onRun }: Props) {
     onRun(bindSqlParameters(sql, bindings));
   }
   return (
-    <div
-      className="modal-backdrop"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          onCancel();
-        }
-      }}
-    >
+    <div className="modal-backdrop">
       <form
         ref={dialog}
         className="confirm-dialog query-parameters-dialog"

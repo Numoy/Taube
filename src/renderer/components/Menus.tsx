@@ -1,5 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronRight, MoreHorizontal } from 'lucide-react';
+import {
+  claimActiveMenu,
+  computeContextMenuPosition,
+  computeSubmenuPosition,
+  preventMenuContextMenu,
+  subscribeActiveMenu,
+  type MenuPlacement,
+} from './menuLayout';
 import './menus.css';
 
 export interface MenuEntry {
@@ -83,6 +91,84 @@ function navigateMenu(event: React.KeyboardEvent<HTMLDivElement>) {
         : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
   ].focus();
 }
+function SubmenuPopup({
+  label,
+  entries,
+  onAction,
+  onClose,
+  onExit,
+}: {
+  label: string;
+  entries: MenuEntry[];
+  onAction(id: string): void;
+  onClose(): void;
+  onExit(): void;
+}) {
+  const popupRef = useRef<HTMLDivElement>(null);
+  const [placement, setPlacement] = useState<MenuPlacement | null>(null);
+  useLayoutEffect(() => {
+    const update = () => {
+      const popup = popupRef.current;
+      const anchor = popup?.parentElement;
+      const parentMenu = anchor?.closest('[role="menu"]') ?? anchor;
+      if (!popup || !anchor || !parentMenu) return;
+      const popupRect = popup.getBoundingClientRect();
+      const next = computeSubmenuPosition(
+        anchor.getBoundingClientRect(),
+        parentMenu.getBoundingClientRect(),
+        { width: popupRect.width, height: popup.scrollHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+      );
+      setPlacement((previous) =>
+        previous &&
+        previous.left === next.left &&
+        previous.top === next.top &&
+        previous.maxHeight === next.maxHeight &&
+        previous.scroll === next.scroll
+          ? previous
+          : next,
+      );
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [entries]);
+  return (
+    <div
+      ref={popupRef}
+      className="menu-popup submenu-popup"
+      role="menu"
+      aria-label={label}
+      onContextMenu={preventMenuContextMenu}
+      style={
+        placement
+          ? {
+              left: placement.left,
+              top: placement.top,
+              maxHeight: placement.maxHeight,
+              overflowY: placement.scroll ? 'auto' : undefined,
+            }
+          : { left: -9999, top: -9999 }
+      }
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft' || event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          const trigger =
+            event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(':scope > button');
+          onExit();
+          trigger?.focus();
+        } else navigateMenu(event);
+      }}
+    >
+      <MenuItems entries={entries} onAction={onAction} onClose={onClose} />
+    </div>
+  );
+}
 export function MenuItems({
   entries,
   onAction,
@@ -93,13 +179,11 @@ export function MenuItems({
   onClose(): void;
 }) {
   const [submenu, setSubmenu] = useState<string | null>(null);
-  const [submenuLeft, setSubmenuLeft] = useState(false);
   function openSubmenu(entry: MenuEntry, element: HTMLElement, focus = false) {
     if (entry.disabled) {
       setSubmenu(null);
       return;
     }
-    setSubmenuLeft(element.getBoundingClientRect().right + 280 > window.innerWidth);
     setSubmenu(entry.children ? entry.id : null);
     if (focus) requestAnimationFrame(() => focusMenu(element.querySelector('[role="menu"]')));
   }
@@ -144,24 +228,13 @@ export function MenuItems({
               {entry.children && <ChevronRight size={12} />}
             </button>
             {entry.children && submenu === entry.id && (
-              <div
-                className="menu-popup submenu-popup"
-                style={submenuLeft ? { left: 'auto', right: '100%' } : undefined}
-                role="menu"
-                aria-label={entry.label}
-                onKeyDown={(event) => {
-                  if (event.key === 'ArrowLeft' || event.key === 'Escape') {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setSubmenu(null);
-                    event.currentTarget.parentElement
-                      ?.querySelector<HTMLButtonElement>(':scope > button')
-                      ?.focus();
-                  } else navigateMenu(event);
-                }}
-              >
-                <MenuItems entries={entry.children} onAction={onAction} onClose={onClose} />
-              </div>
+              <SubmenuPopup
+                label={entry.label}
+                entries={entry.children}
+                onAction={onAction}
+                onClose={onClose}
+                onExit={() => setSubmenu(null)}
+              />
             )}
           </div>
         ),
@@ -172,6 +245,7 @@ export function MenuItems({
 export function MenuBar({ groups, onAction }: { groups: MenuGroup[]; onAction(id: string): void }) {
   const [open, setOpen] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const menuToken = useId();
   function close(restore = false) {
     if (restore)
       root.current
@@ -187,12 +261,19 @@ export function MenuBar({ groups, onAction }: { groups: MenuGroup[]; onAction(id
   }
   useEffect(() => {
     if (!open) return;
-    const outside = (event: PointerEvent) => {
+    claimActiveMenu(menuToken);
+    const releaseActive = subscribeActiveMenu(menuToken, () => setOpen(null));
+    const outside = (event: Event) => {
       if (!root.current?.contains(event.target as Node)) setOpen(null);
     };
-    window.addEventListener('pointerdown', outside);
-    return () => window.removeEventListener('pointerdown', outside);
-  }, [open]);
+    window.addEventListener('pointerdown', outside, true);
+    window.addEventListener('contextmenu', outside, true);
+    return () => {
+      releaseActive();
+      window.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('contextmenu', outside, true);
+    };
+  }, [open, menuToken]);
   return (
     <div
       className="application-menu"
@@ -259,7 +340,12 @@ export function MenuBar({ groups, onAction }: { groups: MenuGroup[]; onAction(id
             {group.label}
           </button>
           {open === group.label && (
-            <div className="menu-popup" role="menu" aria-label={`${group.label} menu`}>
+            <div
+              className="menu-popup"
+              role="menu"
+              aria-label={`${group.label} menu`}
+              onContextMenu={preventMenuContextMenu}
+            >
               <MenuItems entries={group.entries} onAction={onAction} onClose={() => close()} />
             </div>
           )}
@@ -284,6 +370,7 @@ export function ActionMenu({
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const openingFocus = useRef<'first' | 'last' | null>(null);
+  const menuToken = useId();
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);
@@ -294,12 +381,19 @@ export function ActionMenu({
   }, [open]);
   useEffect(() => {
     if (!open) return;
-    const outside = (event: PointerEvent) => {
+    claimActiveMenu(menuToken);
+    const releaseActive = subscribeActiveMenu(menuToken, () => setOpen(false));
+    const outside = (event: Event) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
-    window.addEventListener('pointerdown', outside);
-    return () => window.removeEventListener('pointerdown', outside);
-  }, [open]);
+    window.addEventListener('pointerdown', outside, true);
+    window.addEventListener('contextmenu', outside, true);
+    return () => {
+      releaseActive();
+      window.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('contextmenu', outside, true);
+    };
+  }, [open, menuToken]);
   return (
     <div
       className="action-menu"
@@ -346,7 +440,12 @@ export function ActionMenu({
         {icon ?? <MoreHorizontal size={16} />}
       </button>
       {open && (
-        <div className="menu-popup" role="menu" aria-label={label}>
+        <div
+          className="menu-popup"
+          role="menu"
+          aria-label={label}
+          onContextMenu={preventMenuContextMenu}
+        >
           <MenuItems entries={entries} onAction={onAction} onClose={() => setOpen(false)} />
         </div>
       )}
@@ -369,31 +468,48 @@ export function ContextMenu({
   onClose(): void;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const menuToken = useId();
   const returnFocus = useRef(
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
   const close = useRef(onClose);
   close.current = onClose;
-  const [position, setPosition] = useState({ left: x, top: y });
-  const [scroll, setScroll] = useState(false);
+  const [placement, setPlacement] = useState<MenuPlacement>({
+    left: x,
+    top: y,
+    maxHeight: Math.max(80, window.innerHeight - 10),
+    scroll: false,
+  });
   useLayoutEffect(() => {
-    const rect = root.current?.getBoundingClientRect();
-    if (rect) {
-      setScroll((root.current?.scrollHeight ?? 0) > window.innerHeight - 10);
-      setPosition({
-        left: Math.max(5, Math.min(x, window.innerWidth - rect.width - 5)),
-        top: Math.max(5, Math.min(y, window.innerHeight - rect.height - 5)),
-      });
-    }
-  }, [x, y]);
+    const element = root.current;
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    setPlacement(
+      computeContextMenuPosition(
+        x,
+        y,
+        { width: rect.width, height: element.scrollHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+      ),
+    );
+  }, [x, y, label, entries.length]);
+  useEffect(() => {
+    claimActiveMenu(menuToken);
+  }, [menuToken, x, y, label]);
   useEffect(() => {
     focusMenu(root.current);
-    const outside = (event: PointerEvent) => {
+    const releaseActive = subscribeActiveMenu(menuToken, () => close.current());
+    const outside = (event: Event) => {
       if (!root.current?.contains(event.target as Node)) close.current();
     };
-    window.addEventListener('pointerdown', outside);
-    return () => window.removeEventListener('pointerdown', outside);
-  }, []);
+    window.addEventListener('pointerdown', outside, true);
+    window.addEventListener('contextmenu', outside, true);
+    return () => {
+      releaseActive();
+      window.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('contextmenu', outside, true);
+    };
+  }, [menuToken]);
   const act = (id: string) => {
     if (returnFocus.current?.isConnected) returnFocus.current.focus();
     onAction(id);
@@ -403,6 +519,7 @@ export function ContextMenu({
       className="menu-popup context-popup"
       role="menu"
       aria-label={label}
+      onContextMenu={preventMenuContextMenu}
       onKeyDown={(event) => {
         if (menuShortcut(event, entries, act, onClose)) return;
         if (event.key === 'Escape') {
@@ -414,12 +531,13 @@ export function ContextMenu({
       }}
       ref={root}
       style={{
-        ...position,
-        maxHeight: 'calc(100vh - 10px)',
-        overflowY: scroll ? 'auto' : undefined,
+        left: placement.left,
+        top: placement.top,
+        maxHeight: placement.maxHeight,
+        overflowY: placement.scroll ? 'auto' : undefined,
       }}
     >
-      <MenuItems entries={entries} onAction={act} onClose={onClose} />
+      <MenuItems key={`${label}:${x}:${y}`} entries={entries} onAction={act} onClose={onClose} />
     </div>
   );
 }

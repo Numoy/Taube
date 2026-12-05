@@ -2,11 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, RefreshCw, X } from 'lucide-react';
 import type { Reply } from '../../shared/types';
 import type { SchemaSnapshot } from '../../shared/schemaDesign';
-import {
-  compareSchemaStructures,
-  nonDestructiveSchemaSelection,
-  selectedSchemaSql,
-} from './schemaDesign';
+import { compareSchemaStructures } from './schemaCompareEngine';
+import { nonDestructiveSchemaSelection, selectedSchemaSql } from './schemaDesign';
 import { useDialogFocus } from '../components/useDialogFocus';
 import './schema-design.css';
 
@@ -32,7 +29,7 @@ interface ComparedSchemas {
 }
 
 export function SchemaCompare(props: SchemaCompareProps) {
-  const dialog = useDialogFocus<HTMLDivElement>(true);
+  const dialog = useDialogFocus<HTMLDivElement>(true, { onEscape: props.onClose });
   const [sourceId, setSourceId] = useState(props.initialSourceId ?? props.sources[0]?.id ?? '');
   const [targetId, setTargetId] = useState(
     props.sources.find((source) => source.id !== (props.initialSourceId ?? props.sources[0]?.id))
@@ -103,15 +100,7 @@ export function SchemaCompare(props: SchemaCompareProps) {
     }
   }
   return (
-    <div
-      className="modal-backdrop"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          props.onClose();
-        }
-      }}
-    >
+    <div className="modal-backdrop">
       <div
         ref={dialog}
         className="schema-design-dialog schema-compare-dialog"

@@ -134,6 +134,7 @@ export function GridTable({
                       event.preventDefault();
                       event.stopPropagation();
                       event.currentTarget.querySelector('button')?.focus();
+                      setContext(null);
                       setHeaderContext({ x: event.clientX, y: event.clientY, column: index });
                     }}
                   >
@@ -165,6 +166,7 @@ export function GridTable({
                           event.preventDefault();
                           event.stopPropagation();
                           const rect = event.currentTarget.getBoundingClientRect();
+                          setContext(null);
                           setHeaderContext({ x: rect.left, y: rect.bottom, column: index });
                         }
                       }}
@@ -326,6 +328,7 @@ export function GridTable({
                             setCell(address);
                             focusAddress(address, true);
                           } else if (cell) focusAddress(cell, true);
+                          setHeaderContext(null);
                           setContext({ x: event.clientX, y: event.clientY });
                         }}
                       >

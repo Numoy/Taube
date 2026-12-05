@@ -29,7 +29,11 @@ export function GridFilterDialog({
   const [conditions, setConditions] = useState(filters);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const dialog = useDialogFocus<HTMLFormElement>(true);
+  const dialog = useDialogFocus<HTMLFormElement>(true, {
+    onEscape: () => {
+      if (!busy) onClose();
+    },
+  });
   function update(index: number, change: Partial<GridFilter>) {
     setConditions(
       conditions.map((condition, current) =>
@@ -68,11 +72,7 @@ export function GridFilterDialog({
         aria-modal="true"
         aria-label="Database row filters"
         onKeyDown={(event) => {
-          event.stopPropagation();
-          if (event.key === 'Escape' && !busy) {
-            event.preventDefault();
-            onClose();
-          }
+          if (event.key !== 'Escape') event.stopPropagation();
         }}
         onSubmit={(event) => {
           event.preventDefault();

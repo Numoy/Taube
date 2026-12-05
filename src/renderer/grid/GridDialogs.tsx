@@ -8,11 +8,14 @@ import type {
 } from '../../shared/types';
 import type { EditableStatement, StatementResultPage } from './gridTypes';
 import { ContextMenu, type MenuEntry } from '../components/Menus';
+import { LazyDialog, lazyNamed } from '../components/LazyDialog';
 import { useDialogFocus } from '../components/useDialogFocus';
-import { GridCellDialog } from './GridCellDialog';
-import { GridFilterDialog } from './GridFilterDialog';
-import { GridExportDialog } from './GridExportDialog';
-import { GridImportDialog, type GridImportPreview } from './GridImportDialog';
+import type { GridImportPreview } from './GridImportDialog';
+
+const GridCellDialog = lazyNamed(() => import('./GridCellDialog'), 'GridCellDialog');
+const GridFilterDialog = lazyNamed(() => import('./GridFilterDialog'), 'GridFilterDialog');
+const GridExportDialog = lazyNamed(() => import('./GridExportDialog'), 'GridExportDialog');
+const GridImportDialog = lazyNamed(() => import('./GridImportDialog'), 'GridImportDialog');
 import { setGridCell, type GridDisplayRow, type GridDraft, type GridValue } from './gridDrafts';
 import type { CellAddress, CellEditor } from './gridTypes';
 
@@ -105,81 +108,93 @@ export function GridDialogs({
   onCloseContext,
   onContextAction,
 }: GridDialogsProps) {
-  const viewedFocus = useDialogFocus<HTMLElement>(viewedValue !== null);
-  const pageSizeFocus = useDialogFocus<HTMLFormElement>(customPageSize !== null);
+  const viewedFocus = useDialogFocus<HTMLElement>(viewedValue !== null, {
+    onEscape: onCloseViewedValue,
+  });
+  const pageSizeFocus = useDialogFocus<HTMLFormElement>(customPageSize !== null, {
+    onEscape: () => onCustomPageSizeChange(null),
+  });
   return (
     <>
       {dialogEditor && editable && (
-        <GridCellDialog
-          column={editable.columns[dialogEditor.column]}
-          initial={dialogEditor.initial}
-          onClose={() => onCloseCellDialog(dialogEditor)}
-          onApply={(value) => {
-            const row = allRows.find((row) => row.id === dialogEditor.row);
-            if (row && !locked)
-              onChangeDraft(setGridCell(draft, row, dialogEditor.column, value, statement.rows));
-            onSetError('');
-            onCloseCellDialog(dialogEditor);
-          }}
-        />
+        <LazyDialog>
+          <GridCellDialog
+            column={editable.columns[dialogEditor.column]}
+            initial={dialogEditor.initial}
+            onClose={() => onCloseCellDialog(dialogEditor)}
+            onApply={(value) => {
+              const row = allRows.find((row) => row.id === dialogEditor.row);
+              if (row && !locked)
+                onChangeDraft(setGridCell(draft, row, dialogEditor.column, value, statement.rows));
+              onSetError('');
+              onCloseCellDialog(dialogEditor);
+            }}
+          />
+        </LazyDialog>
       )}
       {importPreview && editable && (
-        <GridImportDialog
-          preview={importPreview}
-          columns={editable.columns}
-          onApply={onApplyImport}
-          onClose={onCloseImport}
-        />
+        <LazyDialog>
+          <GridImportDialog
+            preview={importPreview}
+            columns={editable.columns}
+            onApply={onApplyImport}
+            onClose={onCloseImport}
+          />
+        </LazyDialog>
       )}
       {filterDialog && serverPage && onPageRequest && (
-        <GridFilterDialog
-          columns={statement.columns}
-          filters={serverPage.filters ?? []}
-          onClose={onCloseFilter}
-          onApply={(filters) =>
-            onPageRequest({
-              offset: 0,
-              limit: serverPage.limit,
-              sort: serverPage.sort,
-              filters,
-            })
-          }
-        />
+        <LazyDialog>
+          <GridFilterDialog
+            columns={statement.columns}
+            filters={serverPage.filters ?? []}
+            onClose={onCloseFilter}
+            onApply={(filters) =>
+              onPageRequest({
+                offset: 0,
+                limit: serverPage.limit,
+                sort: serverPage.sort,
+                filters,
+              })
+            }
+          />
+        </LazyDialog>
       )}
       {exportDialog && onExport && (
-        <GridExportDialog
-          selected={
-            resultForRows(allRows.filter((row) => selected.has(row.id) && !row.deleted)).rows
-          }
-          loaded={resultForRows().rows}
-          columns={statement.columns.map((column) => column.name)}
-          token={statement.exportToken ?? serverPage?.token}
-          allUnavailable={
-            locked ||
-            pending ||
-            hasPendingDrafts ||
-            transaction.state !== 'idle' ||
-            transaction.gridPending
-              ? 'Finish pending edits and transactions first.'
-              : !(statement.exportToken ?? serverPage?.token)
-                ? statement.exportUnavailableReason ||
-                  'This result cannot be safely re-executed for a complete export.'
-                : ''
-          }
-          pending={!!pending}
-          progress={exportProgress}
-          onExport={onExport}
-          onCancel={onCancelExport}
-          onBackground={
-            onExportBackground
-              ? () => {
-                  onCloseExport();
-                  onExportBackground();
-                }
-              : undefined
-          }
-          onClose={onCloseExport}
-        />
+        <LazyDialog>
+          <GridExportDialog
+            selected={
+              resultForRows(allRows.filter((row) => selected.has(row.id) && !row.deleted)).rows
+            }
+            loaded={resultForRows().rows}
+            columns={statement.columns.map((column) => column.name)}
+            token={statement.exportToken ?? serverPage?.token}
+            allUnavailable={
+              locked ||
+              pending ||
+              hasPendingDrafts ||
+              transaction.state !== 'idle' ||
+              transaction.gridPending
+                ? 'Finish pending edits and transactions first.'
+                : !(statement.exportToken ?? serverPage?.token)
+                  ? statement.exportUnavailableReason ||
+                    'This result cannot be safely re-executed for a complete export.'
+                  : ''
+            }
+            pending={!!pending}
+            progress={exportProgress}
+            onExport={onExport}
+            onCancel={onCancelExport}
+            onBackground={
+              onExportBackground
+                ? () => {
+                    onCloseExport();
+                    onExportBackground();
+                  }
+                : undefined
+            }
+            onClose={onCloseExport}
+          />
+        </LazyDialog>
       )}
       {viewedValue !== null && (
         <div className="modal-backdrop">
@@ -191,11 +206,7 @@ export function GridDialogs({
             aria-modal="true"
             aria-label="View cell value"
             onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                onCloseViewedValue();
-              }
+              if (event.key !== 'Escape') event.stopPropagation();
             }}
           >
             <h2>{cell ? statement.columns[cell.column].name : 'Cell value'}</h2>
@@ -228,11 +239,7 @@ export function GridDialogs({
             aria-modal="true"
             aria-label="Custom page size"
             onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                onCustomPageSizeChange(null);
-              }
+              if (event.key !== 'Escape') event.stopPropagation();
             }}
             onSubmit={(event) => {
               event.preventDefault();

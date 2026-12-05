@@ -169,15 +169,17 @@
   margin: 4px 8px;
 }
 .submenu-popup {
-  top: -5px;
-  left: calc(100% + 1px);
+  position: fixed;
+  z-index: 51;
+  right: auto;
+  bottom: auto;
 }
 .action-menu {
   position: relative;
   margin-left: auto;
   margin-right: 3px;
 }
-.action-menu .menu-popup {
+.action-menu > .menu-popup {
   left: auto;
   right: 0;
 }

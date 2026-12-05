@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useDialogFocus } from '../components/useDialogFocus';
 
 interface Props {
   name: string;
@@ -12,21 +13,17 @@ export default function SourceCredentials({ name, error, onConnect, onClose }: P
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
   const operation = useRef(false);
-  const dialog = useRef<HTMLFormElement>(null);
-  const returnFocus = useRef(
-    document.activeElement instanceof HTMLElement ? document.activeElement : null,
-  );
-  useEffect(
-    () => () => {
-      if (returnFocus.current?.isConnected) returnFocus.current.focus();
+  const dialog = useDialogFocus<HTMLFormElement>(true, {
+    onEscape: () => {
+      if (!operation.current) onClose();
     },
-    [],
-  );
+  });
   return (
     <div className="modal-backdrop">
       <form
         className="confirm-dialog"
         ref={dialog}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={`Password for ${name}`}
@@ -45,26 +42,6 @@ export default function SourceCredentials({ name, error, onConnect, onClose }: P
               operation.current = false;
               setBusy(false);
             });
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            if (!operation.current) onClose();
-          } else if (event.key === 'Tab') {
-            const controls = [
-              ...(dialog.current?.querySelectorAll<HTMLElement>(
-                'input:not(:disabled),button:not(:disabled)',
-              ) ?? []),
-            ];
-            if (event.shiftKey && document.activeElement === controls[0]) {
-              event.preventDefault();
-              controls.at(-1)?.focus();
-            } else if (!event.shiftKey && document.activeElement === controls.at(-1)) {
-              event.preventDefault();
-              controls[0]?.focus();
-            }
-          }
         }}
       >
         <h2>Connect to {name}</h2>

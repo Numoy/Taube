@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
+import { useDialogFocus } from '../components/useDialogFocus';
 
 export function renameNameError(name: string): string {
   if (!name.trim()) return 'Enter a name.';
@@ -29,8 +30,13 @@ export function ConsoleRename({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const savingRef = useRef(false);
+  const dialog = useDialogFocus<HTMLFormElement>(true, {
+    initialFocus: 'input',
+    onEscape: () => {
+      if (!savingRef.current) onClose();
+    },
+  });
   const input = useRef<HTMLInputElement>(null);
-  const returnFocus = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const errorId = useId();
   const title =
@@ -43,14 +49,8 @@ export function ConsoleRename({
   const nameError = renameNameError(name);
   const message = externalError || error || (name ? nameError : '');
   useEffect(() => {
-    returnFocus.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     input.current?.focus();
     input.current?.select();
-    return () => {
-      const target = returnFocus.current;
-      if (target?.isConnected) requestAnimationFrame(() => target.focus());
-    };
   }, []);
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -68,38 +68,17 @@ export function ConsoleRename({
       setSaving(false);
     }
   }
-  function keys(event: KeyboardEvent<HTMLFormElement>) {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!savingRef.current) onClose();
-    } else if (event.key === 'Tab') {
-      const controls = Array.from(
-        event.currentTarget.querySelectorAll<HTMLElement>(
-          'input:not(:disabled), button:not(:disabled)',
-        ),
-      );
-      const first = controls[0];
-      const last = controls.at(-1);
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    }
-  }
   return (
     <div className="modal-backdrop">
       <form
+        ref={dialog}
+        tabIndex={-1}
         className="confirm-dialog"
         style={{ position: 'relative' }}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onSubmit={(event) => void submit(event)}
-        onKeyDown={keys}
       >
         <button
           type="button"

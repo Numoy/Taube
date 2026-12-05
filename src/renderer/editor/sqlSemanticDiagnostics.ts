@@ -60,9 +60,13 @@ const typeContinuations = new Set([
 function collectCastTokens(leaves: SqlToken[]): Set<number> {
   const skipped = new Set<number>();
   for (let i = 0; i < leaves.length; i++) {
-    if (leaves[i].text !== '::') continue;
-    let j = i + 1;
-    if (j >= leaves.length) continue;
+    let j = -1;
+    if (leaves[i].text === '::') j = i + 1;
+    else if (leaves[i].text === ':' && leaves[i + 1]?.text === ':') {
+      j = i + 2;
+      i++;
+    }
+    if (j < 0 || j >= leaves.length) continue;
     if (leaves[j + 1]?.text === '.') {
       skipped.add(j);
       j += 2;
@@ -152,6 +156,7 @@ export function sqlSemanticDiagnostics(
         castTokens.has(at) ||
         tokenWord(before) === 'as' ||
         before?.text === '::' ||
+        (before?.text === ':' && leaves[at - 2]?.text === ':') ||
         after?.text === '.' ||
         after?.text === '(' ||
         ['=>', ':='].includes(after?.text ?? '')
@@ -160,7 +165,12 @@ export function sqlSemanticDiagnostics(
       if (clause === 'set' && isSetAssignmentTarget(leaves, at)) continue;
       const relations = visibleRelations(scope, token.from);
       if (before?.text === '.') {
-        if (leaves[at - 3]?.text === '.' || leaves[at - 3]?.text === '::') continue;
+        if (
+          leaves[at - 3]?.text === '.' ||
+          leaves[at - 3]?.text === '::' ||
+          (leaves[at - 3]?.text === ':' && leaves[at - 4]?.text === ':')
+        )
+          continue;
         const qualifier = tokenName(leaves[at - 2]);
         const relation = relations.find((relation) => relation.name === qualifier?.name);
         if (

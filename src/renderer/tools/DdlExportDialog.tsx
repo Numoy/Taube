@@ -21,7 +21,11 @@ export function DdlExportDialog({
   onClose,
   onBackground,
 }: Props) {
-  const dialog = useDialogFocus<HTMLFormElement>(true);
+  const dialog = useDialogFocus<HTMLFormElement>(true, {
+    onEscape: () => {
+      if (!pending.current) onClose();
+    },
+  });
   const [scope, setScope] = useState(initialScope.kind);
   const [schema, setSchema] = useState(initialScope.kind === 'database' ? '' : initialScope.schema);
   const [table, setTable] = useState(initialScope.kind === 'table' ? initialScope.table : '');
@@ -62,15 +66,7 @@ export function DdlExportDialog({
     }
   }
   return (
-    <div
-      className="modal-backdrop"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          if (!pending.current) onClose();
-        }
-      }}
-    >
+    <div className="modal-backdrop">
       <form
         ref={dialog}
         tabIndex={-1}
