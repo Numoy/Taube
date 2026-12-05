@@ -410,7 +410,7 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
           includeError={includeError}
           includePlan={includePlan}
           planPreview={planPreview}
-          pinnedTables={pinnedRelations}
+          pinnedTables={provider.kind === 'local' ? undefined : pinnedRelations}
           previousMessages={previousMessages}
         />
       )}
@@ -503,7 +503,7 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
           </p>
         )}
         <div className="assistant-chat-input">
-          {pickerOpen && context?.hasDataSource && (
+          {provider.kind !== 'local' && pickerOpen && context?.hasDataSource && (
             <AssistantContextPicker
               tables={availableTables}
               selectedKeys={conversation.pinnedTables}
@@ -514,7 +514,7 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
           )}
           {context && (
             <div className="assistant-chat-attachments">
-              {context.hasDataSource && (
+              {provider.kind !== 'local' && context.hasDataSource && (
                 <div className="assistant-context-chip-group">
                   <button
                     type="button"

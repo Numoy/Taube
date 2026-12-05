@@ -59,12 +59,18 @@ test('installed assistants require their own grant, use only their conversation 
   await connect(page);
   await editorText(page, "SELECT 'fixture literal' FROM public.customers;");
   await page.evaluate(() => (window as unknown as Host).__fieldworkTest.setAssistantReady());
+  await expect(
+    panel(page).getByRole('button', { name: 'Select table structures for AI context' }),
+  ).toHaveCount(0);
   await send(page, 'For the local conversation only.');
   await expect(panel(page).getByLabel('Proposed SQL', { exact: true })).toBeVisible();
 
   let settings = await select(page, 'codex');
   await settings.getByRole('button', { name: 'Done' }).click();
   const chat = panel(page);
+  await expect(
+    chat.getByRole('button', { name: 'Select table structures for AI context' }),
+  ).toBeVisible();
   const composer = chat.getByRole('textbox', { name: 'AI chat message' });
   const submit = chat.getByRole('button', { name: 'Send AI message' });
   await composer.fill('Draft before approval.');
