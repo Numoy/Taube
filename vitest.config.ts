@@ -4,7 +4,6 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     testTimeout: 20000,
     hookTimeout: 30000,
-    fileParallelism: false,
     coverage: {
       provider: 'istanbul',
       include: ['src/**/*.{ts,tsx}', 'scripts/**/*.mjs'],

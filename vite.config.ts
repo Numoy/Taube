@@ -21,5 +21,24 @@ export default defineConfig({
   define: {
     __BIRDSQL_BUILD__: JSON.stringify(readBuildInfo(process.cwd(), { allowSourceArchive: true })),
   },
-  build: { outDir: resolve('dist/renderer'), emptyOutDir: true },
+  build: {
+    outDir: resolve('dist/renderer'),
+    emptyOutDir: true,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'codemirror',
+              test: /node_modules\/(@codemirror|@lezer|style-mod|w3c-keyname|crelt)\//,
+            },
+            {
+              name: 'vendor',
+              test: /node_modules\/(react|react-dom|scheduler|lucide-react)\//,
+            },
+          ],
+        },
+      },
+    },
+  },
 });

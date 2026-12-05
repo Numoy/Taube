@@ -1,12 +1,28 @@
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 
-export function useDialogFocus<T extends HTMLElement>(open: boolean) {
-  const dialog = useRef<T>(null);
-  const previous = useRef<HTMLElement | null>(
-    open && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+export const DialogOpenerContext = createContext<HTMLElement | null>(null);
+
+export function useDialogOpener(): HTMLElement | null {
+  return (
+    useContext(DialogOpenerContext) ??
+    (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
       ? document.activeElement
-      : null,
+      : null)
   );
+}
+
+export function useDialogFocus<T extends HTMLElement>(
+  open: boolean,
+  options?: { initialFocus?: string; scopeSelector?: string; onEscape?: () => void },
+) {
+  const dialog = useRef<T>(null);
+  const opener = useDialogOpener();
+  const previous = useRef<HTMLElement | null>(open ? opener : null);
+  const optionsRef = useRef(options);
+
+  useLayoutEffect(() => {
+    optionsRef.current = options;
+  });
 
   useEffect(() => {
     if (open) return;
@@ -19,7 +35,7 @@ export function useDialogFocus<T extends HTMLElement>(open: boolean) {
     return () => document.removeEventListener('focusin', remember);
   }, [open]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open || !dialog.current) return;
     const root = dialog.current;
     const returnTarget =
@@ -27,43 +43,61 @@ export function useDialogFocus<T extends HTMLElement>(open: boolean) {
       (document.activeElement instanceof HTMLElement && !root.contains(document.activeElement)
         ? document.activeElement
         : null);
+    const scope = () =>
+      (optionsRef.current?.scopeSelector
+        ? root.querySelector<HTMLElement>(optionsRef.current.scopeSelector)
+        : null) ?? root;
     const controls = () =>
       [
-        ...root.querySelectorAll<HTMLElement>(
+        ...scope().querySelectorAll<HTMLElement>(
           'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary,[tabindex="0"]',
         ),
       ].filter(
         (element) =>
           element.getClientRects().length > 0 && !element.closest('[inert],fieldset:disabled'),
       );
-    if (!root.contains(document.activeElement)) (controls()[0] ?? root).focus();
+    if (!root.contains(document.activeElement)) {
+      const initial = optionsRef.current?.initialFocus
+        ? root.querySelector<HTMLElement>(optionsRef.current.initialFocus)
+        : null;
+      (initial ?? controls()[0] ?? root).focus();
+    }
     const trap = (event: KeyboardEvent) => {
       if (event.key !== 'Tab' || event.defaultPrevented) return;
+      const targetScope = scope();
       const elements = controls();
       if (!elements.length) {
         event.preventDefault();
-        root.focus();
+        targetScope.focus();
         return;
       }
       const first = elements[0],
         last = elements.at(-1)!;
       if (
         event.shiftKey &&
-        (document.activeElement === first || !root.contains(document.activeElement))
+        (document.activeElement === first || !targetScope.contains(document.activeElement))
       ) {
         event.preventDefault();
         last.focus();
       } else if (
         !event.shiftKey &&
-        (document.activeElement === last || !root.contains(document.activeElement))
+        (document.activeElement === last || !targetScope.contains(document.activeElement))
       ) {
         event.preventDefault();
         first.focus();
       }
     };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !optionsRef.current?.onEscape) return;
+      event.preventDefault();
+      event.stopPropagation();
+      optionsRef.current.onEscape();
+    };
     document.addEventListener('keydown', trap, true);
+    document.addEventListener('keydown', handleEscape);
     return () => {
       document.removeEventListener('keydown', trap, true);
+      document.removeEventListener('keydown', handleEscape);
       requestAnimationFrame(() => {
         if (returnTarget?.isConnected && document.activeElement === document.body)
           returnTarget.focus();

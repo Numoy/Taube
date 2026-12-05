@@ -69,7 +69,7 @@ The SQL assistant tests use catalogs and expected database results to check grou
 
 ## Installed assistant checks
 
-The default suites use fake assistant processes, a real pseudo-terminal and disposable database fixtures. WebKit covers settings, recipient disclosure, chat isolation, local inline completion, terminal keys and revocation. None of these checks requires a provider account. Run the focused browser scenarios with `yarn test:ui tests/ui/installed-assistants.spec.ts tests/ui/claude-terminal.spec.ts`.
+The default suites use fake assistant processes and disposable database fixtures. WebKit covers settings, provider switching, table structure context picking, recipient disclosure, chat isolation, local inline completion, and revocation. None of these checks requires a provider account. Run the focused browser scenarios with `yarn test:ui tests/ui/installed-assistants.spec.ts`.
 
 A separate ignored probe sends one message, `Return SELECT 1`, through the installed Codex CLI. It uses the signed-in ChatGPT account and may send its global Codex instructions to OpenAI. Run it only with that account holder’s approval:
 
