@@ -1,4 +1,5 @@
 import type { AiChatMessage, AiChatPhase, AiChatRequest, AiChatResponse } from '../../shared/ai';
+import type { TableInfo } from '../../shared/types';
 
 const encoder = new TextEncoder();
 
@@ -10,6 +11,7 @@ export interface AssistantPanelContext<Target> {
   documentName: string;
   preview?: boolean;
   availableTableCount?: number;
+  availableTables?: TableInfo[];
   hasDataSource?: boolean;
   target: Target;
   request: Omit<AiChatRequest, 'messages' | 'errorContext' | 'planContext'>;
@@ -35,6 +37,7 @@ export interface AssistantConversation<Target> {
   draft: string;
   includeError: boolean;
   includePlan: boolean;
+  pinnedTables: string[];
   omitted: number;
 }
 
@@ -43,6 +46,7 @@ export const emptyAssistantConversation = <Target>(): AssistantConversation<Targ
   draft: '',
   includeError: false,
   includePlan: false,
+  pinnedTables: [],
   omitted: 0,
 });
 

@@ -1,14 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state';
 import {
-  Compartment,
-  EditorSelection,
-  EditorState,
-  Prec,
-  StateEffect,
-  StateField,
-} from '@codemirror/state';
-import {
-  Decoration,
   EditorView,
   drawSelection,
   dropCursor,
@@ -19,20 +11,17 @@ import {
   rectangularSelection,
   tooltips,
 } from '@codemirror/view';
-import type { DecorationSet } from '@codemirror/view';
 import {
   bracketMatching,
   foldAll,
   foldCode,
   foldGutter,
-  HighlightStyle,
   indentOnInput,
   syntaxHighlighting,
   unfoldAll,
   unfoldCode,
 } from '@codemirror/language';
 import {
-  autocompletion,
   closeBrackets,
   closeBracketsKeymap,
   closeCompletion,
@@ -40,7 +29,6 @@ import {
   completionStatus,
   moveCompletionSelection,
   startCompletion,
-  type Completion,
 } from '@codemirror/autocomplete';
 import {
   defaultKeymap,
@@ -54,215 +42,80 @@ import {
   undo,
 } from '@codemirror/commands';
 import { highlightSelectionMatches, openSearchPanel, searchKeymap } from '@codemirror/search';
-import { sql } from '@codemirror/lang-sql';
-import { tags } from '@lezer/highlight';
-import type { EditorViewState, SchemaInfo } from '../../shared/types';
 import {
   acceptSqlCompletion,
   acceptSqlCompletionWithDot,
-  buildSqlConfig,
   dismissSqlCompletion,
   resumeSqlCompletion,
-  sqlCompletionSource,
   startSqlCompletion,
 } from './completion';
 import {
   runTargetHint,
-  type RunTargetHint,
   sqlExecution,
   sqlExecutionErrorPosition,
   sqlExecutionOptions,
-  type ExecutionScope,
-  type SqlExecution,
-  type SqlExecutionOptions,
 } from './sqlStatements';
-import { sqlFormatTransaction } from './sqlFormatting';
 import './completion.css';
-import type { CompletionPersonalization } from './completionLearning';
-import { resolveSqlSymbols, type SqlSymbol } from './sqlNavigation';
+import { resolveSqlSymbols } from './sqlNavigation';
 import { normalizeEditorView } from './editorViewState';
-import { sqlDiagnosticSchema, sqlDiagnostics, sqlServerDiagnostic } from './sqlDiagnostics';
+import { sqlDiagnostics, sqlServerDiagnostic } from './sqlDiagnostics';
 import {
   acceptInlineCompletion,
   dismissInlineCompletion,
   inlineCompletionExtension,
   refreshInlineConfig,
-  type InlineCompletionConfig,
 } from './inlineCompletion';
+import {
+  colors,
+  completionExtensions,
+  executionPreview,
+  loadSqlFormatting,
+  previewDecorations,
+  savedEditorView,
+  type EditorAction,
+  type EditorHandle,
+  type EditorProps as Props,
+  type EditorSession,
+} from './editorExtensions';
 
-export type EditorAction =
-  | 'find'
-  | 'replace'
-  | 'comment'
-  | 'format'
-  | 'undo'
-  | 'redo'
-  | 'selectAll'
-  | 'fold'
-  | 'unfold'
-  | 'foldAll'
-  | 'unfoldAll';
+export type { EditorAction, EditorHandle, EditorSession };
 
-export interface EditorSession {
-  state: EditorState;
-  compartment: Compartment;
-  scrollTop: number;
-  scrollLeft: number;
-  callbacks?: { current: Props };
-}
-
-export interface EditorHandle {
-  execution(scope?: ExecutionScope): { sql: string; offset: number };
-  executionOptions(): SqlExecutionOptions;
-  runTargetHint(): RunTargetHint | null;
-  previewExecution(execution: SqlExecution | null): void;
-  selectRange(from: number, to: number): void;
-  gotoPosition(line: number, column: number): void;
-  cut(): string;
-  cutToClipboard(write: (text: string) => Promise<boolean>): Promise<void>;
-  pasteFromClipboard(read: () => Promise<string>): Promise<void>;
-  clipboardText(): string;
-  insert(value: string): void;
-  focusError(position: number): void;
-  focusExecutionError(execution: SqlExecution, position: number): void;
-  complete(smart?: boolean): void;
-  dismissCompletion(): void;
-  focus(): void;
-  setValue(value: string): void;
-  command(action: EditorAction): void;
-  selection(): string;
-  selectionSnapshot(): { sessionId: string; document: string; from: number; to: number } | null;
-  location(): { from: number; to: number };
-  symbols(): SqlSymbol[];
-}
-interface Props {
-  initialValue: string;
-  initialView?: EditorViewState;
-  sessionId: string;
-  states: Map<string, EditorSession>;
-  schema: SchemaInfo | null;
-  personalization?: CompletionPersonalization;
-  inlineCompletion?: InlineCompletionConfig;
-  readOnly?: boolean;
-  declarations?: { from: number; to: number; symbol: SqlSymbol }[];
-  selectionRequest?: { from: number; to: number; id: number };
-  onChange(value: string): void;
-  onViewChange?(view: EditorViewState): void;
-  onRun(): void;
-  onRunAll?(): void;
-  onError?(message: string): void;
-  onCursor(line: number, column: number, selected: boolean): void;
-}
-const colors = HighlightStyle.define([
-  { tag: tags.keyword, color: 'var(--syntax-keyword)', fontWeight: '600' },
-  { tag: tags.string, color: 'var(--syntax-string)' },
-  { tag: tags.number, color: 'var(--syntax-number)' },
-  { tag: tags.comment, color: 'var(--muted)', fontStyle: 'italic' },
-  { tag: tags.typeName, color: 'var(--syntax-type)' },
-  { tag: tags.operator, color: 'var(--text)' },
-]);
-const executionPreview = StateEffect.define<SqlExecution | null>();
-const previewDecorations = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(value, transaction) {
-    if (transaction.docChanged) value = Decoration.none;
-    for (const effect of transaction.effects)
-      if (effect.is(executionPreview)) {
-        const execution = effect.value;
-        const from = execution
-          ? Math.max(0, Math.min(execution.offset, transaction.state.doc.length))
-          : 0;
-        const to = execution
-          ? Math.min(from + execution.sql.length, transaction.state.doc.length)
-          : 0;
-        value =
-          execution && to > from
-            ? Decoration.set([Decoration.mark({ class: 'cm-execution-preview' }).range(from, to)])
-            : Decoration.none;
-      }
-    return value;
-  },
-  provide: (field) => EditorView.decorations.from(field),
-});
-function completionIcon(completion: Completion) {
-  const type = completion.type?.split(' ')[0] ?? 'text';
-  const shapes: Record<string, string> = {
-    class: 'M2 3h12v10H2z M2 6h12 M6 6v7 M10 6v7',
-    property: 'M4 2h8v12H4z M6 5h4 M6 8h4 M6 11h4',
-    namespace: 'M2 5h5l1.5-2H14v10H2z',
-    function: 'M11 2H9C7 2 7 4 7 6v5c0 2-1 3-3 3 M4 6h7 M12 8l2 2-2 2',
-    keyword: 'M3 2v12 M12 2L3 8l9 6',
-    variable: 'M3 4l3 8 3-8 M10 4h3 M10 12h3',
-    text: 'M3 3h10 M8 3v10 M5 13h6',
-  };
-  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  icon.setAttribute('viewBox', '0 0 16 16');
-  icon.setAttribute('width', '16');
-  icon.setAttribute('height', '16');
-  icon.setAttribute('class', `birdsql-completion-icon birdsql-completion-${type}`);
-  icon.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('d', shapes[type] ?? shapes.text);
-  path.setAttribute('fill', 'none');
-  path.setAttribute('stroke', 'currentColor');
-  path.setAttribute('stroke-width', '1.2');
-  path.setAttribute('stroke-linejoin', 'round');
-  path.setAttribute('stroke-linecap', 'round');
-  icon.append(path);
-  return icon;
-}
-function completionExtensions(
-  schema: SchemaInfo | null,
-  personalization?: CompletionPersonalization,
-) {
-  return [
-    sql(buildSqlConfig(schema)),
-    sqlDiagnosticSchema.of(schema),
-    autocompletion({
-      override: [sqlCompletionSource(schema, false, personalization)],
-      activateOnTyping: true,
-      maxRenderedOptions: 24,
-      defaultKeymap: false,
-      interactionDelay: 0,
-      icons: false,
-      tooltipClass: () => 'birdsql-sql-completion',
-      addToOptions: [{ render: completionIcon, position: 20 }],
-    }),
-  ];
-}
-function savedEditorView(editor: EditorView): EditorViewState {
-  return normalizeEditorView(
-    {
-      ranges: editor.state.selection.ranges.map((range) => ({
-        anchor: range.anchor,
-        head: range.head,
-      })),
-      mainIndex: editor.state.selection.mainIndex,
-      scrollTop: editor.scrollDOM.scrollTop,
-      scrollLeft: editor.scrollDOM.scrollLeft,
-    },
-    editor.state.doc.length,
-  );
-}
 export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref) {
   const container = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const compartment = useRef(new Compartment());
+  const formatting = useRef(false);
   const completionSchema = useRef(props.schema);
   const latest = useRef(props);
   latest.current = props;
   const cachedCallbacks = props.states.get(props.sessionId)?.callbacks;
   if (cachedCallbacks) cachedCallbacks.current = props;
   function formatEditor(editor: EditorView) {
-    try {
-      const transaction = sqlFormatTransaction(editor.state);
-      if (transaction) editor.dispatch(transaction);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      latest.current.onError?.(
-        `Could not format SQL. ${message.split('\n').slice(0, 2).join(' ')}`,
-      );
-    }
+    if (formatting.current) return true;
+    formatting.current = true;
+    const startDoc = editor.state.doc;
+    const startSelection = editor.state.selection;
+    void loadSqlFormatting()
+      .then(({ sqlFormatTransaction }) => {
+        if (
+          view.current !== editor ||
+          editor.state.readOnly ||
+          !editor.state.doc.eq(startDoc) ||
+          !editor.state.selection.eq(startSelection)
+        )
+          return;
+        const transaction = sqlFormatTransaction(editor.state);
+        if (transaction) editor.dispatch(transaction);
+      })
+      .catch((error) => {
+        const message = error instanceof Error ? error.message : String(error);
+        latest.current.onError?.(
+          `Could not format SQL. ${message.split('\n').slice(0, 2).join(' ')}`,
+        );
+      })
+      .finally(() => {
+        formatting.current = false;
+      });
     return true;
   }
   useEffect(() => {

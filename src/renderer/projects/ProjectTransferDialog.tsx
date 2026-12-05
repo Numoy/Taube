@@ -24,7 +24,11 @@ export function ProjectTransferDialog({
   onImport(value: ProjectWorkspace, separateWindow: boolean): Promise<boolean>;
   onClose(): void;
 }) {
-  const dialog = useDialogFocus<HTMLElement>(true);
+  const dialog = useDialogFocus<HTMLElement>(true, {
+    onEscape: () => {
+      if (!busy) onClose();
+    },
+  });
   const [packageValue, setPackageValue] = useState<PortableProject | null>(null);
   const [name, setName] = useState('');
   const [files, setFiles] = useState<ProjectSqlFile[] | null>(null);
@@ -128,12 +132,6 @@ export function ProjectTransferDialog({
         role="dialog"
         aria-modal="true"
         aria-label={mode === 'export' ? 'Export project' : 'Import project'}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.stopPropagation();
-            if (!busy) onClose();
-          }
-        }}
       >
         <header>
           <div>

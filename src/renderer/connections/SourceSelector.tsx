@@ -2,6 +2,11 @@ import { ConnectionContextBadge } from './ConnectionContextBadge';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Database, Search, ShieldCheck } from 'lucide-react';
+import {
+  claimActiveMenu,
+  preventMenuContextMenu,
+  subscribeActiveMenu,
+} from '../components/menuLayout';
 import type { ImportedSource } from '../../shared/types';
 import './source-selector.css';
 
@@ -66,7 +71,12 @@ export default function SourceSelector(props: Props) {
   const { open, onOpen, disabled } = props;
   useEffect(() => {
     if (!open && !schemaOpen) return;
-    const outside = (event: PointerEvent) => {
+    claimActiveMenu(id);
+    const releaseActive = subscribeActiveMenu(id, () => {
+      onOpen(false);
+      setSchemaOpen(false);
+    });
+    const outside = (event: Event) => {
       if (
         !root.current?.contains(event.target as Node) &&
         !popup.current?.contains(event.target as Node)
@@ -75,9 +85,14 @@ export default function SourceSelector(props: Props) {
         setSchemaOpen(false);
       }
     };
-    window.addEventListener('pointerdown', outside);
-    return () => window.removeEventListener('pointerdown', outside);
-  }, [open, onOpen, schemaOpen]);
+    window.addEventListener('pointerdown', outside, true);
+    window.addEventListener('contextmenu', outside, true);
+    return () => {
+      releaseActive();
+      window.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('contextmenu', outside, true);
+    };
+  }, [id, open, onOpen, schemaOpen]);
   useLayoutEffect(() => {
     if (!props.open && !schemaOpen) return;
     const place = () => {
@@ -164,6 +179,7 @@ export default function SourceSelector(props: Props) {
               className="menu-popup source-popup"
               role="menu"
               aria-label="Data source selector"
+              onContextMenu={preventMenuContextMenu}
               onMouseLeave={() => {
                 pointerPosition.current = null;
               }}
@@ -303,6 +319,7 @@ export default function SourceSelector(props: Props) {
                 className="menu-popup schema-popup"
                 role="menu"
                 aria-label="Schema selector"
+                onContextMenu={preventMenuContextMenu}
                 onKeyDown={(event) => {
                   if (event.key === 'Escape') {
                     event.preventDefault();

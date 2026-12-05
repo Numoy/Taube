@@ -1,10 +1,15 @@
 use super::{EXTRA_ACCESS, MAX_OUTPUT, PROTOCOL_ERROR, Session, command};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, SystemTime};
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
+
+type ProbeCacheKey = (PathBuf, u64, Option<SystemTime>);
+static PROBE_CACHE: OnceLock<Mutex<HashMap<ProbeCacheKey, Vec<String>>>> = OnceLock::new();
 
 const SIGN_IN: &str =
     "Sign in with ChatGPT using codex login in Terminal, then send the message again.";
@@ -50,6 +55,14 @@ async fn signed_in(program: &Path, work: &Path) -> Result<(), String> {
         return Err(SIGN_IN.into());
     }
     Ok(())
+}
+
+pub(super) async fn auth_status(program: &Path, work: &Path) -> (Option<bool>, Option<String>) {
+    match tokio::time::timeout(Duration::from_secs(3), signed_in(program, work)).await {
+        Ok(Ok(())) => (Some(true), Some("Signed in with ChatGPT".into())),
+        Ok(Err(_)) => (Some(false), Some("Run codex login in Terminal".into())),
+        Err(_) => (None, Some("Uses codex login in Terminal".into())),
+    }
 }
 
 const SETTINGS: &[&str] = &[
@@ -200,47 +213,80 @@ pub(super) fn check_requirements(envelope: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn cache_key(program: &Path) -> Option<ProbeCacheKey> {
+    let meta = std::fs::metadata(program).ok()?;
+    Some((program.to_path_buf(), meta.len(), meta.modified().ok()))
+}
+
 async fn exec(program: &Path, work: &Path) -> Result<Command, String> {
-    let probe_dir = work.join("compatibility");
-    std::fs::create_dir(&probe_dir).map_err(|_| UPGRADE)?;
-    let probe = || -> Result<Command, String> {
-        let mut cmd = command(program, &probe_dir)?;
-        cmd.env("HOME", &probe_dir).env("CODEX_HOME", &probe_dir);
-        Ok(cmd)
-    };
-    let mut help = probe()?;
-    help.args(["exec", "--help"]);
-    let mut inventory = probe()?;
-    inventory.args(["features", "list"]);
-    let mut config_probe = probe()?;
-    config_probe.args(["app-server", "--strict-config", "--print-startup-config"]);
-    configure(&mut config_probe);
+    let key = cache_key(program);
+    let cached = key.as_ref().and_then(|key| {
+        PROBE_CACHE
+            .get()
+            .and_then(|cache| cache.lock().ok())
+            .and_then(|cache| cache.get(key).cloned())
+    });
     let mut account_policy = base(program, work)?;
     account_policy.args(["app-server", "--print-startup-config"]);
-    let (help, inventory, _, summary) = tokio::try_join!(
-        inspect(&mut help),
-        inspect(&mut inventory),
-        inspect(&mut config_probe),
-        inspect(&mut account_policy)
-    )?;
+    let (disabled_features, summary) = if let Some(features) = cached {
+        (features, inspect(&mut account_policy).await?)
+    } else {
+        let probe_dir = work.join("compatibility");
+        std::fs::create_dir(&probe_dir).map_err(|_| UPGRADE)?;
+        let probe = || -> Result<Command, String> {
+            let mut cmd = command(program, &probe_dir)?;
+            cmd.env("HOME", &probe_dir).env("CODEX_HOME", &probe_dir);
+            Ok(cmd)
+        };
+        let mut help = probe()?;
+        help.args(["exec", "--help"]);
+        let mut inventory = probe()?;
+        inventory.args(["features", "list"]);
+        let mut config_probe = probe()?;
+        config_probe.args(["app-server", "--strict-config", "--print-startup-config"]);
+        configure(&mut config_probe);
+        let (help, inventory, _, summary) = tokio::try_join!(
+            inspect(&mut help),
+            inspect(&mut inventory),
+            inspect(&mut config_probe),
+            inspect(&mut account_policy)
+        )?;
+        if ![
+            "--strict-config",
+            "--ignore-user-config",
+            "--ignore-rules",
+            "--ephemeral",
+            "--json",
+        ]
+        .iter()
+        .all(|flag| help.contains(flag))
+            || !inventory
+                .lines()
+                .any(|line| line.split_whitespace().next() == Some("shell_tool"))
+        {
+            return Err(
+                "Update Codex CLI. This version cannot enforce BirdSQL’s text-only settings."
+                    .into(),
+            );
+        }
+        let features: Vec<String> = OPTIONAL_FEATURES
+            .iter()
+            .filter(|feature| {
+                inventory
+                    .lines()
+                    .any(|line| line.split_whitespace().next() == Some(**feature))
+            })
+            .map(|feature| (*feature).to_owned())
+            .collect();
+        if let Some(key) = key {
+            let cache = PROBE_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+            if let Ok(mut guard) = cache.lock() {
+                guard.insert(key, features.clone());
+            }
+        }
+        (features, summary)
+    };
     check_requirements(&summary)?;
-    if ![
-        "--strict-config",
-        "--ignore-user-config",
-        "--ignore-rules",
-        "--ephemeral",
-        "--json",
-    ]
-    .iter()
-    .all(|flag| help.contains(flag))
-        || !inventory
-            .lines()
-            .any(|line| line.split_whitespace().next() == Some("shell_tool"))
-    {
-        return Err(
-            "Update Codex CLI. This version cannot enforce BirdSQL’s text-only settings.".into(),
-        );
-    }
     let mut cmd = base(program, work)?;
     cmd.args([
         "exec",
@@ -254,13 +300,8 @@ async fn exec(program: &Path, work: &Path) -> Result<Command, String> {
         "never",
     ]);
     configure(&mut cmd);
-    for feature in OPTIONAL_FEATURES {
-        if inventory
-            .lines()
-            .any(|line| line.split_whitespace().next() == Some(*feature))
-        {
-            cmd.arg("--disable").arg(feature);
-        }
+    for feature in &disabled_features {
+        cmd.arg("--disable").arg(feature);
     }
     cmd.arg("-");
     Ok(cmd)
@@ -274,7 +315,8 @@ pub(super) async fn generate(
     mut progress: impl FnMut(&str),
 ) -> Result<String, String> {
     signed_in(program, work).await?;
-    let mut session = Session::spawn(&mut exec(program, work).await?)?;
+    let mut cmd = exec(program, work).await?;
+    let mut session = Session::spawn(&mut cmd)?;
     session
         .write(format!("{instructions}\n\n{prompt}").as_bytes())
         .await?;
@@ -286,20 +328,28 @@ pub(super) async fn generate(
             Some("thread.started" | "turn.started") => {}
             Some("item.started" | "item.updated" | "item.completed") => {
                 match frame["item"]["type"].as_str() {
-                    Some("agent_message") if frame["type"] == "item.completed" => {
-                        let text = frame["item"]["text"].as_str().ok_or(PROTOCOL_ERROR)?;
-                        if text.len() > MAX_OUTPUT {
-                            return Err("Codex exceeded the answer size limit.".into());
+                    Some("agent_message") => {
+                        if let Some(text) = frame["item"]["text"].as_str() {
+                            if text.len() > MAX_OUTPUT {
+                                return Err("Codex exceeded the answer size limit.".into());
+                            }
+                            if frame["type"] == "item.completed" {
+                                answer = Some(text.to_owned());
+                            } else if !text.is_empty() {
+                                progress(text);
+                            }
+                        } else if frame["type"] == "item.completed" {
+                            return Err(PROTOCOL_ERROR.into());
                         }
-                        answer = Some(text.to_owned());
                     }
-                    Some("agent_message" | "reasoning") => {}
+                    Some("reasoning") => {}
                     _ => return Err(EXTRA_ACCESS.into()),
                 }
             }
             Some("turn.completed") => complete = true,
             Some("turn.failed" | "error") => return Err(UPGRADE.into()),
-            _ => return Err(PROTOCOL_ERROR.into()),
+            Some(_) => {}
+            None => return Err(PROTOCOL_ERROR.into()),
         }
     }
     if !complete || !session.wait_success().await {

@@ -24,7 +24,7 @@ export function GridCellDialog({
   const [mode, setMode] = useState(initial.kind);
   const [text, setText] = useState(initial.kind === 'value' ? initial.value : '');
   const [error, setError] = useState('');
-  const dialog = useDialogFocus<HTMLFormElement>(true);
+  const dialog = useDialogFocus<HTMLFormElement>(true, { onEscape: onClose });
   const picker =
     kind === 'date'
       ? 'date'
@@ -76,11 +76,7 @@ export function GridCellDialog({
         aria-modal="true"
         aria-label={`Edit ${column.name} value`}
         onKeyDown={(event) => {
-          event.stopPropagation();
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            onClose();
-          }
+          if (event.key !== 'Escape') event.stopPropagation();
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
             event.preventDefault();
             apply();

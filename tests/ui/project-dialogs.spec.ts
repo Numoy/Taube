@@ -212,6 +212,14 @@ test('a saved project with a failed new window is visible in both windows and ca
   await second.goto(`/?project=${encodeURIComponent(otherId)}`);
   await expect(projects(second)).toContainText('Analytics');
   await editorText(second, "SELECT 'keep other draft';");
+  await expect
+    .poll(() =>
+      second.evaluate((id) => {
+        const workspace = JSON.parse(localStorage.getItem('test-workspace')!) as WorkspaceState;
+        return workspace.projects.find((project) => project.id === id)?.tabs[0]?.sql;
+      }, otherId),
+    )
+    .toBe("SELECT 'keep other draft';");
   await page.evaluate(() =>
     (
       window as unknown as { __fieldworkTest: { setFailProjectWindow(value: boolean): void } }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useDialogFocus } from '../components/useDialogFocus';
 import type { CompletionLearningStore } from './completionLearning';
 
 export function CompletionSettings({
@@ -8,46 +8,16 @@ export function CompletionSettings({
   store: CompletionLearningStore;
   onClose(): void;
 }) {
-  const dialog = useRef<HTMLDivElement>(null);
-  const previous = useRef(
-    document.activeElement instanceof HTMLElement ? document.activeElement : null,
-  );
-  useEffect(() => {
-    const restore = previous.current;
-    dialog.current?.querySelector<HTMLElement>('input,button')?.focus();
-    return () => {
-      if (restore?.isConnected) restore.focus();
-    };
-  }, []);
+  const dialog = useDialogFocus<HTMLDivElement>(true, { onEscape: onClose });
   return (
     <div className="modal-backdrop">
       <div
         ref={dialog}
+        tabIndex={-1}
         className="confirm-dialog completion-settings-dialog"
         role="dialog"
         aria-modal="true"
         aria-label="SQL Completion Settings"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            onClose();
-          }
-          if (event.key === 'Tab') {
-            const controls = Array.from(
-              event.currentTarget.querySelectorAll<HTMLElement>(
-                'input:not(:disabled),button:not(:disabled)',
-              ),
-            );
-            if (event.shiftKey && document.activeElement === controls[0]) {
-              event.preventDefault();
-              controls.at(-1)?.focus();
-            } else if (!event.shiftKey && document.activeElement === controls.at(-1)) {
-              event.preventDefault();
-              controls[0]?.focus();
-            }
-          }
-        }}
       >
         <div className="completion-settings-header">
           <h2>SQL Completion Settings</h2>

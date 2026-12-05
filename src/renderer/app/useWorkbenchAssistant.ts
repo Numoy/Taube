@@ -182,14 +182,7 @@ export function useWorkbenchAssistant(
   }, [active?.result, statementIndex]);
   const getAiChatContext = useCallback(
     (prompt?: string): AssistantPanelContext<AiWorkspaceTarget> | null => {
-      if (
-        !ai.provider ||
-        !active ||
-        !currentProject ||
-        closing ||
-        projects.switching ||
-        !projects.ready
-      )
+      if (!active || !currentProject || closing || projects.switching || !projects.ready)
         return null;
       const snapshot = editor.current?.selectionSnapshot();
       const matches = snapshot?.sessionId === active.id && snapshot.document === active.sql;
@@ -202,6 +195,7 @@ export function useWorkbenchAssistant(
         preview: prompt === undefined,
         hasDataSource: !!selectedSourceId,
         availableTableCount: selectedMetadata?.tables.length ?? 0,
+        availableTables: selectedMetadata?.tables ?? [],
         projectName,
         sourceName: selectedConnectionConfig?.name || 'No data source',
         schemaTargetLabel: selectedConnectionConfig ? schemaTargetLabel : undefined,
@@ -226,7 +220,6 @@ export function useWorkbenchAssistant(
       };
     },
     [
-      ai.provider,
       active,
       currentProject,
       closing,

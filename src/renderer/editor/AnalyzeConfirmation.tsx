@@ -11,17 +11,9 @@ export function AnalyzeConfirmation({
   onCancel(): void;
   onConfirm(): void;
 }) {
-  const dialog = useDialogFocus<HTMLElement>(true);
+  const dialog = useDialogFocus<HTMLElement>(true, { onEscape: onCancel });
   return (
-    <div
-      className="modal-backdrop"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          onCancel();
-        }
-      }}
-    >
+    <div className="modal-backdrop">
       <section
         ref={dialog}
         className="confirm-dialog"

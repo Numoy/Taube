@@ -38,7 +38,7 @@ test('cloud chat requires endpoint consent and never stores the session key in b
 }) => {
   await panel(page).getByRole('button', { name: 'Configure AI', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'AI settings' });
-  await settings.getByLabel('AI provider', { exact: true }).selectOption('cloud');
+  await settings.getByRole('tab', { name: /Cloud API/ }).click();
   await settings
     .getByLabel('AI base URL', { exact: true })
     .fill('https://fixture-provider.invalid/v1');
@@ -57,11 +57,9 @@ test('cloud chat requires endpoint consent and never stores the session key in b
   await expect(settings.getByRole('status')).toContainText('Settings saved');
   await settings.getByRole('button', { name: 'Done', exact: true }).click();
   const sendButton = panel(page).getByRole('button', { name: 'Send AI message' });
-  await expect(sendButton).toHaveAccessibleDescription('Cloud receives SQL and chat.');
+  await expect(sendButton).toHaveAccessibleDescription('Cloud · SQL & chat');
   await connect(page);
-  await expect(sendButton).toHaveAccessibleDescription(
-    'Cloud receives SQL and chat. Discovery may send all table and column names.',
-  );
+  await expect(sendButton).toHaveAccessibleDescription('Cloud · SQL & schema');
   await send(page, 'Explain the current SQL.');
   expect(
     await page.evaluate(
@@ -162,7 +160,7 @@ for (const theme of ['dark', 'light'])
     await page.keyboard.press('ArrowLeft');
     await expect(page.getByRole('separator', { name: 'Resize AI chat' })).toHaveAttribute(
       'aria-valuenow',
-      '360',
+      '400',
     );
   });
 

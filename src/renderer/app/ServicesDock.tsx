@@ -1,17 +1,20 @@
+import { lazy, Suspense } from 'react';
 import { Check, Download, Minus, Pin } from 'lucide-react';
 import { api } from '../api';
 import { ActionMenu } from '../components/Menus';
+import { lazyNamed } from '../components/LazyDialog';
 import { HistoryIcon as Clock3, OutputIcon, ServicesIcon } from '../components/DatabaseIcons';
 import { ServicesTree } from '../explorer/ServicesTree';
-import { ServerActivity } from '../tools/ServerActivity';
 import { ResultTabs } from '../grid/ResultTabs';
-import { QueryPlanView } from '../editor/QueryPlanView';
 import { parseQueryPlan } from '../editor/queryPlan';
-import EditableGrid from '../grid/EditableGrid';
 import { pinnedOriginalSql } from '../grid/pinnedResults';
 import { QueryError, QueryOutput, QueryRunning } from '../editor/QueryOutput';
 import { toCsv } from '../grid/results';
 import type { AppController } from './appController';
+
+const EditableGrid = lazy(() => import('../grid/EditableGrid'));
+const ServerActivity = lazyNamed(() => import('../tools/ServerActivity'), 'ServerActivity');
+const QueryPlanView = lazyNamed(() => import('../editor/QueryPlanView'), 'QueryPlanView');
 
 interface ServicesDockProps {
   app: AppController;
@@ -117,33 +120,35 @@ export function ServicesDock({ app }: ServicesDockProps) {
           </button>
         </div>
         {serverMonitor && (
-          <ServerActivity
-            key={JSON.stringify([
-              serverMonitor.sourceId,
-              serverMonitor.generation,
-              serverMonitor.identity,
-            ])}
-            visible={resultsVisible && showMonitor}
-            sourceName={serverMonitor.name}
-            readOnly={serverMonitor.readOnly}
-            onLoad={(lifetime) =>
-              databaseTools.withToolSource(
+          <Suspense fallback={null}>
+            <ServerActivity
+              key={JSON.stringify([
                 serverMonitor.sourceId,
-                (config) => api.serverActivity(config),
-                serverMonitor,
-                lifetime,
-              )
-            }
-            onSignal={(signal, lifetime) =>
-              databaseTools.withToolSource(
-                serverMonitor.sourceId,
-                (config) => api.signalServerBackend(config, signal),
-                serverMonitor,
-                lifetime,
-              )
-            }
-            onClose={databaseTools.closeServerMonitor}
-          />
+                serverMonitor.generation,
+                serverMonitor.identity,
+              ])}
+              visible={resultsVisible && showMonitor}
+              sourceName={serverMonitor.name}
+              readOnly={serverMonitor.readOnly}
+              onLoad={(lifetime) =>
+                databaseTools.withToolSource(
+                  serverMonitor.sourceId,
+                  (config) => api.serverActivity(config),
+                  serverMonitor,
+                  lifetime,
+                )
+              }
+              onSignal={(signal, lifetime) =>
+                databaseTools.withToolSource(
+                  serverMonitor.sourceId,
+                  (config) => api.signalServerBackend(config, signal),
+                  serverMonitor,
+                  lifetime,
+                )
+              }
+              onClose={databaseTools.closeServerMonitor}
+            />
+          </Suspense>
         )}
         <div className="services-body" hidden={!!serverMonitor && showMonitor}>
           {servicesTreeVisible && (
@@ -278,60 +283,64 @@ export function ServicesDock({ app }: ServicesDockProps) {
                     statement.columns.length ? (
                       <>
                         {!statement.edit && parseQueryPlan(statement) ? (
-                          <QueryPlanView
-                            key={`${active.id}:${active.resultIds?.[selectedResult?.index ?? 0] ?? selectedResult?.index}`}
-                            value={statement}
-                            query={
-                              active.resultSqls?.[selectedResult?.index ?? 0] ??
-                              active.resultSql ??
-                              active.sql
-                            }
-                            baseline={planBaseline}
-                            onBaselineChange={setPlanBaseline}
-                          />
+                          <Suspense fallback={null}>
+                            <QueryPlanView
+                              key={`${active.id}:${active.resultIds?.[selectedResult?.index ?? 0] ?? selectedResult?.index}`}
+                              value={statement}
+                              query={
+                                active.resultSqls?.[selectedResult?.index ?? 0] ??
+                                active.resultSql ??
+                                active.sql
+                              }
+                              baseline={planBaseline}
+                              onBaselineChange={setPlanBaseline}
+                            />
+                          </Suspense>
                         ) : (
-                          <EditableGrid
-                            key={`${active.id}:${active.resultIds?.[selectedResult?.index ?? 0] ?? statement.page?.token ?? statement.edit?.token ?? selectedResult?.index}`}
-                            sessionId={`${active.id}:${active.resultIds?.[selectedResult?.index ?? 0] ?? statement.page?.token ?? statement.edit?.token ?? selectedResult?.index}`}
-                            sessions={gridSessions.current}
-                            statement={statement}
-                            schema={selectedMetadata}
-                            onNavigateRelated={(request) =>
-                              queryExecution.navigateRelated(active.id, statement, request)
-                            }
-                            defaultPageSize={preferences.defaultPageSize}
-                            rowHeight={preferences.density === 'comfortable' ? 32 : 27}
-                            onPageRequest={
-                              statement.page
-                                ? (request) =>
-                                    resultActions.requestGridPage(active.id, statement, request)
-                                : undefined
-                            }
-                            drafts={gridDrafts.current}
-                            disabled={busy || !connection}
-                            transaction={transaction}
-                            hasPendingDrafts={hasGridDrafts}
-                            onDraftChange={(token, draft) => {
-                              if (draft) gridDrafts.current.set(token, draft);
-                              else gridDrafts.current.delete(token);
-                              setGridRevision((value) => value + 1);
-                            }}
-                            onSubmit={(draft) =>
-                              resultActions.submitGridDraft(active.id, statement, draft)
-                            }
-                            onCommit={() => resultActions.finishGridTransaction(true)}
-                            onRollback={() => resultActions.finishGridTransaction(false)}
-                            onExport={resultActions.exportResult}
-                            onExportBackground={resultActions.backgroundResultExport}
-                            onCancelExport={resultActions.cancelResultExport}
-                            exportProgress={exportProgress}
-                            onCopyText={(text) => void app.copyText(text)}
-                            onReadText={app.readText}
-                            onExportCsv={async (csv) => {
-                              const response = await api.exportCsv(csv);
-                              if (!response.ok) setStatusError(response.error.message);
-                            }}
-                          />
+                          <Suspense fallback={null}>
+                            <EditableGrid
+                              key={`${active.id}:${active.resultIds?.[selectedResult?.index ?? 0] ?? statement.page?.token ?? statement.edit?.token ?? selectedResult?.index}`}
+                              sessionId={`${active.id}:${active.resultIds?.[selectedResult?.index ?? 0] ?? statement.page?.token ?? statement.edit?.token ?? selectedResult?.index}`}
+                              sessions={gridSessions.current}
+                              statement={statement}
+                              schema={selectedMetadata}
+                              onNavigateRelated={(request) =>
+                                queryExecution.navigateRelated(active.id, statement, request)
+                              }
+                              defaultPageSize={preferences.defaultPageSize}
+                              rowHeight={preferences.density === 'comfortable' ? 32 : 27}
+                              onPageRequest={
+                                statement.page
+                                  ? (request) =>
+                                      resultActions.requestGridPage(active.id, statement, request)
+                                  : undefined
+                              }
+                              drafts={gridDrafts.current}
+                              disabled={busy || !connection}
+                              transaction={transaction}
+                              hasPendingDrafts={hasGridDrafts}
+                              onDraftChange={(token, draft) => {
+                                if (draft) gridDrafts.current.set(token, draft);
+                                else gridDrafts.current.delete(token);
+                                setGridRevision((value) => value + 1);
+                              }}
+                              onSubmit={(draft) =>
+                                resultActions.submitGridDraft(active.id, statement, draft)
+                              }
+                              onCommit={() => resultActions.finishGridTransaction(true)}
+                              onRollback={() => resultActions.finishGridTransaction(false)}
+                              onExport={resultActions.exportResult}
+                              onExportBackground={resultActions.backgroundResultExport}
+                              onCancelExport={resultActions.cancelResultExport}
+                              exportProgress={exportProgress}
+                              onCopyText={(text) => void app.copyText(text)}
+                              onReadText={app.readText}
+                              onExportCsv={async (csv) => {
+                                const response = await api.exportCsv(csv);
+                                if (!response.ok) setStatusError(response.error.message);
+                              }}
+                            />
+                          </Suspense>
                         )}
                       </>
                     ) : (

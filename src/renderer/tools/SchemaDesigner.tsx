@@ -24,7 +24,7 @@ const editColumns = (table: SchemaTable | undefined): ColumnEdit[] =>
   table?.columns.map((column) => ({ ...column, originalName: column.name })) ?? [];
 
 export function SchemaDesigner(props: SchemaDesignerProps) {
-  const dialog = useDialogFocus<HTMLDivElement>(true);
+  const dialog = useDialogFocus<HTMLDivElement>(true, { onEscape: props.onClose });
   const callbacks = useRef(props);
   callbacks.current = props;
   const [snapshot, setSnapshot] = useState<SchemaSnapshot | null>(null);
@@ -159,15 +159,7 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
     setReferenceColumn('');
   }
   return (
-    <div
-      className="modal-backdrop"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          props.onClose();
-        }
-      }}
-    >
+    <div className="modal-backdrop">
       <div
         ref={dialog}
         role="dialog"

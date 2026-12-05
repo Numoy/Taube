@@ -12,7 +12,7 @@ export function RecoveryDialog({
   onClose(): void;
   onDiscard(): void;
 }) {
-  const focus = useDialogFocus<HTMLElement>(true);
+  const focus = useDialogFocus<HTMLElement>(true, { onEscape: onClose });
   return (
     <div className="modal-backdrop">
       <section
@@ -22,13 +22,6 @@ export function RecoveryDialog({
         role="dialog"
         aria-modal="true"
         aria-label="Recovered row edits"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            onClose();
-          }
-        }}
       >
         <h2>Recovered row edits</h2>
         <p>

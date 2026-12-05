@@ -1,29 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import type { GridPageRequest } from '../../shared/types';
-import {
-  emptyGridDraft,
-  gridCellValue,
-  gridDisplayRows,
-  gridDraftCount,
-  gridValueText,
-  pendingGridRows,
-  revertGridRows,
-} from './gridDrafts';
-import type { GridDraft } from './gridDrafts';
-import { changeGridSort, sortGridRows, type GridSort } from './gridView';
-import { gridCellRectangle } from './gridSelection';
+import { lazyNamed } from '../components/LazyDialog';
+import { emptyGridDraft, revertGridRows } from './gridDrafts';
 import type { GridImportPreview } from './GridImportDialog';
-import { relatedRecordChoices } from './relatedRecords';
-import { RecordInspector } from './RecordInspector';
-import {
-  draftHistories,
-  type CellAddress,
-  type CellEditor,
-  type EditableGridProps,
-  type GridHistory,
-  type GridSession,
-} from './gridTypes';
+import { type CellEditor, type EditableGridProps } from './gridTypes';
 import {
   buildColumnEntries,
   buildGridContextEntries,
@@ -31,60 +11,37 @@ import {
   buildRelatedEntries,
 } from './gridMenus';
 import { handleGridKeyDown } from './gridKeyboard';
+import { useEditableGridView } from './useEditableGridView';
 import { useGridNavigation } from './useGridNavigation';
 import { useGridClipboard } from './useGridClipboard';
 import { useGridViewport } from './useGridViewport';
+import { useGridDraftHistory } from './useGridDraftHistory';
+import { useGridTableActions } from './useGridTableActions';
+import { useGridSessionState } from './useGridSessionState';
 import { GridToolbar } from './GridToolbar';
 import { GridTable } from './GridTable';
 import { GridPagination } from './GridPagination';
 import { GridDialogs } from './GridDialogs';
 import './editable-grid.css';
+
+const RecordInspector = lazyNamed(() => import('./RecordInspector'), 'RecordInspector');
 import './record-inspector.css';
 
 export type { EditableGridProps, GridSession } from './gridTypes';
 
 export default function EditableGrid(props: EditableGridProps) {
-  const { statement, transaction } = props;
+  const { statement, transaction, sessionId, sessions } = props;
   const editable = statement.edit?.readOnly ? undefined : (statement.edit ?? undefined);
-  const saved = useRef(props.sessions.get(props.sessionId)).current;
-  const restored =
-    saved && JSON.stringify(saved.statement.columns) === JSON.stringify(statement.columns)
-      ? saved
-      : null;
-  const sameStatement = restored?.statement === statement;
   const [, refresh] = useState(0);
-  const [copyFormat, setCopyFormat] = useState<'tsv' | 'csv'>(restored?.copyFormat ?? 'tsv');
-  const [search, setSearch] = useState(restored?.search ?? '');
-  const [resultPage, setResultPage] = useState(restored?.resultPage ?? 0);
-  const [pageSize, setPageSize] = useState<number | 'all'>(
-    restored?.pageSize ?? props.defaultPageSize ?? 100,
-  );
   const rowHeight = props.rowHeight === 32 ? 32 : 27;
   const [customPageSize, setCustomPageSize] = useState<string | null>(null);
-  const [sort, setSort] = useState<GridSort[]>(restored?.sort ?? []);
-  const [hiddenColumns, setHiddenColumns] = useState<Set<number>>(
-    restored?.hiddenColumns ?? new Set(),
-  );
-  const [selectionMode, setSelectionMode] = useState<'cells' | 'rows' | 'column'>(
-    sameStatement ? restored.selectionMode : 'cells',
-  );
-  const [cellAnchor, setCellAnchor] = useState<CellAddress | null>(
-    sameStatement ? restored.cellAnchor : null,
-  );
   const dragging = useRef(false);
   const dragMoved = useRef(false);
-  const [columnSelection, setColumnSelection] = useState<number | null>(
-    sameStatement ? restored.columnSelection : null,
-  );
   const [headerContext, setHeaderContext] = useState<{
     x: number;
     y: number;
     column: number;
   } | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(
-    sameStatement ? restored.selected : new Set(),
-  );
-  const [cell, setCell] = useState<CellAddress | null>(sameStatement ? restored.cell : null);
   const [editor, setEditor] = useState<CellEditor | null>(null);
   const [dialogEditor, setDialogEditor] = useState<CellEditor | null>(null);
   const [filterDialog, setFilterDialog] = useState(false);
@@ -92,93 +49,118 @@ export default function EditableGrid(props: EditableGridProps) {
   const [importPreview, setImportPreview] = useState<GridImportPreview | null>(null);
   const importFile = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setErrorState] = useState(sameStatement ? restored.error : '');
-  const { sessionId, sessions } = props;
-  const setError = useCallback(
-    (value: string) => {
-      setErrorState(value);
-      const session = sessions.get(sessionId);
-      if (session) session.error = value;
-    },
-    [sessionId, sessions],
-  );
   const [context, setContext] = useState<{ x: number; y: number } | null>(null);
   const [viewedValue, setViewedValue] = useState<string | null>(null);
-  const [inspectorOpen, setInspectorOpen] = useState(restored?.inspectorOpen ?? false);
   const inspectorEditor = useRef<HTMLElement | null>(null);
   const internalFocus = useRef(false);
-  const focusFrame = useRef<number | null>(null);
   const cells = useRef(new Map<string, HTMLTableCellElement>());
   const container = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
-  const selectionAnchor = useRef<string | null>(sameStatement ? restored.selectionAnchor : null);
-  const emptyDraft = useMemo(emptyGridDraft, []);
-  const draft = editable ? (props.drafts.get(editable.token) ?? emptyDraft) : emptyDraft;
-  const pending = gridDraftCount(draft);
-  const elsewhere = pendingGridRows(props.drafts, editable?.token);
-  const transactionActive =
-    pending + elsewhere > 0 || transaction.state !== 'idle' || transaction.gridPending;
-  const locked = props.disabled || busy || transaction.state === 'failed';
-  const allRows = useMemo(() => gridDisplayRows(statement.rows, draft), [statement.rows, draft]);
-  const serverPage = props.onPageRequest ? statement.page : null;
-  const activeSort: GridSort[] = serverPage
-    ? serverPage.sort.map((item) => ({
-        column: item.column,
-        direction: item.direction === 'asc' ? 'ascending' : 'descending',
-      }))
-    : sort;
-  const serverBlocked = !!(
-    locked ||
-    pending ||
-    props.hasPendingDrafts ||
-    transaction.state !== 'idle' ||
-    transaction.gridPending
-  );
-  const visibleColumns = useMemo(
-    () => statement.columns.map((_, index) => index).filter((index) => !hiddenColumns.has(index)),
-    [statement.columns, hiddenColumns],
-  );
-  const filtered = useMemo(
-    () =>
-      sortGridRows(
-        allRows.filter(
-          (row) =>
-            row.inserted ||
-            row.deleted ||
-            !!draft.updated[row.sourceIndex!] ||
-            !search ||
-            statement.columns.some((_, column) =>
-              gridValueText(gridCellValue(draft, row, column, statement.rows))
-                .toLocaleLowerCase()
-                .includes(search.toLocaleLowerCase()),
-            ),
-        ),
-        statement.rows,
-        statement.columns,
-        serverPage ? [] : sort,
-      ),
-    [allRows, draft, search, statement.rows, statement.columns, serverPage, sort],
-  );
-  const loadedPageSize =
-    serverPage?.limit ?? (pageSize === 'all' ? Math.max(1, filtered.length) : pageSize);
-  const totalRows = serverPage?.totalRows ?? filtered.length;
-  const pageCount = Math.max(1, Math.ceil(totalRows / loadedPageSize));
-  const page = serverPage
-    ? Math.floor(serverPage.offset / loadedPageSize)
-    : Math.min(resultPage, pageCount - 1);
-  const rows = useMemo(
-    () =>
-      serverPage ? filtered : filtered.slice(page * loadedPageSize, (page + 1) * loadedPageSize),
-    [serverPage, filtered, page, loadedPageSize],
-  );
-  const viewportKey = JSON.stringify([
-    serverPage?.token ?? null,
-    serverPage?.offset ?? page * loadedPageSize,
-    loadedPageSize,
+  const {
+    restored,
+    copyFormat,
+    setCopyFormat,
+    search,
+    setSearch,
+    resultPage,
+    setResultPage,
+    pageSize,
+    setPageSize,
+    sort,
+    setSort,
+    hiddenColumns,
+    setHiddenColumns,
+    selectionMode,
+    setSelectionMode,
+    cellAnchor,
+    setCellAnchor,
+    columnSelection,
+    setColumnSelection,
+    selected,
+    setSelected,
+    cell,
+    setCell,
+    error,
+    setError,
+    inspectorOpen,
+    setInspectorOpen,
+    focusFrame,
+    selectionAnchor,
+    viewportMeta,
+    resetSelection: resetSessionSelection,
+  } = useGridSessionState({
+    statement,
+    sessionId,
+    sessions,
+    defaultPageSize: props.defaultPageSize,
+    resetOverlays: () => {
+      setContext(null);
+      setHeaderContext(null);
+      setEditor(null);
+      setDialogEditor(null);
+      setImportPreview(null);
+      setFilterDialog(false);
+      setExportDialog(false);
+      setViewedValue(null);
+      setCustomPageSize(null);
+    },
+  });
+  const {
+    draft,
+    pending,
+    elsewhere,
+    transactionActive,
+    locked,
+    allRows,
+    serverPage,
     activeSort,
-    serverPage?.filters,
-  ]);
+    serverBlocked,
+    visibleColumns,
+    filtered,
+    loadedPageSize,
+    pageCount,
+    page,
+    rows,
+    viewportKey,
+    rectangle,
+    selectedColumns,
+    selectedRows,
+    selectedRow,
+    relationshipReason,
+    availableRelated,
+    inspectorRowIndex,
+    inspectorReadOnly,
+    selectedColumn,
+    selectedValue,
+    selectedCount,
+    anyWritable,
+    selectedWritable,
+    selectedNullable,
+    selectedPending,
+  } = useEditableGridView({
+    statement,
+    editable,
+    drafts: props.drafts,
+    disabled: props.disabled,
+    busy,
+    transaction,
+    hasPendingDrafts: props.hasPendingDrafts,
+    onPageRequest: props.onPageRequest,
+    onNavigateRelated: props.onNavigateRelated,
+    schema: props.schema,
+    sessionId,
+    search,
+    pageSize,
+    resultPage,
+    sort,
+    hiddenColumns,
+    selectionMode,
+    columnSelection,
+    cellAnchor,
+    cell,
+    selected,
+  });
   const { scrollPosition, columnSizes, columnOffsets, rowSlots, columnSlots } = useGridViewport({
     viewportRef: viewport,
     restored,
@@ -189,137 +171,9 @@ export default function EditableGrid(props: EditableGridProps) {
     rowHeight,
     viewportKey,
   });
-  const rectangle = gridCellRectangle(
-    rows.map((row) => row.id),
-    visibleColumns,
-    cellAnchor,
-    cell,
-  );
-  const selectedColumns =
-    selectionMode === 'column' && columnSelection !== null
-      ? [columnSelection]
-      : selectionMode === 'rows'
-        ? visibleColumns
-        : rectangle.columns;
-  const selectedRows = rows.filter((row) => selected.has(row.id));
-  const selectedRow = cell && allRows.find((row) => row.id === cell.row);
-  const related = useMemo(
-    () =>
-      selectedRow
-        ? relatedRecordChoices(statement, selectedRow, draft, props.schema, props.sessionId)
-        : [],
-    [statement, selectedRow, draft, props.schema, props.sessionId],
-  );
-  const relationshipReason = !statement.edit
-    ? 'Relationships require a live result mapped directly to one table with its complete primary key.'
-    : !props.onNavigateRelated
-      ? 'Reconnect this result to browse its relationships.'
-      : locked
-        ? 'Finish the current operation or roll back the failed transaction before browsing.'
-        : transaction.state !== 'idle' || transaction.gridPending
-          ? 'Commit or roll back this transaction before browsing related rows.'
-          : null;
-  const availableRelated = relationshipReason
-    ? related.map((choice) => ({ ...choice, unavailable: relationshipReason }))
-    : related;
-  const inspectorRowIndex = selectedRow ? rows.findIndex((row) => row.id === selectedRow.id) : -1;
-  const inspectorReadOnly =
-    props.disabled || busy
-      ? 'This result is busy or disconnected.'
-      : transaction.state === 'failed'
-        ? 'Roll back the failed transaction before editing.'
-        : selectedRow?.deleted
-          ? 'This row is marked for deletion. Revert it to edit its values.'
-          : !editable
-            ? statement.readOnlyReason || 'This result cannot be safely edited.'
-            : null;
-  const selectedColumn = cell && editable?.columns[cell.column];
-  const selectedValue =
-    cell && selectedRow ? gridCellValue(draft, selectedRow, cell.column, statement.rows) : null;
-  const selectedCount = allRows.filter((row) => selected.has(row.id) && !row.deleted).length;
-  const anyWritable = useMemo(
-    () => editable?.columns.some((column) => !column.generated),
-    [editable],
-  );
-  const selectedWritable =
-    !locked &&
-    !!editable &&
-    selectedRows.some((row) => !row.deleted) &&
-    selectedColumns.some(
-      (column) => editable.columns[column] && !editable.columns[column].generated,
-    );
-  const selectedNullable =
-    selectedWritable &&
-    selectedColumns.some(
-      (column) => editable?.columns[column]?.nullable && !editable.columns[column].generated,
-    );
-  const selectedPending = selectedRows.some(
-    (row) =>
-      row.inserted ||
-      row.deleted ||
-      selectedColumns.some((column) => !!draft.updated[row.sourceIndex!]?.[column]),
-  );
-  const pasteState = useRef({ draft, cell, cellAnchor, selectionMode, statement, hiddenColumns });
-  pasteState.current = { draft, cell, cellAnchor, selectionMode, statement, hiddenColumns };
-
-  const session = useRef<GridSession>(null!);
-  session.current = {
-    statement,
-    copyFormat,
-    search,
-    resultPage,
-    pageSize,
-    sort,
-    hiddenColumns,
-    selectionMode,
-    cellAnchor,
-    columnSelection,
-    selected,
-    cell,
-    selectionAnchor: selectionAnchor.current,
-    viewportKey,
-    scrollTop: 0,
-    scrollLeft: 0,
-    error,
-    inspectorOpen,
-  };
-  useLayoutEffect(
-    () => () => {
-      sessions.set(sessionId, { ...session.current, ...scrollPosition.current });
-    },
-    [scrollPosition, sessionId, sessions],
-  );
-
-  const previousStatement = useRef(statement);
-  useEffect(() => {
-    if (previousStatement.current === statement) return;
-    previousStatement.current = statement;
-    if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
-    focusFrame.current = null;
-    setContext(null);
-    setHeaderContext(null);
-    setCell(null);
-    setEditor(null);
-    setDialogEditor(null);
-    setImportPreview(null);
-    setFilterDialog(false);
-    setExportDialog(false);
-    setViewedValue(null);
-    setCustomPageSize(null);
-    setError('');
-    setSelected(new Set());
-    setColumnSelection(null);
-    setCellAnchor(null);
-    setSelectionMode('cells');
-    selectionAnchor.current = null;
-  }, [statement, setError]);
-
-  useEffect(() => {
-    const histories = draftHistories.get(props.drafts);
-    if (!histories) return;
-    for (const token of histories.keys())
-      if (!props.drafts.has(token) && token !== editable?.token) histories.delete(token);
-  }, [props.drafts, editable?.token, pending]);
+  useLayoutEffect(() => {
+    viewportMeta.current = { viewportKey, scrollPosition };
+  }, [viewportKey, scrollPosition, viewportMeta]);
 
   useEffect(() => {
     if (!cell || rows.some((row) => row.id === cell.row)) return;
@@ -328,7 +182,7 @@ export default function EditableGrid(props: EditableGridProps) {
     setEditor(null);
     setColumnSelection(null);
     setSelected(new Set());
-  }, [cell, rows]);
+  }, [cell, rows, setCell, setCellAnchor, setColumnSelection, setSelected]);
 
   useEffect(() => {
     const stop = () => {
@@ -339,71 +193,23 @@ export default function EditableGrid(props: EditableGridProps) {
     return () => {
       window.removeEventListener('mouseup', stop);
       window.removeEventListener('blur', stop);
-      if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
     };
   }, []);
 
-  function history(): GridHistory | null {
-    if (!editable) return null;
-    let histories = draftHistories.get(props.drafts);
-    if (!histories) {
-      histories = new Map();
-      draftHistories.set(props.drafts, histories);
-    }
-    let value = histories.get(editable.token);
-    if (!value) {
-      value = { undo: [], redo: [] };
-      histories.set(editable.token, value);
-    }
-    return value;
-  }
+  const { history, recordEditUndo, changeDraft, undoRedo } = useGridDraftHistory({
+    drafts: props.drafts,
+    editable,
+    locked: !!locked,
+    pending,
+    onDraftChange: props.onDraftChange,
+    refresh: () => refresh((value) => value + 1),
+  });
+  const pasteState = useRef({ draft, cell, cellAnchor, selectionMode, statement, hiddenColumns });
+  pasteState.current = { draft, cell, cellAnchor, selectionMode, statement, hiddenColumns };
 
-  function recordEditUndo(previous: GridDraft) {
-    if (!editable) return;
-    const current = props.drafts.get(editable.token) ?? emptyGridDraft();
-    if (JSON.stringify(previous) === JSON.stringify(current)) return;
-    const edits = history()!;
-    edits.undo.push(previous);
-    if (edits.undo.length > 100) edits.undo.shift();
-    edits.redo = [];
-  }
-
-  function changeDraft(next: GridDraft, record = true) {
-    if (!editable) return;
-    const previous = props.drafts.get(editable.token) ?? emptyGridDraft();
-    if (record && JSON.stringify(previous) !== JSON.stringify(next)) {
-      const edits = history()!;
-      edits.undo.push(previous);
-      if (edits.undo.length > 100) edits.undo.shift();
-      edits.redo = [];
-    }
-    const value = gridDraftCount(next) ? next : null;
-    if (value) props.drafts.set(editable.token, value);
-    else props.drafts.delete(editable.token);
-    props.onDraftChange(editable.token, value);
-    refresh((value) => value + 1);
-  }
-
-  function undoRedo(redo: boolean) {
-    if (locked || !editable) return;
-    const edits = history()!;
-    const next = (redo ? edits.redo : edits.undo).pop();
-    if (!next) return;
-    (redo ? edits.undo : edits.redo).push(props.drafts.get(editable.token) ?? emptyGridDraft());
-    changeDraft(next, false);
-  }
-
-  function resetSelection() {
-    if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
-    focusFrame.current = null;
-    setCell(null);
-    setCellAnchor(null);
-    setSelected(new Set());
-    setColumnSelection(null);
-    setSelectionMode('cells');
-    setEditor(null);
-    selectionAnchor.current = null;
-  }
+  const resetSelection = useCallback(() => {
+    resetSessionSelection(() => setEditor(null));
+  }, [resetSessionSelection]);
 
   const nav = useGridNavigation({
     containerRef: container,
@@ -514,6 +320,51 @@ export default function EditableGrid(props: EditableGridProps) {
     setCell,
   });
 
+  const tableActions = useGridTableActions({
+    statement,
+    serverPage,
+    serverBlocked,
+    pageSize,
+    activeSort,
+    hiddenColumns,
+    rows,
+    selectedRow,
+    cell,
+    availableRelated,
+    headerContext,
+    importFileRef: importFile,
+    onPageRequest: props.onPageRequest,
+    setBusy,
+    setError,
+    setEditor,
+    setCell,
+    setSelected,
+    setColumnSelection,
+    setCellAnchor,
+    setSelectionMode,
+    setSort,
+    setResultPage,
+    setPageSize,
+    setCustomPageSize,
+    setHiddenColumns,
+    setCopyFormat,
+    setFilterDialog,
+    resetSelection,
+    startEdit: nav.startEdit,
+    openInspector: nav.openInspector,
+    navigateRelated: nav.navigateRelated,
+    revertSelection: nav.revertSelection,
+    changeSelectedCells: nav.changeSelectedCells,
+    copySelection: clipboard.copySelection,
+    pasteSelection: clipboard.pasteSelection,
+    copyText: clipboard.copyText,
+    addRow: nav.addRow,
+    deleteRows: nav.deleteRows,
+    cloneRows: clipboard.cloneRows,
+    openExport: clipboard.openExport,
+    focusAddress: nav.focusAddress,
+  });
+
   const relatedEntries = buildRelatedEntries({
     availableRelated,
     selectedRow,
@@ -537,100 +388,6 @@ export default function EditableGrid(props: EditableGridProps) {
     canExport: !!(props.onExportCsv || props.onExport),
     relatedEntries,
   });
-
-  function contextAction(id: string) {
-    if (id === 'cell.edit' && selectedRow && cell) nav.startEdit(selectedRow, cell.column);
-    else if (id === 'cell.expandedEdit' && selectedRow && cell)
-      nav.startEdit(selectedRow, cell.column, true);
-    else if (id === 'row.inspect') nav.openInspector();
-    else if (id.startsWith('related.open.')) {
-      const choice = availableRelated.find((choice) => `related.open.${choice.id}` === id);
-      if (choice) void nav.navigateRelated(choice);
-    } else if (id === 'cell.revert') nav.revertSelection();
-    else if (id === 'cell.default') nav.changeSelectedCells({ kind: 'default' });
-    else if (id === 'cell.clear') nav.changeSelectedCells({ kind: 'value', value: '' });
-    else if (id === 'cell.null') nav.changeSelectedCells({ kind: 'null' });
-    else if (id === 'cell.copy') clipboard.copySelection();
-    else if (id === 'cell.paste') void clipboard.pasteSelection();
-    else if (id === 'extractor.tsv' || id === 'extractor.csv')
-      setCopyFormat(id === 'extractor.csv' ? 'csv' : 'tsv');
-    else if (id === 'row.add') nav.addRow();
-    else if (id === 'row.delete') nav.deleteRows();
-    else if (id === 'row.clone') clipboard.cloneRows();
-    else if (id === 'cell.import') importFile.current?.click();
-    else if (id === 'cell.export') clipboard.openExport();
-  }
-
-  async function loadServerPage(request: GridPageRequest) {
-    if (!props.onPageRequest || serverBlocked) return;
-    setBusy(true);
-    setError('');
-    setEditor(null);
-    try {
-      await props.onPageRequest({
-        ...request,
-        filters: request.filters ?? serverPage?.filters ?? [],
-      });
-      setCell(null);
-      setSelected(new Set());
-      setColumnSelection(null);
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function applySort(column: number, direction: GridSort['direction'] | null, additive = false) {
-    const next = changeGridSort(activeSort, column, direction, additive);
-    if (serverPage) {
-      void loadServerPage({
-        offset: 0,
-        limit: serverPage.limit,
-        sort: next.map((item) => ({
-          column: item.column,
-          direction: item.direction === 'ascending' ? 'asc' : 'desc',
-        })),
-      });
-    } else {
-      resetSelection();
-      setSort(next);
-      setResultPage(0);
-    }
-  }
-
-  function goToPage(pageIndex: number) {
-    if (serverPage)
-      void loadServerPage({
-        offset: pageIndex * serverPage.limit,
-        limit: serverPage.limit,
-        sort: serverPage.sort,
-      });
-    else {
-      resetSelection();
-      setResultPage(pageIndex);
-    }
-  }
-
-  function showColumns(next: Set<number>) {
-    if (next.size >= statement.columns.length) return;
-    setHiddenColumns(next);
-    setEditor(null);
-    if (cell) {
-      const address = {
-        ...cell,
-        column: next.has(cell.column)
-          ? statement.columns.findIndex((_, index) => !next.has(index))
-          : cell.column,
-      };
-      setCell(address);
-      setCellAnchor(address);
-      setSelected(new Set([cell.row]));
-      setColumnSelection(null);
-      setSelectionMode('cells');
-    }
-  }
-
   const columnEntries = buildColumnEntries(statement.columns, hiddenColumns, visibleColumns.length);
   const headerEntries = buildHeaderEntries({
     columns: statement.columns,
@@ -641,62 +398,6 @@ export default function EditableGrid(props: EditableGridProps) {
     serverBlocked,
     activeSortCount: activeSort.length,
   });
-
-  function columnAction(id: string) {
-    const column = headerContext?.column;
-    if (id.startsWith('column.toggle.')) {
-      const index = Number(id.slice('column.toggle.'.length));
-      const next = new Set(hiddenColumns);
-      if (next.has(index)) next.delete(index);
-      else next.add(index);
-      showColumns(next);
-    } else if (id === 'column.filter') setFilterDialog(true);
-    else if (id === 'column.showAll') showColumns(new Set());
-    else if (id === 'column.clearSort') {
-      if (serverPage) void loadServerPage({ offset: 0, limit: serverPage.limit, sort: [] });
-      else {
-        resetSelection();
-        setSort([]);
-        setResultPage(0);
-      }
-    } else if (column !== undefined) {
-      if (id === 'column.copyName') clipboard.copyText(statement.columns[column].name);
-      else if (id === 'column.select') {
-        setSelectionMode('column');
-        setCellAnchor(null);
-        setColumnSelection(column);
-        setSelected(new Set(rows.map((row) => row.id)));
-        if (rows[0]) {
-          const address = { row: rows[0].id, column };
-          setCell(address);
-          nav.focusAddress(address);
-        }
-      } else if (id === 'column.hide') showColumns(new Set([...hiddenColumns, column]));
-      else if (id === 'column.hideOthers')
-        showColumns(
-          new Set(statement.columns.map((_, index) => index).filter((index) => index !== column)),
-        );
-      else if (id === 'column.ascending' || id === 'column.addAscending')
-        applySort(column, 'ascending', id === 'column.addAscending');
-      else if (id === 'column.descending' || id === 'column.addDescending')
-        applySort(column, 'descending', id === 'column.addDescending');
-    }
-  }
-
-  function changePageSize(value: string) {
-    if (value === 'custom') {
-      setCustomPageSize(String(serverPage?.limit ?? (pageSize === 'all' ? 100 : pageSize)));
-      return;
-    }
-    if (serverPage) {
-      void loadServerPage({ offset: 0, limit: Number(value), sort: serverPage.sort });
-      return;
-    }
-    resetSelection();
-    setPageSize(value === 'all' ? 'all' : Number(value));
-    setResultPage(0);
-    setEditor(null);
-  }
 
   return (
     <div
@@ -814,7 +515,7 @@ export default function EditableGrid(props: EditableGridProps) {
         }}
         onAction={(kind) => void nav.action(kind)}
         onToggleInspector={() => (inspectorOpen ? nav.closeInspector() : nav.openInspector())}
-        onContextAction={contextAction}
+        onContextAction={tableActions.contextAction}
         onOpenFilter={() => setFilterDialog(true)}
         onOpenImport={() => importFile.current?.click()}
         onOpenExport={clipboard.openExport}
@@ -823,8 +524,8 @@ export default function EditableGrid(props: EditableGridProps) {
           setSearch(value);
           setResultPage(0);
         }}
-        onColumnAction={columnAction}
-        onClearServerFilters={(request) => void loadServerPage(request)}
+        onColumnAction={tableActions.columnAction}
+        onClearServerFilters={(request) => void tableActions.loadServerPage(request)}
       />
       <div className="grid-record-workspace">
         <GridTable
@@ -853,7 +554,7 @@ export default function EditableGrid(props: EditableGridProps) {
           editor={editor}
           locked={locked}
           search={search}
-          applySort={applySort}
+          applySort={tableActions.applySort}
           setHeaderContext={setHeaderContext}
           selectRow={nav.selectRow}
           isCellSelected={nav.isCellSelected}
@@ -868,27 +569,29 @@ export default function EditableGrid(props: EditableGridProps) {
           addRow={nav.addRow}
         />
         {inspectorOpen && (
-          <RecordInspector
-            statement={statement}
-            row={selectedRow || null}
-            draft={draft}
-            rowNumber={
-              selectedRow?.sourceIndex === null || selectedRow?.sourceIndex === undefined
-                ? 0
-                : (serverPage?.offset ?? 0) + selectedRow.sourceIndex + 1
-            }
-            previous={inspectorRowIndex > 0}
-            next={inspectorRowIndex >= 0 && inspectorRowIndex < rows.length - 1}
-            readOnlyReason={inspectorReadOnly}
-            related={availableRelated}
-            relationshipReason={relationshipReason}
-            partialCatalog={props.schema?.catalog?.complete === false}
-            onMove={nav.inspectRow}
-            onEdit={nav.editInspectedCell}
-            onRelated={(choice) => void nav.navigateRelated(choice)}
-            onCopy={clipboard.copyText}
-            onClose={nav.closeInspector}
-          />
+          <Suspense fallback={null}>
+            <RecordInspector
+              statement={statement}
+              row={selectedRow || null}
+              draft={draft}
+              rowNumber={
+                selectedRow?.sourceIndex === null || selectedRow?.sourceIndex === undefined
+                  ? 0
+                  : (serverPage?.offset ?? 0) + selectedRow.sourceIndex + 1
+              }
+              previous={inspectorRowIndex > 0}
+              next={inspectorRowIndex >= 0 && inspectorRowIndex < rows.length - 1}
+              readOnlyReason={inspectorReadOnly}
+              related={availableRelated}
+              relationshipReason={relationshipReason}
+              partialCatalog={props.schema?.catalog?.complete === false}
+              onMove={nav.inspectRow}
+              onEdit={nav.editInspectedCell}
+              onRelated={(choice) => void nav.navigateRelated(choice)}
+              onCopy={clipboard.copyText}
+              onClose={nav.closeInspector}
+            />
+          </Suspense>
         )}
       </div>
       <GridPagination
@@ -912,9 +615,9 @@ export default function EditableGrid(props: EditableGridProps) {
         serverBlocked={serverBlocked}
         onChangeCell={nav.changeCell}
         onFinishEditor={nav.finishEditor}
-        onGoToPage={goToPage}
-        onChangePageSize={changePageSize}
-        onLoadServerPage={(request) => void loadServerPage(request)}
+        onGoToPage={tableActions.goToPage}
+        onChangePageSize={tableActions.changePageSize}
+        onLoadServerPage={(request) => void tableActions.loadServerPage(request)}
       />
       <GridDialogs
         statement={statement}
@@ -958,7 +661,8 @@ export default function EditableGrid(props: EditableGridProps) {
         }}
         onCustomPageSizeChange={setCustomPageSize}
         onApplyCustomPageSize={(value) => {
-          if (serverPage) void loadServerPage({ offset: 0, limit: value, sort: serverPage.sort });
+          if (serverPage)
+            void tableActions.loadServerPage({ offset: 0, limit: value, sort: serverPage.sort });
           else {
             resetSelection();
             setPageSize(value);
@@ -966,9 +670,9 @@ export default function EditableGrid(props: EditableGridProps) {
           }
         }}
         onCloseHeaderContext={() => setHeaderContext(null)}
-        onColumnAction={columnAction}
+        onColumnAction={tableActions.columnAction}
         onCloseContext={() => setContext(null)}
-        onContextAction={contextAction}
+        onContextAction={tableActions.contextAction}
       />
     </div>
   );

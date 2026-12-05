@@ -1,5 +1,9 @@
+import type { Locator } from '@playwright/test';
 import type { AiCloudStatus } from '../../src/shared/ai';
 import { editorText, expect, test } from './fixture';
+
+const providerTab = (settings: Locator, name: 'Local' | 'Cloud API') =>
+  settings.getByRole('tab', { name: new RegExp(name) });
 
 interface AiSettingsHost {
   __TAURI_INTERNALS__: {
@@ -76,14 +80,14 @@ test('AI settings explain database validation limits without changing automatic 
   await expect(settings).toContainText(
     'Applying a suggestion edits the SQL; only Run executes it.',
   );
-  await settings.getByLabel('AI provider', { exact: true }).selectOption('cloud');
+  await providerTab(settings, 'Cloud API').click();
   await expect(settings.getByLabel('Suggest SQL automatically while typing')).toBeChecked();
   const consent = settings.getByLabel(
     'Allow sending SQL, chat messages and database catalog metadata to this endpoint',
   );
   await expect(consent).not.toBeChecked();
   await expect(consent).toHaveAccessibleDescription(
-    /table names, column names and relationships from across the database/,
+    /table structures \(DDL, keys, comments, enums\).*Excludes row values and database credentials/,
   );
   await expect(settings.getByLabel('Enable this cloud provider')).not.toBeChecked();
   await expect(
@@ -98,9 +102,9 @@ test('local defaults and model choice survive cloud configuration without status
     (window as unknown as AiSettingsHost).__fieldworkTest.emitMenuAction('ai.settings'),
   );
   const settings = page.getByRole('dialog', { name: 'AI settings' });
-  await expect(settings.getByLabel('AI provider', { exact: true })).toHaveValue('local');
+  await expect(providerTab(settings, 'Local')).toHaveAttribute('aria-selected', 'true');
   await settings.getByLabel('AI local model', { exact: true }).selectOption('qwen-coder-7b');
-  await settings.getByLabel('AI provider', { exact: true }).selectOption('cloud');
+  await providerTab(settings, 'Cloud API').click();
   await settings.getByLabel('AI base URL').fill('https://fixture.example.test/v1');
   await settings.getByLabel('AI chat model').fill('fixture-chat');
   await settings.getByLabel('AI key source').selectOption('environment');
@@ -111,7 +115,7 @@ test('local defaults and model choice survive cloud configuration without status
   await settings.getByLabel('Enable this cloud provider').check();
   await settings.getByRole('button', { name: 'Save cloud settings' }).click();
   await expect(settings.getByRole('status')).toHaveText('Settings saved');
-  await settings.getByLabel('AI provider', { exact: true }).selectOption('local');
+  await providerTab(settings, 'Local').click();
   await expect(settings.getByLabel('AI local model', { exact: true })).toHaveValue('qwen-coder-7b');
   await settings.getByRole('button', { name: 'Done', exact: true }).click();
   await page.evaluate(() => {
@@ -144,7 +148,7 @@ test('fresh cloud status hydrates untouched settings while preserving unsaved ed
     (window as unknown as AiSettingsHost).__fieldworkTest.emitMenuAction('ai.settings'),
   );
   const settings = page.getByRole('dialog', { name: 'AI settings' });
-  await settings.getByLabel('AI provider', { exact: true }).selectOption('cloud');
+  await providerTab(settings, 'Cloud API').click();
   await page.evaluate(
     (value) => (window as unknown as AiSettingsHost).__fieldworkTest.setAiCloudStatus(value),
     fixtureCloud,
@@ -177,7 +181,7 @@ test('a stale settings dialog can reload and keep consent revoked in another win
   }, fixtureCloud);
   const settings = page.getByRole('dialog', { name: 'AI settings' });
   await settings.getByRole('button', { name: 'Refresh status' }).click();
-  await settings.getByLabel('AI provider', { exact: true }).selectOption('cloud');
+  await providerTab(settings, 'Cloud API').click();
   const model = settings.getByLabel('AI chat model');
   const save = settings.getByRole('button', { name: 'Save cloud settings' });
   await expect(model).toHaveValue('fixture-chat');
@@ -226,7 +230,7 @@ test('a late refresh cannot overwrite saved cloud settings or newer local model 
     (window as unknown as AiSettingsHost).__fieldworkTest.emitMenuAction('ai.settings'),
   );
   const settings = page.getByRole('dialog', { name: 'AI settings' });
-  await settings.getByLabel('AI provider', { exact: true }).selectOption('cloud');
+  await providerTab(settings, 'Cloud API').click();
   await page.evaluate(() => {
     const host = window as unknown as AiSettingsHost;
     const original = host.__TAURI_INTERNALS__.invoke;
@@ -260,7 +264,7 @@ test('a late refresh cannot overwrite saved cloud settings or newer local model 
   await page.evaluate(() => (window as unknown as AiSettingsHost).heldCloudStatus!());
   await expect(settings.getByLabel('AI chat model')).toHaveValue('newly-saved-model');
   await expect(settings.getByLabel('AI base URL')).toHaveValue('http://localhost:11434/v1');
-  await settings.getByLabel('AI provider', { exact: true }).selectOption('local');
+  await providerTab(settings, 'Local').click();
   await expect(
     settings.getByText('Ready for chat and automatic completion', { exact: true }),
   ).toBeVisible();
@@ -279,7 +283,7 @@ test('1Password settings use an empty account string and failed saves retain the
     host.__fieldworkTest.emitMenuAction('ai.settings');
   });
   const settings = page.getByRole('dialog', { name: 'AI settings' });
-  await settings.getByLabel('AI provider', { exact: true }).selectOption('cloud');
+  await providerTab(settings, 'Cloud API').click();
   await settings.getByLabel('AI base URL').fill('https://fixture.example.test/v1');
   await settings.getByLabel('AI chat model').fill('fixture-chat');
   await settings.getByLabel('AI API key').fill('synthetic-session-key');
@@ -318,7 +322,7 @@ for (const source of [
     );
     const settings = page.getByRole('dialog', { name: 'AI settings' });
     await settings.getByRole('button', { name: 'Refresh status' }).click();
-    await settings.getByLabel('AI provider', { exact: true }).selectOption('cloud');
+    await providerTab(settings, 'Cloud API').click();
     const auth = settings.getByLabel('AI key source');
     const reference = settings.getByLabel('AI secret reference');
     const consent = settings.getByLabel(
@@ -373,7 +377,7 @@ test('a session API key survives an unrelated save and can be removed from the s
   );
   const settings = page.getByRole('dialog', { name: 'AI settings' });
   await settings.getByRole('button', { name: 'Refresh status' }).click();
-  await settings.getByLabel('AI provider', { exact: true }).selectOption('cloud');
+  await providerTab(settings, 'Cloud API').click();
   const key = settings.getByLabel('AI API key');
   const save = settings.getByRole('button', { name: 'Save cloud settings' });
   await expect(key).toHaveAttribute('placeholder', 'Key is set for this session');
@@ -394,4 +398,25 @@ test('a session API key survives an unrelated save and can be removed from the s
     )
     .toBe(false);
   await expect(key).toHaveValue('');
+});
+
+test('cloud endpoint presets, completion model edits, and automatic suggestion toggle update draft state', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    (window as unknown as AiSettingsHost).__fieldworkTest.emitMenuAction('ai.settings');
+  });
+  const settings = page.getByRole('dialog', { name: 'AI settings' });
+  await providerTab(settings, 'Cloud API').click();
+  await settings.getByRole('button', { name: 'OpenAI', exact: true }).click();
+  await expect(settings.getByLabel('AI base URL')).toHaveValue('https://api.openai.com/v1');
+  await expect(settings.getByLabel('AI chat model')).toHaveValue('gpt-4.1');
+  await settings.getByLabel('AI completion model').fill('gpt-4.1-mini');
+  await expect(settings.getByLabel('AI completion model')).toHaveValue('gpt-4.1-mini');
+  const toggle = settings.getByRole('checkbox', {
+    name: 'Suggest SQL automatically while typing',
+  });
+  const before = await toggle.isChecked();
+  await toggle.click();
+  expect(await toggle.isChecked()).toBe(!before);
 });

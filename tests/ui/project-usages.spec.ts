@@ -597,3 +597,65 @@ test('background project scanning preserves the focused usage when an earlier un
   ).toHaveAttribute('title', nested);
   await noExecution(page);
 });
+
+test('Files opens project SQL files without duplicating tabs and surfaces read or refresh errors', async ({
+  page,
+}) => {
+  await chooseRightPane(page, 'Files');
+  const files = page.getByRole('complementary', { name: 'Files tool window', exact: true });
+  await files.getByRole('button', { name: 'Add SQL Folder…', exact: true }).click();
+  await files.getByRole('button', { name: `Open project SQL file ${nested}`, exact: true }).click();
+  const tabs = page.getByRole('tablist', { name: 'SQL files', exact: true }).getByRole('tab');
+  await expect(tabs).toHaveCount(3);
+  await expect(tabs.nth(2)).toHaveAttribute('title', nested);
+  await tabs.first().click();
+  await files.getByRole('button', { name: `Open project SQL file ${nested}`, exact: true }).click();
+  await expect(tabs).toHaveCount(3);
+  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: 'Close a', exact: true }).click();
+  await page.evaluate((path) => {
+    delete (window as unknown as { projectFilesFixture: FilesFixture }).projectFilesFixture.files[
+      path
+    ];
+  }, nested);
+  await files.getByRole('button', { name: `Open project SQL file ${nested}`, exact: true }).click();
+  await expect(files.getByRole('alert')).toContainText(
+    'The project SQL file was removed or is outside its configured folders.',
+  );
+  await page.evaluate(() => {
+    (window as unknown as { projectFilesFixture: FilesFixture }).projectFilesFixture.failScan =
+      true;
+  });
+  await files.getByRole('button', { name: 'Refresh SQL Folders', exact: true }).click();
+  await expect(files.getByRole('alert')).toContainText('Project SQL scan access denied.');
+  await page.evaluate(() => {
+    (window as unknown as { projectFilesFixture: FilesFixture }).projectFilesFixture.failScan =
+      false;
+  });
+  await files.getByRole('button', { name: 'Refresh SQL Folders', exact: true }).click();
+  await expect(files.getByRole('alert')).toHaveCount(0);
+  await expect(
+    files.getByRole('button', { name: `Open project SQL file ${nested}`, exact: true }),
+  ).toHaveCount(0);
+  await noExecution(page);
+});
+
+test('Find Usages surfaces folder change errors in the active dialog', async ({ page }) => {
+  await search(page);
+  await finished(page);
+  await page.evaluate(() => {
+    const host = window as unknown as {
+      __TAURI_INTERNALS__: {
+        invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+      };
+    };
+    const original = host.__TAURI_INTERNALS__.invoke;
+    host.__TAURI_INTERNALS__.invoke = (command, args) =>
+      command === 'add_project_sql_folder'
+        ? Promise.reject(new Error('Could not add SQL folder.'))
+        : original(command, args);
+  });
+  await popup(page).getByRole('button', { name: 'Add SQL Folder…', exact: true }).click();
+  await expect(popup(page).getByRole('alert')).toContainText('Could not add SQL folder.');
+  await noExecution(page);
+});

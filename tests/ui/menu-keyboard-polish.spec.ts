@@ -119,6 +119,11 @@ test('nested native menus retain arrow navigation and Escape returns through eac
   await page.keyboard.press('ArrowRight');
   const fileMenu = menu.getByRole('menu', { name: 'File', exact: true });
   await expect(fileMenu.getByRole('menuitem', { name: 'New Project…', exact: true })).toBeFocused();
+  const menuBox = await menu.boundingBox();
+  const fileBox = await fileMenu.boundingBox();
+  expect(menuBox).not.toBeNull();
+  expect(fileBox).not.toBeNull();
+  expect(fileBox!.x).toBeGreaterThanOrEqual(menuBox!.x + menuBox!.width);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -129,6 +134,9 @@ test('nested native menus retain arrow navigation and Escape returns through eac
   await expect(
     recentMenu.getByRole('menuitemcheckbox', { name: 'Default', exact: true }),
   ).toBeFocused();
+  const recentBox = await recentMenu.boundingBox();
+  expect(recentBox).not.toBeNull();
+  expect(recentBox!.x).toBeGreaterThanOrEqual(fileBox!.x + fileBox!.width);
   await page.keyboard.press('Escape');
   await expect(recentMenu).toHaveCount(0);
   await expect(recent).toBeFocused();

@@ -43,7 +43,11 @@ export function PgToolsDialog({
 }: Props) {
   const restoring = mode === 'restore';
   const title = restoring ? 'Restore Database' : 'Back Up Database';
-  const dialog = useDialogFocus<HTMLFormElement>(true);
+  const dialog = useDialogFocus<HTMLFormElement>(true, {
+    onEscape: () => {
+      if (!pending.current) onClose();
+    },
+  });
   const [scope, setScope] = useState<DdlScope['kind'] | 'globals'>(initialScope.kind);
   const [jobs, setJobs] = useState(1);
   const [entries, setEntries] = useState<BackupEntry[] | null>(null);
@@ -242,15 +246,7 @@ export function PgToolsDialog({
   }
 
   return (
-    <div
-      className="modal-backdrop"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          if (!pending.current) onClose();
-        }
-      }}
-    >
+    <div className="modal-backdrop">
       <form
         ref={dialog}
         tabIndex={-1}

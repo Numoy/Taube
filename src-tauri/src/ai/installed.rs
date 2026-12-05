@@ -7,12 +7,14 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
+mod claude;
 mod codex;
 mod gemini;
 #[cfg(test)]
 mod tests;
 
 const MAX_FRAME: usize = 512 * 1024;
+const MAX_INPUT: usize = 1024 * 1024;
 const MAX_OUTPUT: usize = 256 * 1024;
 const PROTOCOL_ERROR: &str =
     "The installed assistant returned an unexpected response. Update its CLI and try again.";
@@ -202,11 +204,11 @@ pub(crate) async fn generate(
     progress: impl FnMut(&str),
 ) -> Result<String, String> {
     canceled.check()?;
-    if instructions.len().saturating_add(prompt.len()) > MAX_FRAME {
+    if instructions.len().saturating_add(prompt.len()) > MAX_INPUT {
         return Err("The selected context is too large for this assistant.".into());
     }
-    if !matches!(provider, "codex" | "gemini") {
-        return Err("Choose Codex or Google Antigravity for installed chat.".into());
+    if !matches!(provider, "codex" | "gemini" | "claude") {
+        return Err("Choose Claude Code, Codex, or Google Antigravity for installed chat.".into());
     }
     let program = detect(provider)
         .ok_or("Install the selected assistant’s command-line tool and sign in from Terminal.")?;
@@ -218,6 +220,9 @@ pub(crate) async fn generate(
     let run = async {
         match provider {
             "codex" => codex::generate(&program, work.path(), instructions, prompt, progress).await,
+            "claude" => {
+                claude::generate(&program, work.path(), instructions, prompt, progress).await
+            }
             _ => gemini::generate(&program, work.path(), instructions, prompt, progress).await,
         }
     };
@@ -226,5 +231,21 @@ pub(crate) async fn generate(
         _ = canceled.wake.notified() => Err("Operation canceled.".into()),
         _ = tokio::time::sleep(Duration::from_secs(180)) => Err("The installed assistant timed out.".into()),
         result = run => { canceled.check()?; result }
+    }
+}
+
+pub(crate) async fn check_auth(provider: &str, program: &Path) -> (Option<bool>, Option<String>) {
+    let Ok(work) = tempfile::Builder::new()
+        .prefix("birdsql-auth-")
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir_in("/tmp")
+    else {
+        return (None, None);
+    };
+    match provider {
+        "claude" => claude::auth_status(program, work.path()).await,
+        "codex" => codex::auth_status(program, work.path()).await,
+        "gemini" => (None, Some("Uses agy Terminal sign-in".into())),
+        _ => (None, None),
     }
 }

@@ -8,6 +8,7 @@ import './styles/menus-popups.css';
 import './styles/workbench-overrides.css';
 import './styles/design-tokens.css';
 import './app/workspace-design.css';
+import './app/workspace-services-design.css';
 import './grid/grid-design.css';
 import './styles/dialog-chrome.css';
 import './styles/dialog-projects-actions.css';

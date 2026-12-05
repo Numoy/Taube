@@ -282,3 +282,13 @@ test('endpoint details and SSH status remain readable within the minimum viewpor
   }
   expect(await calls(page)).toEqual({ connections: 0, queries: [] });
 });
+
+test('opening another top menu dismisses an open source selector menu', async ({ page }) => {
+  await seed(page, [profile('local', { name: 'Local development', host: '127.0.0.1' })]);
+  await page.getByRole('button', { name: 'Choose data source', exact: true }).click();
+  const sourceMenu = page.getByRole('menu', { name: 'Data source selector', exact: true });
+  await expect(sourceMenu).toBeVisible();
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await expect(sourceMenu).toHaveCount(0);
+  await expect(page.getByRole('menu', { name: 'Projects', exact: true })).toBeVisible();
+});

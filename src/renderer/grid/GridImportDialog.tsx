@@ -32,7 +32,7 @@ export function GridImportDialog({
   const [emptyAsNull, setEmptyAsNull] = useState(false);
   const [skipConfirmed, setSkipConfirmed] = useState(false);
   const [stageError, setStageError] = useState<string | null>(null);
-  const dialog = useDialogFocus<HTMLFormElement>(true);
+  const dialog = useDialogFocus<HTMLFormElement>(true, { onEscape: onClose });
   const parsed = useMemo(() => {
     try {
       return { rows: parseGridImport(preview.text, delimiter), error: '' };
@@ -86,11 +86,7 @@ export function GridImportDialog({
         aria-modal="true"
         aria-label="Import rows preview"
         onKeyDown={(event) => {
-          event.stopPropagation();
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            onClose();
-          }
+          if (event.key !== 'Escape') event.stopPropagation();
         }}
         onSubmit={(event) => {
           event.preventDefault();

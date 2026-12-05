@@ -159,5 +159,49 @@ describe('schema-aware SQL diagnostics', () => {
         extended,
       ).map((d) => d.message),
     ).toEqual(['Column “title” is ambiguous. Qualify it with “items” or “o”.']);
+
+    for (const doc of [
+      'SELECT i.id::character varying(20), i.id::numeric(10, 2) FROM items i JOIN orders o ON i.id = o.id',
+      'SELECT i.id::pg_catalog.int4 FROM items i WHERE i.id IS NOT NULL',
+      'UPDATE items SET title = lower(i.title) FROM orders o, items i WHERE i.id = o.id',
+    ])
+      expect(diagnostics(doc, extended), doc).toEqual([]);
+
+    expect(
+      diagnostics(
+        'UPDATE items SET title = lower(title) FROM orders o WHERE items.id = o.id',
+        extended,
+      ).map((d) => d.message),
+    ).toEqual(['Column “title” is ambiguous. Qualify it with “items” or “o”.']);
+
+    expect(diagnostics('SELECT title FROM items i WHERE i.id = 1 AND i.id = 2', extended)).toEqual(
+      [],
+    );
+
+    const overloadSchema: SchemaInfo = {
+      ...extended,
+      routines: [
+        {
+          schema: 'public',
+          name: 'pick_one',
+          arguments: 'only_id integer',
+          returnType: 'text',
+        },
+      ],
+    };
+    expect(diagnostics('SELECT pick_one(1, 2)', overloadSchema).map((d) => d.message)).toEqual([
+      'No loaded overload of “pick_one” accepts 2 arguments. Check its signature.',
+    ]);
+    expect(diagnostics('SELECT greatest()', overloadSchema).map((d) => d.message)).toEqual([
+      '“greatest” expects at least 1 arguments; this call has 0.',
+    ]);
+
+    for (const doc of [
+      'SELECT i.id::title FROM items i JOIN orders o ON i.id = o.id',
+      'SELECT i.id::public.title FROM items i JOIN orders o ON i.id = o.id',
+      'SELECT i.id::character varying(20)[] FROM items i JOIN orders o ON i.id = o.id',
+      'SELECT i.id::timestamp(6) with time zone FROM items i JOIN orders o ON i.id = o.id',
+    ])
+      expect(diagnostics(doc, extended), doc).toEqual([]);
   });
 });

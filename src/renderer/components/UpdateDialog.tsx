@@ -1,24 +1,16 @@
-import { useEffect, useRef } from 'react';
+import { useDialogFocus } from './useDialogFocus';
 import type { useUpdates } from './useUpdates';
 import './updates.css';
 
 export function UpdateDialog({ updates }: { updates: ReturnType<typeof useUpdates> }) {
-  const dialog = useRef<HTMLDivElement>(null);
+  const dialog = useDialogFocus<HTMLDivElement>(true, {
+    onEscape: () => {
+      if (!installing) updates.setOpen(false);
+    },
+  });
   const { status, error } = updates;
   const installing = status.phase === 'preparing' || status.phase === 'installing';
   const busy = installing || status.phase === 'checking' || status.phase === 'downloading';
-  const previous = useRef(
-    document.activeElement instanceof HTMLElement ? document.activeElement : null,
-  );
-  useEffect(() => {
-    const restore = previous.current;
-    dialog.current
-      ?.querySelector<HTMLElement>('button:not(:disabled),input:not(:disabled)')
-      ?.focus();
-    return () => {
-      if (restore?.isConnected) restore.focus();
-    };
-  }, []);
   const message = !status.enabled
     ? 'In-app updates are available in the public macOS build.'
     : {
@@ -41,30 +33,6 @@ export function UpdateDialog({ updates }: { updates: ReturnType<typeof useUpdate
         role="dialog"
         aria-modal="true"
         aria-label="BirdSQL Updates"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            if (!installing) updates.setOpen(false);
-          }
-          if (event.key === 'Tab') {
-            const controls = Array.from(
-              event.currentTarget.querySelectorAll<HTMLElement>(
-                'input:not(:disabled),button:not(:disabled)',
-              ),
-            );
-            if (!controls.length) {
-              event.preventDefault();
-              event.currentTarget.focus();
-            } else if (event.shiftKey && document.activeElement === controls[0]) {
-              event.preventDefault();
-              controls.at(-1)?.focus();
-            } else if (!event.shiftKey && document.activeElement === controls.at(-1)) {
-              event.preventDefault();
-              controls[0]?.focus();
-            }
-          }
-        }}
       >
         <div className="update-header">
           <h2>BirdSQL Updates</h2>

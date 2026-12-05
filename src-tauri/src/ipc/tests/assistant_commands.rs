@@ -165,3 +165,171 @@ fn query_generation_rejects_disconnected_schema_and_missing_fix_diagnostics_befo
     request["tables"] = json!([]);
     assert_eq!(error(&request), "Choose a supported local model.");
 }
+
+#[test]
+fn installed_assistant_commands_share_grants_and_reject_stale_revisions() {
+    let directory = tempfile::tempdir().unwrap();
+    let instance = app(directory.path());
+    let first = window(&instance, "main");
+    let second = window(&instance, "project-installed");
+
+    let initial = invoke(&first, "installed_assistant_status", json!({})).unwrap();
+    assert_eq!(initial["revision"], 0);
+    assert_eq!(initial["providers"].as_array().unwrap().len(), 3);
+
+    let saved = invoke(
+        &first,
+        "configure_installed_assistant",
+        json!({"provider":"claude","approved":true,"expectedRevision":0}),
+    )
+    .unwrap();
+    assert_eq!(saved["revision"], 1);
+    let claude = saved["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == "claude")
+        .unwrap();
+    assert_eq!(claude["approved"], true);
+
+    assert_eq!(
+        invoke(&second, "installed_assistant_status", json!({})).unwrap(),
+        saved
+    );
+
+    let stale = invoke(
+        &second,
+        "configure_installed_assistant",
+        json!({"provider":"claude","approved":false,"expectedRevision":0}),
+    )
+    .unwrap_err();
+    assert!(
+        stale
+            .as_str()
+            .unwrap()
+            .contains("changed in another window"),
+        "{stale}"
+    );
+}
+
+#[test]
+fn ai_chat_dispatches_local_and_cloud_external_modes() {
+    let directory = tempfile::tempdir().unwrap();
+    let instance = app(directory.path());
+    let caller = window(&instance, "main");
+    invoke(&caller, "load_workspace", json!({})).unwrap();
+    let request = json!({
+        "messages":[{"role":"user","content":"Explain SELECT 1"}],
+        "currentSql":"SELECT 1;",
+        "selectedSql":false,
+        "errorContext":null,
+        "planContext":null,
+        "tables":[],
+        "foreignKeys":[],
+        "searchPath":["public"],
+        "connectionId":null
+    });
+
+    let local_err = invoke(
+        &caller,
+        "ai_chat",
+        json!({
+            "requestId":"chat-local-01",
+            "provider":{"kind":"local","modelId":"unsupported-fixture-model"},
+            "request":request
+        }),
+    )
+    .unwrap_err();
+    assert_eq!(
+        local_err["message"],
+        "Choose a supported downloaded local model."
+    );
+
+    let defaults = invoke(&caller, "ai_cloud_status", json!({})).unwrap();
+    let mut config = defaults["config"].clone();
+    config["baseUrl"] = json!("https://ai.invalid/v1");
+    config["model"] = json!("fixture-sql");
+    config["enabled"] = json!(true);
+    config["approvedForSqlSchema"] = json!(true);
+    invoke(
+        &caller,
+        "configure_ai_cloud",
+        json!({
+            "config":config,
+            "expectedRevision":defaults["revision"],
+            "sessionApiKey":"fixture-session-key"
+        }),
+    )
+    .unwrap();
+
+    let cloud_err = invoke(
+        &caller,
+        "ai_chat",
+        json!({
+            "requestId":"chat-cloud-01",
+            "provider":{"kind":"cloud"},
+            "request":request
+        }),
+    )
+    .unwrap_err();
+    assert!(
+        cloud_err["message"].is_string(),
+        "unexpected cloud error shape: {cloud_err}"
+    );
+
+    let installed_err = invoke(
+        &caller,
+        "ai_chat",
+        json!({
+            "requestId":"chat-installed-01",
+            "provider":{"kind":"installed","provider":"claude","revision":99},
+            "request":request
+        }),
+    )
+    .unwrap_err();
+    assert!(
+        installed_err["message"]
+            .as_str()
+            .unwrap()
+            .contains("Review and approve this installed assistant"),
+        "{installed_err}"
+    );
+
+    let inline_request = json!({
+        "prefix":"SELECT ",
+        "suffix":"",
+        "tables":[],
+        "foreignKeys":[],
+        "searchPath":["public"],
+        "connectionId":null
+    });
+    let inline_installed_err = invoke(
+        &caller,
+        "ai_inline",
+        json!({
+            "requestId":"inline-installed-01",
+            "provider":{"kind":"installed","provider":"claude","revision":0},
+            "request":inline_request
+        }),
+    )
+    .unwrap_err();
+    assert_eq!(
+        inline_installed_err["message"],
+        "Installed assistants are available for explicit chat requests only."
+    );
+
+    let inline_cloud_err = invoke(
+        &caller,
+        "ai_inline",
+        json!({
+            "requestId":"inline-cloud-01",
+            "provider":{"kind":"cloud"},
+            "request":inline_request
+        }),
+    )
+    .unwrap_err();
+    assert!(
+        inline_cloud_err["message"].is_string(),
+        "unexpected inline cloud error shape: {inline_cloud_err}"
+    );
+}

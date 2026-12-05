@@ -280,7 +280,7 @@
 .native-main-menu .action-menu {
   margin: 0;
 }
-.native-main-menu .menu-popup {
+.native-main-menu .action-menu > .menu-popup {
   left: 0;
   right: auto;
 }

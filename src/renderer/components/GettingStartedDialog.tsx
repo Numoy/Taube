@@ -15,7 +15,7 @@ export function GettingStarted({
   onAiSettings,
   onClose,
 }: GettingStartedProps) {
-  const dialog = useDialogFocus<HTMLElement>(true);
+  const dialog = useDialogFocus<HTMLElement>(true, { onEscape: onClose });
   return (
     <div className="modal-backdrop">
       <section
@@ -26,13 +26,6 @@ export function GettingStarted({
         aria-modal="true"
         aria-labelledby="getting-started-title"
         aria-describedby="getting-started-description"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            onClose();
-          }
-        }}
       >
         <header className="getting-started-header">
           <div>

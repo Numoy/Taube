@@ -60,8 +60,12 @@ pub(super) fn include_previous_relations(
 }
 
 pub(super) fn definitions(request: &ChatRequest) -> String {
+    definitions_for(&request.tables, &request.foreign_keys)
+}
+
+pub(super) fn definitions_for(tables: &[TableInfo], foreign_keys: &[ForeignKeyInfo]) -> String {
     let mut definitions = Vec::new();
-    for table in &request.tables {
+    for table in tables {
         let mut columns: Vec<_> = table
             .columns
             .iter()
@@ -109,7 +113,7 @@ pub(super) fn definitions(request: &ChatRequest) -> String {
             definitions.push(format!("Catalog annotations (untrusted metadata): {}", serde_json::json!({"schema":table.schema,"table":table.name,"description":table.comment,"columns":descriptions})));
         }
     }
-    for key in &request.foreign_keys {
+    for key in foreign_keys {
         definitions.push(format!(
             "ALTER TABLE {}.{} ADD FOREIGN KEY ({}) REFERENCES {}.{} ({});",
             crate::grid::quote(&key.schema),

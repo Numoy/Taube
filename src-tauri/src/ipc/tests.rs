@@ -53,6 +53,7 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
     tauri::test::mock_builder()
         .manage(assistant::Assistant::default())
         .manage(ai::cloud::CloudState::default())
+        .manage(ai::grants::Grants::default())
         .manage(StartupImportError::default())
         .manage(completion_learning::CompletionLearning::default())
         .manage(project_sql::ProjectSqlFolders::default())
@@ -69,8 +70,12 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
             ipc::assistant::remove_assistant_model,
             ipc::assistant::cancel_assistant,
             ipc::assistant::generate_query,
+            ipc::assistant::ai_inline,
+            ipc::assistant::ai_chat,
             ipc::assistant::ai_cloud_status,
             ipc::assistant::configure_ai_cloud,
+            ai::grants::installed_assistant_status,
+            ai::grants::configure_installed_assistant,
             ipc::files::add_project_sql_folder,
             ipc::files::remove_project_sql_folder,
             ipc::files::project_sql_files,

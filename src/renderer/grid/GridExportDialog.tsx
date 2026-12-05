@@ -43,7 +43,11 @@ export function GridExportDialog({
   const background = useRef(false);
   const cancelRef = useRef(onCancel);
   cancelRef.current = onCancel;
-  const dialog = useDialogFocus<HTMLFormElement>(true);
+  const dialog = useDialogFocus<HTMLFormElement>(true, {
+    onEscape: () => {
+      if (!active) onClose();
+    },
+  });
   useEffect(
     () => () => {
       if (activeRef.current && !background.current)
@@ -97,11 +101,7 @@ export function GridExportDialog({
         aria-modal="true"
         aria-label="Export query results"
         onKeyDown={(event) => {
-          event.stopPropagation();
-          if (event.key === 'Escape' && !active) {
-            event.preventDefault();
-            onClose();
-          }
+          if (event.key !== 'Escape') event.stopPropagation();
         }}
         onSubmit={(event) => {
           event.preventDefault();

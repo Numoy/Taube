@@ -1,5 +1,4 @@
 pub mod chat;
-pub(crate) mod claude;
 pub(crate) mod cloud;
 pub(crate) mod grants;
 pub(crate) mod inspection;
@@ -88,6 +87,8 @@ pub struct ChatRequest {
     pub messages: Vec<ChatMessage>,
     #[serde(default)]
     pub previous_relations: Vec<crate::database::CatalogRelation>,
+    #[serde(default)]
+    pub pinned_relations: Vec<crate::database::CatalogRelation>,
     pub current_sql: String,
     pub selected_sql: bool,
     pub error_context: Option<String>,
@@ -119,8 +120,8 @@ struct ChatDelta {
     phase: Option<chat::ChatPhase>,
 }
 
-fn check_connection(
-    app: &tauri::AppHandle,
+fn check_connection<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
     owner: &str,
     id: &Option<String>,
 ) -> Result<Option<std::sync::Arc<crate::database::DatabaseService>>, AppError> {
@@ -146,8 +147,8 @@ struct InferenceOptions {
     history: Vec<ChatMessage>,
 }
 
-fn emit_chat(
-    app: &tauri::AppHandle,
+fn emit_chat<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
     owner: &str,
     id: &str,
     phase: Option<crate::ai::chat::ChatPhase>,
@@ -164,8 +165,8 @@ fn emit_chat(
     );
 }
 
-async fn infer(
-    app: &tauri::AppHandle,
+async fn infer<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
     owner: &str,
     request_id: &str,
     provider: Provider,
@@ -260,8 +261,8 @@ async fn infer(
     }
 }
 
-pub async fn inline(
-    app: tauri::AppHandle,
+pub async fn inline<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     owner: String,
     id: String,
     provider: Provider,
@@ -324,8 +325,8 @@ pub async fn inline(
     })
 }
 
-pub async fn chat(
-    app: tauri::AppHandle,
+pub async fn chat<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     owner: String,
     id: String,
     provider: Provider,
@@ -338,14 +339,6 @@ pub async fn chat(
         None
     };
     let installed_approval = match provider {
-        Provider::Installed {
-            provider: crate::ai::grants::Agent::Claude,
-            ..
-        } => {
-            return Err(AppError::message(
-                "Start Claude Code directly from its chat panel.",
-            ));
-        }
         Provider::Installed { provider, revision } => Some(
             crate::ai::grants::subscribe(&app, provider, revision).map_err(AppError::message)?,
         ),
@@ -359,9 +352,15 @@ pub async fn chat(
         .map_err(AppError::message)?
         .ok_or_else(|| AppError::message("The assistant is busy."))?;
     let history = request.messages[..request.messages.len() - 1].to_vec();
-    let response = crate::ai::chat::run(
+    let mode = if matches!(provider, Provider::Local { .. }) {
+        crate::ai::chat::ChatMode::Local
+    } else {
+        crate::ai::chat::ChatMode::External
+    };
+    let response = crate::ai::chat::run_with_mode(
         request,
         database.as_deref(),
+        mode,
         &job.cancellation,
         |pass, prompt, started| {
             infer(

@@ -117,7 +117,7 @@ for (const width of [900, 1380])
       }
       await menuAction(page, 'ai.settings');
       dialog = page.getByRole('dialog', { name: 'AI settings', exact: true });
-      await dialog.getByLabel('AI provider', { exact: true }).selectOption('cloud');
+      await dialog.getByRole('tab', { name: /Cloud API/ }).click();
       await capture(page, dialog, `ai-cloud-${width}-${theme}`);
       await page.keyboard.press('Escape');
       await page.evaluate(() => {

@@ -20,7 +20,7 @@ The screenshot uses a sample database. The selected query has run, and the edite
 
 ## Development
 
-The 0.3.7 source adds installed Codex and Google Antigravity as SQL chat providers. You can review which SQL and schema information will go to the selected provider before sending. Claude Code opens an interactive terminal in the chat panel. [0.3.7 release notes](docs/releases/0.3.7.txt) · [Assistant sharing settings](docs/AI_WORKSPACE.md#chat-with-an-installed-assistant)
+The source supports installed Claude Code, OpenAI Codex and Google Antigravity as SQL chat providers. You can review which SQL and schema information will go to the selected provider before sending and pin table structures for external chat. [Assistant sharing settings](docs/AI_WORKSPACE.md#chat-with-an-installed-assistant)
 
 The desktop shell and PostgreSQL backend use Rust and Tauri. The editor uses React and CodeMirror. Follow the macOS setup guide to select Node 24, the pinned Yarn and Rust toolchains, and PostgreSQL 17. Then run these commands from the checkout. [macOS setup](docs/NEW_MAC.md)
 

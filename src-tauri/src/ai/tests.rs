@@ -295,6 +295,16 @@ fn requests_reject_unbounded_context_and_secret_or_result_fields() {
     assert!(inline_prompt(&request).is_err());
     let chat = serde_json::json!({"messages":[{"role":"user","content":"Explain this"}],"currentSql":"SELECT 1;","selectedSql":false,"errorContext":null,"planContext":null,"tables":[],"foreignKeys":[],"searchPath":[],"connectionId":null});
     assert!(chat_prompt(&serde_json::from_value(chat.clone()).unwrap()).is_ok());
+    let mut invalid_pinned: ChatRequest = serde_json::from_value(chat.clone()).unwrap();
+    invalid_pinned.pinned_relations = vec![crate::database::CatalogRelation {
+        schema: String::new(),
+        name: "customers".into(),
+    }];
+    assert!(
+        chat_prompt(&invalid_pinned)
+            .unwrap_err()
+            .contains("selected table references")
+    );
     let mut unknown = chat.clone();
     unknown["rows"] = serde_json::json!(["secret"]);
     assert!(serde_json::from_value::<ChatRequest>(unknown).is_err());

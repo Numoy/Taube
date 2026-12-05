@@ -5,42 +5,30 @@ import type { ExecutionRequest } from './useQueryActions';
 import { useBackgroundJobs } from './useBackgroundJobs';
 import { usePreferences } from '../components/usePreferences';
 import type { QueryPlanDocument } from '../editor/queryPlan';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  ConnectionConfig,
-  TableInfo,
-  ImportedSource,
-  ProjectWorkspace,
-  ProjectSchemaCache,
-} from '../../shared/types';
+import { useEffect, useRef, useState } from 'react';
+import type { ImportedSource, ProjectWorkspace } from '../../shared/types';
 import { CompletionLearningStore } from '../editor/completionLearning';
-import { useDialogFocus } from '../components/useDialogFocus';
 import type { DdlScope } from '../../shared/types';
-import { CatalogRequestQueue } from '../explorer/catalogCache';
 import type { EditorHandle, EditorSession } from '../editor/Editor';
 import { api } from '../api';
 import { consoleSessionKey, sessionHasWork, useConsoleSessions } from './consoleSessions';
 import { newTab, type WorkspaceTab as Tab } from './workspaceTab';
 import { useWorkbenchLayout } from './useWorkbenchLayout';
-import { matchesSessionIdentity, serverIdentity } from '../connections/connectionIdentity';
 import { isTauri } from '@tauri-apps/api/core';
-import { EditorState } from '@codemirror/state';
-import { PostgreSQL, sql } from '@codemirror/lang-sql';
-import { useSourceCredentials } from '../connections/useSourceCredentials';
-import { describeRunAction, sqlOutline, type RunTargetHint } from '../editor/sqlStatements';
+import { describeRunAction, type RunTargetHint } from '../editor/sqlStatements';
 import { listen } from '@tauri-apps/api/event';
 import type { GridSession } from '../grid/EditableGrid';
-import { coldPinnedResults, orderedPinnedRecipes } from '../grid/pinnedResults';
-import { recoverGridEdits } from '../grid/gridRecovery';
-import type { ResultExportProgress, CatalogLoadRequest } from '../../shared/types';
-import { defaultConnection, type AssistantContext, type SourceRequest } from './workbenchActions';
+import type { ResultExportProgress } from '../../shared/types';
+import type { AssistantContext } from './workbenchActions';
+import { createColdSessionTab, type ResultTabSelection } from './workbenchSnapshot';
+import { useWorkbenchDerivedState } from './useWorkbenchDerivedState';
+import { useWorkbenchSourcesState } from './useWorkbenchSourcesState';
 
 export function useWorkbenchState() {
   const [gettingStartedEligibleAtStartup] = useState(() => gettingStartedEligible(localStorage));
   const gettingStartedChecked = useRef(false);
   const [gettingStartedOpen, setGettingStartedOpen] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
-  const [managerInitialTab, setManagerInitialTab] = useState<'general' | 'import'>('general');
   const ai = useAiWorkspace();
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [aiChatBusy, setAiChatBusy] = useState(false);
@@ -116,36 +104,10 @@ export function useWorkbenchState() {
     [...databaseSessions.current.values()].some((session) => session.busy);
   const tabRunning = (tab: Tab) =>
     databaseSessions.current.get(consoleSessionKey(tab))?.running === tab.id;
-  const [schemaCache, setSchemaCache] = useState<Record<string, ProjectSchemaCache>>({});
-  const schemaCacheRef = useRef(schemaCache);
-  schemaCacheRef.current = schemaCache;
-  const catalogRequests = useRef(new CatalogRequestQueue());
-  const catalogVersions = useRef(new Map<string, number>());
-  const [catalogLoading, setCatalogLoading] = useState<
-    Record<string, { sourceId: string; request: CatalogLoadRequest }>
-  >({});
-  const [catalogErrors, setCatalogErrors] = useState<
-    Record<string, { sourceId: string; message: string }>
-  >({});
-  const sourceMutation = useRef(false);
-  const [sourceSaving, setSourceSaving] = useState(false);
-  const [sourceErrors, setSourceErrors] = useState<Record<string, string>>({});
-  const sourceLoads = useRef(new Set<string>());
-  const [loadingSources, setLoadingSources] = useState<string[]>([]);
   const projectGeneration = useRef(0);
-  const pendingSourceRequest = useRef<SourceRequest | null>(null);
-  const [sourceCredentials, setSourceCredentials] = useState<{
-    sourceId: string;
-    kind: SourceRequest['kind'] | 'execute';
-    error: string;
-    table?: TableInfo;
-  } | null>(null);
-  const [modal, setModal] = useState(false);
-  const [config, setConfig] = useState<ConnectionConfig>(defaultConnection);
-  const [profiles, setProfiles] = useState<ImportedSource[]>([]);
-  const [managerId, setManagerId] = useState<string | null>(null);
-  const profilesRef = useRef<ImportedSource[]>([]);
-  const managerRequest = useRef(0);
+  const [statusError, setStatusError] = useState('');
+  const sourcesState = useWorkbenchSourcesState({ projectGeneration, setStatusError });
+  const { schemaCache, profiles } = sourcesState;
   const { preferences, preferencesError, updatePreferences, resetPreferences } = usePreferences();
   const theme = preferences.theme;
   const setTheme = (value: 'dark' | 'light') => updatePreferences({ theme: value });
@@ -173,28 +135,6 @@ export function useWorkbenchState() {
   } | null>(null);
   const [showMonitor, setShowMonitor] = useState(false);
   const [serviceOutput, setServiceOutput] = useState(false);
-  const [connectError, setConnectError] = useState('');
-  const [sshHostKey, setSshHostKey] = useState<{
-    host: string;
-    port: number;
-    fingerprint: string;
-  } | null>(null);
-  const [statusError, setStatusError] = useState('');
-  const {
-    loadingCredentials,
-    resetCredentials,
-    invalidateCredentials,
-    ensureCredentials,
-    storeCredentials,
-    rememberedCredentials,
-    savedProfileConfig,
-    sourceConfig,
-    importProfileCredentials,
-    importDataGripCredentials,
-  } = useSourceCredentials(profilesRef, projectGeneration, (message) => {
-    setConnectError(message);
-    setStatusError(message);
-  });
   const [history, setHistory] = useState<{ sql: string; time: string; duration: number }[]>([]);
   const [cursor, setCursor] = useState({ line: 1, column: 1, selected: false });
   const [runHint, setRunHint] = useState<{
@@ -219,7 +159,7 @@ export function useWorkbenchState() {
   } = describeRunAction(currentHint, cursor.selected, preferences.executionBehavior);
   const hasRunnableDocument = !!active?.sql.trim() && !active.definition;
   const [statementIndex, setStatementIndex] = useState(0);
-  const resultSelections = useRef(new Map<string, { output: boolean; index: number }>());
+  const resultSelections = useRef(new Map<string, ResultTabSelection>());
   const gridSessions = useRef(new Map<string, GridSession>());
   const [gridRevision, setGridRevision] = useState(0);
   const [recoveryTabId, setRecoveryTabId] = useState<string | null>(null);
@@ -354,41 +294,19 @@ export function useWorkbenchState() {
     setTabs(next);
   }
   function coldSessionTab(tab: Tab, preserveRows = false): Tab {
-    const cold = coldPinnedResults(orderedPinnedRecipes(tab));
-    if (preserveRows && tab.result)
-      return {
-        ...tab,
-        result: {
-          ...tab.result,
-          statements: tab.result.statements.map((statement) => ({
-            ...statement,
-            edit: null,
-            page: null,
-            exportToken: null,
-            exportUnavailableReason: 'This result belongs to a previous connection.',
-            readOnlyReason:
-              'This result belongs to a previous connection. Run this query again to edit, sort, or page.',
-          })),
-        },
-        resultIds: tab.result.statements.map(() => `local:${crypto.randomUUID()}`),
-        retainedResults: tab.result.statements.map((_, index) => index),
-        coldResultRecipes: cold.coldResultRecipes,
-        error: null,
-        resultSql: null,
-        restoreErrors: {},
-      };
-    const selection = resultSelections.current.get(tab.id) ?? { output: false, index: 0 };
-    const recipeId = tab.resultRecipeIds?.[selection.index];
-    const next = {
-      output: selection.output || !cold.result,
-      index: Math.max(0, cold.resultRecipeIds.indexOf(recipeId ?? '')),
-    };
-    resultSelections.current.set(tab.id, next);
-    if (tab.id === currentId.current) {
-      setStatementIndex(next.index);
-      setServiceOutput(next.output);
+    const { tab: nextTab, nextSelection } = createColdSessionTab(
+      tab,
+      preserveRows,
+      resultSelections.current.get(tab.id),
+    );
+    if (nextSelection) {
+      resultSelections.current.set(tab.id, nextSelection);
+      if (tab.id === currentId.current) {
+        setStatementIndex(nextSelection.index);
+        setServiceOutput(nextSelection.output);
+      }
     }
-    return { ...tab, ...cold, error: null, resultSql: null, restoreErrors: {} };
+    return nextTab;
   }
   function clearSessionResults(items: Tab[], preserveRows = false) {
     for (const key of gridSessions.current.keys())
@@ -413,10 +331,6 @@ export function useWorkbenchState() {
   const [projectDialog, setProjectDialog] = useState<
     'new' | 'rename' | 'remove' | 'open' | 'manage' | null
   >(null);
-  const gotoDialog = useDialogFocus<HTMLFormElement>(gotoPosition !== null);
-  const actionDialog = useDialogFocus<HTMLElement>(findAction);
-  const unsavedDialog = useDialogFocus<HTMLElement>(!!unsavedTab);
-  const aboutDialog = useDialogFocus<HTMLElement>(about);
   const [fileBusy, setFileBusy] = useState(false);
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
@@ -426,66 +340,7 @@ export function useWorkbenchState() {
   const editorStates = useRef(new Map<string, EditorSession>());
   const nextTabNumber = useRef(2);
   const menuHandler = useRef<(id: string) => void>(() => {});
-  const selectedSourceId = active?.dataSourceId ?? null;
-  const selectedConnectionConfig = profiles.find(
-    (source) => source.id === selectedSourceId,
-  )?.config;
-  const schemaTargetLabel =
-    active?.schemaName ?? (selectedConnectionConfig?.searchPath?.trim() || 'Connection default');
-  const contextConnectionConfig = selectedConnectionConfig
-    ? {
-        ...selectedConnectionConfig,
-        readOnly:
-          connection && profileId === selectedSourceId
-            ? (connection.readOnly ?? false)
-            : selectedConnectionConfig.readOnly,
-      }
-    : undefined;
-  const sourceMetadata = useMemo(
-    () =>
-      Object.fromEntries(
-        profiles.flatMap((profile) => {
-          const cached = schemaCache[profile.id];
-          return matchesSessionIdentity(cached?.target, profile.config)
-            ? [[profile.id, cached.schema]]
-            : [];
-        }),
-      ),
-    [profiles, schemaCache],
-  );
-  const savedSessionSource = profiles.find((profile) => profile.id === profileId);
   const currentSessionConfig = databaseSession.targetConfig();
-  const validSessionSource =
-    !!savedSessionSource &&
-    !!currentSessionConfig &&
-    serverIdentity(savedSessionSource.config) === serverIdentity(currentSessionConfig);
-  const displayProfileId = validSessionSource ? profileId : null;
-  const cachedMetadata = selectedSourceId ? (sourceMetadata[selectedSourceId] ?? null) : null;
-  const selectedBaseMetadata =
-    cachedMetadata ??
-    (connection && validSessionSource && profileId === selectedSourceId ? metadata : null);
-  const selectedMetadata = useMemo(
-    () =>
-      selectedBaseMetadata
-        ? {
-            ...selectedBaseMetadata,
-            searchPath: active?.schemaName
-              ? [active.schemaName]
-              : connection && validSessionSource && profileId === selectedSourceId
-                ? (metadata?.searchPath ?? selectedBaseMetadata.searchPath)
-                : selectedBaseMetadata.searchPath,
-          }
-        : null,
-    [
-      selectedBaseMetadata,
-      active?.schemaName,
-      connection,
-      validSessionSource,
-      profileId,
-      selectedSourceId,
-      metadata?.searchPath,
-    ],
-  );
   const currentId = useRef(active?.id ?? '');
   currentId.current = active?.id ?? '';
   useEffect(() => {
@@ -496,122 +351,41 @@ export function useWorkbenchState() {
         ?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
         ?.focus();
   }, [active?.id]);
-  const activeOutlineSql = rightPanel === 'structure' && active ? active.sql : null;
-  const outline = useMemo(
-    () =>
-      activeOutlineSql !== null
-        ? sqlOutline(
-            EditorState.create({
-              doc: activeOutlineSql,
-              extensions: [sql({ dialect: PostgreSQL })],
-            }),
-          )
-        : [],
-    [activeOutlineSql],
-  );
-  const visibleResults =
-    active?.result?.statements
-      .map((result, index) => ({ result, index }))
-      .filter((item) => !active.hiddenResults?.includes(item.index)) ?? [];
-  const selectedResult =
-    visibleResults.find((item) => item.index === statementIndex) ?? visibleResults[0];
-  const statement = selectedResult?.result;
-  const selectedRecipe = active?.pinnedResultRecipes?.find(
-    (recipe) => recipe.id === active.resultRecipeIds?.[selectedResult?.index ?? -1],
-  );
-  const selectedColdRecipe =
-    selectedRecipe && active?.coldResultRecipes?.includes(selectedRecipe.id)
-      ? selectedRecipe
-      : null;
-  const outputSelected = serviceOutput || !selectedResult;
-  useEffect(() => {
-    if (active)
-      resultSelections.current.set(active.id, { output: serviceOutput, index: statementIndex });
-  }, [active, serviceOutput, statementIndex]);
-  const projectSnapshot = useMemo(() => {
-    void gridRevision;
-    void databaseRevision;
-    return {
-      profiles,
-      tabs: tabs
-        .filter((tab) => !tab.definition)
-        .map((tab) => {
-          const {
-            id,
-            name,
-            sql,
-            savedSql,
-            path,
-            dataSourceId,
-            schemaName,
-            pinned,
-            databaseSessionId,
-            editorView,
-          } = tab;
-          const owner = databaseSessions.current.get(consoleSessionKey(tab));
-          const recoveredEdits = [
-            ...(tab.recoveredEdits ?? []),
-            ...(tab.result?.statements.flatMap((result, index) => {
-              const draft = result.edit && owner?.drafts.current.get(result.edit.token);
-              const recovered = draft
-                ? recoverGridEdits(
-                    result,
-                    draft,
-                    tab.resultSqls?.[index] ?? tab.resultSql ?? tab.sql,
-                  )
-                : null;
-              return recovered ? [recovered] : [];
-            }) ?? []),
-          ];
-          const pinnedResultRecipes = orderedPinnedRecipes(tab);
-          const selection =
-            tab.id === active?.id
-              ? { output: serviceOutput, index: statementIndex }
-              : resultSelections.current.get(tab.id);
-          return {
-            id,
-            name,
-            sql,
-            savedSql,
-            path,
-            dataSourceId,
-            schemaName,
-            pinned,
-            databaseSessionId,
-            editorView,
-            recoveredEdits,
-            transactionInterrupted:
-              tab.transactionInterrupted ||
-              (owner?.transactionRef.current.state !== undefined &&
-                owner.transactionRef.current.state !== 'idle'),
-            pinnedResultRecipes,
-            selectedPinnedResultId: selection?.output
-              ? null
-              : pinnedResultRecipes.find(
-                  (recipe) => recipe.id === tab.resultRecipeIds?.[selection?.index ?? 0],
-                )?.id,
-          };
-        }),
-      activeTabId:
-        (active?.definition ? tabs.find((tab) => !tab.definition)?.id : active?.id) ?? '',
-      history,
-      sidebarWidth,
-      schemaCache,
-    };
-  }, [
-    profiles,
+  const {
+    selectedSourceId,
+    selectedConnectionConfig,
+    schemaTargetLabel,
+    contextConnectionConfig,
+    sourceMetadata,
+    validSessionSource,
+    displayProfileId,
+    selectedMetadata,
+    outline,
+    visibleResults,
+    selectedResult,
+    statement,
+    selectedColdRecipe,
+    outputSelected,
+    projectSnapshot,
+  } = useWorkbenchDerivedState({
+    active,
     tabs,
-    active?.id,
-    history,
-    sidebarWidth,
+    profiles,
     schemaCache,
-    serviceOutput,
+    profileId,
+    connection,
+    metadata,
+    currentSessionConfig,
+    rightPanel,
     statementIndex,
+    serviceOutput,
+    resultSelections,
+    databaseSessions,
     gridRevision,
     databaseRevision,
-    active?.definition,
-    databaseSessions,
-  ]);
+    history,
+    sidebarWidth,
+  });
 
   return {
     editor: {
@@ -694,53 +468,8 @@ export function useWorkbenchState() {
       validSessionSource,
     },
     sources: {
-      managerInitialTab,
-      setManagerInitialTab,
+      ...sourcesState,
       selectedMetadata,
-      schemaCache,
-      setSchemaCache,
-      schemaCacheRef,
-      catalogRequests,
-      catalogVersions,
-      catalogLoading,
-      setCatalogLoading,
-      catalogErrors,
-      setCatalogErrors,
-      sourceMutation,
-      sourceSaving,
-      setSourceSaving,
-      sourceErrors,
-      setSourceErrors,
-      sourceLoads,
-      loadingSources,
-      setLoadingSources,
-      pendingSourceRequest,
-      sourceCredentials,
-      setSourceCredentials,
-      modal,
-      setModal,
-      config,
-      setConfig,
-      profiles,
-      setProfiles,
-      managerId,
-      setManagerId,
-      profilesRef,
-      managerRequest,
-      connectError,
-      setConnectError,
-      sshHostKey,
-      setSshHostKey,
-      loadingCredentials,
-      resetCredentials,
-      invalidateCredentials,
-      ensureCredentials,
-      storeCredentials,
-      rememberedCredentials,
-      savedProfileConfig,
-      sourceConfig,
-      importProfileCredentials,
-      importDataGripCredentials,
       selectedSourceId,
       selectedConnectionConfig,
       schemaTargetLabel,
@@ -878,10 +607,6 @@ export function useWorkbenchState() {
       setSourceMenu,
       renameDialog,
       setRenameDialog,
-      gotoDialog,
-      actionDialog,
-      unsavedDialog,
-      aboutDialog,
       menuHandler,
       gotoPosition,
       setGotoPosition,

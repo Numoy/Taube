@@ -184,6 +184,7 @@ async fn real_local_chat_compares_profile_rank_with_latest_completed_training() 
     service.execute(SCHEMA_SQL.into()).await.unwrap();
     let mut request = ChatRequest {
         previous_relations: vec![],
+        pinned_relations: vec![],
         messages: vec![ChatMessage {
             role: MessageRole::User,
             content: "please create query to get all users that improve there general rank bei 10"

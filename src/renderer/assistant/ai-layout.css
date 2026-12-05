@@ -1,0 +1,53 @@
+.ai-inline-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--muted);
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.ai-inline-status:hover {
+  background: var(--hover);
+  color: var(--strong);
+}
+.ai-inline-status[data-state='suggestion'] {
+  color: var(--strong);
+}
+.ai-panel-slot {
+  flex-shrink: 0;
+  display: flex;
+  min-width: 280px;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--border-soft);
+}
+.ai-panel-slot[hidden] {
+  display: none;
+}
+.ai-panel-slot > * {
+  flex: 1;
+  min-width: 0;
+}
+.ai-divider {
+  flex: 0 0 4px;
+  cursor: col-resize;
+  background: var(--border-soft);
+  touch-action: none;
+}
+.ai-divider:hover,
+.ai-divider:focus-visible {
+  background: var(--accent);
+}
+.workspace-top:has(> .ai-panel-slot:not([hidden])) > .sidebar {
+  max-width: calc(100% - var(--ai-panel-width) - 330px);
+}
+@container (max-width: 520px) {
+  .ai-inline-status > span {
+    max-width: 92px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

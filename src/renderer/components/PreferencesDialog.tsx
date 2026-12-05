@@ -21,7 +21,7 @@ export function PreferencesDialog({
   completion,
   onClose,
 }: Props) {
-  const dialog = useDialogFocus<HTMLDivElement>(true);
+  const dialog = useDialogFocus<HTMLDivElement>(true, { onEscape: onClose });
   const [section, setSection] = useState<'workspace' | 'completion' | 'shortcuts'>('workspace');
   const [fontSizeDraft, setFontSizeDraft] = useState<string | null>(null);
   function changeFontSize(text: string) {
@@ -38,13 +38,6 @@ export function PreferencesDialog({
         aria-modal="true"
         aria-label="Preferences"
         className="preferences-dialog"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            onClose();
-          }
-        }}
       >
         <header>
           <div>

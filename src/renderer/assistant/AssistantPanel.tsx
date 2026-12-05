@@ -1,21 +1,28 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUp,
   ArrowUpRight,
   Braces,
+  Check,
   CircleStop,
+  Copy,
+  Database,
+  Eye,
   FileCode2,
   ListTree,
   LoaderCircle,
   Plus,
+  RefreshCw,
   Settings2,
   Sparkles,
   Wrench,
   X,
 } from 'lucide-react';
-import type { AiChatRequest, AiChatResponse, AiProvider } from '../../shared/ai';
+import type { AiProvider, AiProviderChoice, InstalledAssistantId } from '../../shared/ai';
 import { api } from '../api';
+import { AssistantContextPicker } from './AssistantContextPicker';
+import { AssistantProviderMenu, type ProviderMenuOption } from './AssistantProviderMenu';
 import { AssistantSources } from './AssistantSources';
 import { AssistantMessage } from './AssistantMessage';
 import type { AssistantReference } from './assistantReferences';
@@ -23,25 +30,20 @@ import {
   AssistantContextPreview,
   AssistantProposal,
   CapturedContext,
-  chatPlanAttachment,
   phaseLabels,
 } from './AssistantPanelSections';
-import {
-  appendAssistantTurn,
-  prepareAssistantConversation,
-  assistantResponseProse,
-  emptyAssistantConversation,
-  updateAssistantTurn,
-  type AssistantConversation,
-  type AssistantConversationTurn,
-  type AssistantPanelContext,
-} from './assistantConversation';
+import { useAssistantSession } from './useAssistantSession';
+import type { AssistantPanelContext } from './assistantConversation';
 import './assistant-panel.css';
+import './assistant-composer.css';
 
 export type { AssistantPanelContext } from './assistantConversation';
 
-type Attachment = 'error' | 'plan';
-type DraftConversation<Target> = AssistantConversation<Target> & { starterAttachment?: Attachment };
+const loginCommands: Record<InstalledAssistantId, string> = {
+  claude: 'claude auth login',
+  codex: 'codex login',
+  gemini: 'agy',
+};
 
 export interface AssistantPanelProps<Target> {
   context: AssistantPanelContext<Target> | null;
@@ -51,12 +53,25 @@ export interface AssistantPanelProps<Target> {
     isCurrent: () => boolean,
   ): Promise<{ context: AssistantPanelContext<Target>; release?: () => Promise<void> }>;
   provider: AiProvider | null;
+  providerChoice?: AiProviderChoice;
   providerLabel: string;
+  providerOptions?: ProviderMenuOption[];
+  installedAuth?: {
+    installed: boolean;
+    approved: boolean;
+    authenticated: boolean | null;
+    authDetail: string | null;
+    binaryPath: string | null;
+  } | null;
+  authWarning?: string | null;
   recipient?: string;
   ready: boolean;
   unavailableReason?: string;
   visible: boolean;
   requestScopeKey?: string;
+  onSelectProvider?(choice: AiProviderChoice): void;
+  onAllowInstalled?(id: InstalledAssistantId): Promise<string | null>;
+  onRefreshAi?(): Promise<unknown>;
   onConfigure(): void;
   onHide(): void;
   onApply(target: Target, sql: string): string | undefined;
@@ -70,355 +85,76 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
   const {
     context,
     provider,
+    providerChoice,
     providerLabel,
+    providerOptions,
+    installedAuth,
+    authWarning,
     ready,
     unavailableReason,
     visible,
+    onSelectProvider,
+    onAllowInstalled,
+    onRefreshAi,
     onConfigure,
     onHide,
     onApply,
     onOpenConsole,
   } = props;
-  const scope = context?.scopeKey ?? '';
-  const requestScopeKey = props.requestScopeKey ?? scope;
-  const providerKey = JSON.stringify(provider);
-  const latest = useRef(props);
-  latest.current = props;
-  const [conversations, setConversations] = useState<Record<string, DraftConversation<Target>>>({});
-  const conversationsRef = useRef(conversations);
-  conversationsRef.current = conversations;
-  const [busy, setBusy] = useState(false);
-  const [canceling, setCanceling] = useState(false);
-  const [error, setError] = useState('');
-  const [completedTurnId, setCompletedTurnId] = useState<string | null>(null);
-  const pending = useRef<{
-    id: string;
-    scope: string;
-    requestScopeKey: string;
-    providerKey: string;
-    canceled: boolean;
-  } | null>(null);
-  const alive = useRef(true);
+  const [allowing, setAllowing] = useState(false);
+  const [copiedLogin, setCopiedLogin] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [inspectOpen, setInspectOpen] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
-  const followOutput = useRef(true);
-  const streamReady = useRef<Promise<void>>(Promise.resolve());
-  const conversation: DraftConversation<Target> =
-    conversations[scope] ?? emptyAssistantConversation<Target>();
-  const includeError = conversation.includeError || conversation.starterAttachment === 'error';
-  const includePlan = conversation.includePlan || conversation.starterAttachment === 'plan';
-  const planPreview = useMemo(
-    () => (includePlan ? chatPlanAttachment(context?.planContext) : null),
-    [includePlan, context?.planContext],
-  );
-  const changeConversation = useCallback(
-    (key: string, update: (current: DraftConversation<Target>) => DraftConversation<Target>) => {
-      setConversations((previous) => {
-        const next = {
-          ...previous,
-          [key]: update(previous[key] ?? emptyAssistantConversation<Target>()),
-        };
-        for (const expired of Object.keys(next)
-          .filter((item) => item !== key && item !== pending.current?.scope)
-          .slice(0, Math.max(0, Object.keys(next).length - 24)))
-          delete next[expired];
-        conversationsRef.current = next;
-        return next;
-      });
-    },
-    [],
-  );
-
-  useEffect(() => {
-    alive.current = true;
-    let stop: (() => void) | undefined;
-    streamReady.current = api
-      .onAiChatDelta((event) => {
-        const operation = pending.current;
-        if (!alive.current || !operation || operation.canceled || operation.id !== event.requestId)
-          return;
-        if (
-          latest.current.context?.scopeKey !== operation.scope ||
-          (latest.current.requestScopeKey ?? latest.current.context?.scopeKey) !==
-            operation.requestScopeKey ||
-          JSON.stringify(latest.current.provider) !== operation.providerKey
-        )
-          return;
-        changeConversation(operation.scope, (current) =>
-          updateAssistantTurn(current, operation.id, {
-            text: event.phase === 'inspect' || event.phase === 'review' ? '' : event.text,
-            ...(event.phase ? { phase: event.phase } : {}),
-          }),
-        );
-      })
-      .then((value) => {
-        if (alive.current) stop = value;
-        else value();
-      })
-      .catch(() => {
-        throw new Error('AI response streaming could not connect. Reopen BirdSQL to retry.');
-      });
-    void streamReady.current.catch(() => undefined);
-    return () => {
-      alive.current = false;
-      stop?.();
-      if (pending.current) {
-        pending.current.canceled = true;
-        void api.cancelAssistant(pending.current.id);
-      }
-      latest.current.onBusyChange?.(false);
-    };
-  }, [changeConversation]);
-
-  const cancel = useCallback(
-    async (operation = pending.current) => {
-      if (!operation || operation.canceled) return;
-      operation.canceled = true;
-      if (pending.current === operation) setCanceling(true);
-      changeConversation(operation.scope, (current) =>
-        updateAssistantTurn(current, operation.id, { state: 'canceled' }),
-      );
-      const reply = await api.cancelAssistant(operation.id);
-      if (
-        alive.current &&
-        !reply.ok &&
-        latest.current.context?.scopeKey === operation.scope &&
-        (latest.current.requestScopeKey ?? latest.current.context?.scopeKey) ===
-          operation.requestScopeKey &&
-        JSON.stringify(latest.current.provider) === operation.providerKey
-      )
-        setError(reply.error.message);
-    },
-    [changeConversation],
-  );
-
-  useEffect(() => {
-    setError('');
-    followOutput.current = true;
-    const operation = pending.current;
-    if (
-      operation &&
-      (operation.scope !== scope ||
-        operation.requestScopeKey !== requestScopeKey ||
-        operation.providerKey !== providerKey)
-    ) {
-      pending.current = null;
-      setBusy(false);
-      setCanceling(false);
-      latest.current.onBusyChange?.(false);
-      if (!operation.canceled) void cancel(operation);
-    }
-  }, [scope, providerKey, requestScopeKey, cancel]);
-
-  useEffect(() => {
-    setCompletedTurnId(null);
-  }, [visible, scope, providerKey, requestScopeKey]);
-
-  useEffect(() => {
-    if (visible && followOutput.current && transcript.current)
-      transcript.current.scrollTop = transcript.current.scrollHeight;
-  }, [conversation, visible]);
-
-  async function send() {
-    const selectedProvider = latest.current.provider;
-    if (pending.current || !latest.current.ready || !selectedProvider) return;
-    const draft = conversationsRef.current[latest.current.context?.scopeKey ?? '']?.draft ?? '';
-    let captured: AssistantPanelContext<Target> | null;
-    try {
-      captured = latest.current.getContext(draft);
-    } catch (error) {
-      setError(
-        error instanceof Error ? error.message : 'The query context changed. Try sending again.',
-      );
-      return;
-    }
-    if (!captured) {
-      setError('Open a SQL console to start a conversation.');
-      return;
-    }
-    const current: DraftConversation<Target> =
-      conversationsRef.current[captured.scopeKey] ?? emptyAssistantConversation<Target>();
-    let history: Pick<AiChatRequest, 'messages' | 'previousRelations'>;
-    try {
-      history = prepareAssistantConversation(current.turns, current.draft, captured.scopeKey);
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'The message could not be prepared.');
-      return;
-    }
-    const attachedError =
-      (current.includeError || current.starterAttachment === 'error') && !!captured.errorContext;
-    const attachedPlan =
-      (current.includePlan || current.starterAttachment === 'plan') && !!captured.planContext;
-    const planContext = attachedPlan ? chatPlanAttachment(captured.planContext) : null;
-    if (attachedPlan && !planContext) {
-      setError(
-        'This plan is too large to summarize. Clear the Plan attachment to send this message.',
-      );
-      return;
-    }
-    const snapshot = structuredClone({
-      ...captured,
-      errorContext: attachedError ? captured.errorContext : null,
-      planContext,
-    });
-    const operation = {
-      id: crypto.randomUUID(),
-      scope: snapshot.scopeKey,
-      requestScopeKey: latest.current.requestScopeKey ?? snapshot.scopeKey,
-      providerKey: JSON.stringify(latest.current.provider),
-      canceled: false,
-    };
-    pending.current = operation;
-    const prepareContext = latest.current.prepareContext;
-    const beforeSend = latest.current.onBeforeSend;
-    const isCurrent = () =>
-      alive.current &&
-      pending.current === operation &&
-      !operation.canceled &&
-      latest.current.context?.scopeKey === operation.scope &&
-      (latest.current.requestScopeKey ?? latest.current.context?.scopeKey) ===
-        operation.requestScopeKey &&
-      JSON.stringify(latest.current.provider) === operation.providerKey;
-    const markCanceled = () => {
-      if (alive.current)
-        changeConversation(operation.scope, (value) =>
-          updateAssistantTurn(value, operation.id, { state: 'canceled' }),
-        );
-    };
-    let release: (() => Promise<void>) | undefined;
-    setBusy(true);
-    setCanceling(false);
-    setError('');
-    followOutput.current = true;
-    latest.current.onBusyChange?.(true);
-    const turn: AssistantConversationTurn<Target> = {
-      id: operation.id,
-      prompt: history.messages.at(-1)!.content,
-      context: snapshot,
-      attachedError,
-      attachedPlan,
-      state: 'working',
-      text: '',
-      phase: prepareContext ? 'prepare' : 'generate',
-    };
-    changeConversation(operation.scope, (value) => ({
-      ...appendAssistantTurn(value, turn),
-      starterAttachment: undefined,
-    }));
-    const restoreFailedDraft = (message: string) =>
-      changeConversation(operation.scope, (value) => ({
-        ...updateAssistantTurn(value, operation.id, { state: 'error', error: message }),
-        draft: value.draft || turn.prompt,
-        starterAttachment: value.draft ? value.starterAttachment : current.starterAttachment,
-      }));
-    try {
-      await streamReady.current;
-      if (!isCurrent()) {
-        markCanceled();
-        return;
-      }
-      await beforeSend?.();
-      if (!isCurrent()) {
-        markCanceled();
-        return;
-      }
-      let prepared = snapshot;
-      if (prepareContext) {
-        const preparation = await prepareContext(snapshot, isCurrent);
-        release = preparation.release;
-        if (!isCurrent()) {
-          markCanceled();
-          return;
-        }
-        prepared = preparation.context;
-        changeConversation(operation.scope, (value) =>
-          updateAssistantTurn(value, operation.id, {
-            context: prepared,
-            phase: prepared.request.connectionId ? 'schema' : 'generate',
-          }),
-        );
-      }
-      const request: AiChatRequest = {
-        ...prepared.request,
-        ...history,
-        errorContext: turn.attachedError ? snapshot.errorContext : null,
-        planContext: turn.attachedPlan ? snapshot.planContext : null,
-      };
-      const reply = await api.aiChat(operation.id, selectedProvider, request);
-      if (!isCurrent()) {
-        markCanceled();
-        return;
-      }
-      if (!reply.ok) {
-        restoreFailedDraft(reply.error.message);
-        return;
-      }
-      const response: AiChatResponse = reply.value;
-      changeConversation(operation.scope, (value) =>
-        updateAssistantTurn(value, operation.id, {
-          state: 'complete',
-          text: assistantResponseProse(response.text, response.sql),
-          response,
-        }),
-      );
-      if (latest.current.visible) setCompletedTurnId(operation.id);
-    } catch (error) {
-      if (isCurrent())
-        restoreFailedDraft(
-          error instanceof Error ? error.message : 'The AI request could not be completed.',
-        );
-      else markCanceled();
-    } finally {
-      try {
-        await release?.();
-      } catch (error) {
-        if (alive.current && latest.current.context?.scopeKey === operation.scope)
-          setError(
-            error instanceof Error
-              ? error.message
-              : 'The temporary AI database connection could not close.',
-          );
-      } finally {
-        if (pending.current === operation) {
-          pending.current = null;
-          if (alive.current) {
-            setBusy(false);
-            setCanceling(false);
-            latest.current.onBusyChange?.(false);
-          }
-        }
-      }
-    }
-  }
-
-  function suggest(draft: string, attachment?: Attachment) {
-    changeConversation(scope, (current) => ({ ...current, draft, starterAttachment: attachment }));
-    composer.current?.focus();
-  }
-
-  function toggleAttachment(attachment: Attachment, checked: boolean) {
-    changeConversation(scope, (current) => ({
-      ...current,
-      [attachment === 'plan' ? 'includePlan' : 'includeError']: checked,
-      starterAttachment:
-        current.starterAttachment === attachment ? undefined : current.starterAttachment,
-    }));
-  }
-
-  function mentionTable(name: string) {
-    const draft = conversation.draft;
-    const next = `${draft}${draft && !/\s$/.test(draft) ? ' ' : ''}${name}`;
-    if (next.length > 6000) {
-      setError('Shorten your message to make room for the table name.');
-      return;
-    }
-    setError('');
-    changeConversation(scope, (current) => ({ ...current, draft: next }));
-    composer.current?.focus();
-  }
+  const resetUi = useCallback(() => {
+    setPickerOpen(false);
+    setInspectOpen(false);
+    setCopiedLogin(false);
+  }, []);
+  const beforeSendUi = useCallback(() => {
+    setPickerOpen(false);
+  }, []);
+  const {
+    alive,
+    scope,
+    conversation,
+    busy,
+    canceling,
+    error,
+    setError,
+    completedTurnId,
+    includeError,
+    includePlan,
+    pinnedRelations,
+    planPreview,
+    previousMessages,
+    changeConversation,
+    cancel,
+    send,
+    suggest,
+    toggleAttachment,
+    setPinnedTables,
+    mentionTable,
+    resetConversation,
+    followOutput,
+  } = useAssistantSession({
+    context,
+    getContext: props.getContext,
+    prepareContext: props.prepareContext,
+    provider,
+    ready,
+    visible,
+    requestScopeKey: props.requestScopeKey,
+    onBeforeSend: props.onBeforeSend,
+    onBusyChange: props.onBusyChange,
+    composer,
+    transcript,
+    onResetUi: resetUi,
+    onBeforeSendUi: beforeSendUi,
+  });
 
   const hasSql = !!context?.request.currentSql.trim();
-  const destination = provider?.kind === 'installed' ? providerLabel : 'Cloud';
   const starters = [
     ...(context?.errorContext
       ? [
@@ -470,61 +206,50 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
       : []),
   ];
 
-  const providerKind = provider?.kind;
-  const previousMessages = useMemo(() => {
-    if (
-      !providerKind ||
-      providerKind === 'local' ||
-      !conversation.draft.trim() ||
-      !conversation.turns.length
-    )
-      return [];
-    try {
-      return prepareAssistantConversation(
-        conversation.turns,
-        conversation.draft,
-        scope,
-      ).messages.slice(0, -1);
-    } catch {
-      return [];
-    }
-  }, [providerKind, conversation.draft, conversation.turns, scope]);
-
   if (!provider) return null;
-  const contextPreview = context && (
-    <AssistantContextPreview
-      context={context}
-      provider={provider}
-      providerLabel={providerLabel}
-      recipient={props.recipient}
-      includeError={includeError}
-      includePlan={includePlan}
-      planPreview={planPreview}
-      previousMessages={previousMessages}
-    />
-  );
+
+  const destination = provider.kind === 'installed' ? providerLabel : 'Cloud';
+  const statusTone: 'ready' | 'warning' | 'off' = !ready
+    ? installedAuth?.installed && (!installedAuth.approved || installedAuth.authenticated === false)
+      ? 'warning'
+      : 'off'
+    : authWarning
+      ? 'warning'
+      : 'ready';
+  const installedId = provider.kind === 'installed' ? provider.provider : null;
+  const availableTables = context?.availableTables ?? [];
+  const canInlineAllow =
+    !!installedId && !!installedAuth?.installed && !installedAuth.approved && !!onAllowInstalled;
+  const showAuthBanner = !!installedId && !!authWarning;
 
   return (
     <section className="assistant-chat" aria-label="AI chat" hidden={!visible}>
       <header className="assistant-chat-heading">
-        <Sparkles size={16} aria-hidden="true" />
+        <Sparkles size={15} aria-hidden="true" />
         <div className="assistant-chat-identity">
-          <strong>AI chat</strong>
-          <span className="assistant-chat-provider" title={providerLabel}>
-            <i className={ready ? 'ready' : ''} aria-hidden="true" />
-            {providerLabel}
-          </span>
+          {providerOptions && providerChoice && onSelectProvider ? (
+            <AssistantProviderMenu
+              choice={providerChoice}
+              label={providerLabel}
+              tone={statusTone}
+              options={providerOptions}
+              disabled={busy}
+              onSelect={onSelectProvider}
+              onConfigure={onConfigure}
+            />
+          ) : (
+            <span className="assistant-chat-provider" title={providerLabel}>
+              <i className={ready ? 'ready' : ''} aria-hidden="true" />
+              {providerLabel}
+            </span>
+          )}
         </div>
         <button
           className="icon-button"
           aria-label="New AI chat"
           title="New chat for this console"
           disabled={busy || !context}
-          onClick={() => {
-            changeConversation(scope, () => emptyAssistantConversation<Target>());
-            setError('');
-            composer.current?.focus();
-          }}
+          onClick={resetConversation}
         >
           <Plus size={15} />
         </button>
@@ -545,7 +270,6 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
           <X size={15} />
         </button>
       </header>
-      {provider.kind === 'local' && contextPreview}
       <span className="assistant-chat-completion-status" aria-live="polite" aria-atomic="true">
         {visible && completedTurnId && conversation.turns.at(-1)?.id === completedTurnId
           ? 'BirdSQL’s reply is ready in the conversation.'
@@ -603,16 +327,25 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
               <small>
                 {turn.context.documentName} ·{' '}
                 {turn.context.request.selectedSql ? 'Selected SQL' : 'Current SQL'}
-                {turn.attachedError ? ' · Error attached' : ''}
-                {turn.attachedPlan ? ' · Plan attached' : ''}
+                {turn.attachedError ? ' · Error' : ''}
+                {turn.attachedPlan ? ' · Plan' : ''}
               </small>
               <CapturedContext turn={turn} />
             </div>
             <div className="assistant-chat-answer">
-              <strong>
-                <Sparkles size={13} />
-                BirdSQL
-              </strong>
+              <div className="assistant-chat-answer-header">
+                <strong>
+                  <Sparkles size={13} />
+                  {providerLabel}
+                </strong>
+                {turn.state === 'complete' && turn.response && (
+                  <span className="assistant-chat-answer-meta">
+                    {(turn.response.elapsedMs / 1000).toFixed(1)}s
+                    {turn.response.contextTables.length > 0 &&
+                      ` · ${turn.response.contextTables.length} ${turn.response.contextTables.length === 1 ? 'table' : 'tables'}`}
+                  </span>
+                )}
+              </div>
               {turn.text && (
                 <AssistantMessage
                   text={turn.text}
@@ -668,7 +401,19 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
           </article>
         ))}
       </div>
-      {provider.kind !== 'local' && contextPreview}
+      {inspectOpen && context && (
+        <AssistantContextPreview
+          context={context}
+          provider={provider}
+          providerLabel={providerLabel}
+          recipient={props.recipient}
+          includeError={includeError}
+          includePlan={includePlan}
+          planPreview={planPreview}
+          pinnedTables={provider.kind === 'local' ? undefined : pinnedRelations}
+          previousMessages={previousMessages}
+        />
+      )}
       <form
         className="assistant-chat-composer"
         onSubmit={(event) => {
@@ -676,7 +421,75 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
           void send();
         }}
       >
-        {!ready && (
+        {canInlineAllow && (
+          <div className="assistant-chat-setup-card" role="status">
+            <p>
+              <strong>Allow {providerLabel}</strong>
+              <span>
+                Sends your SQL draft, table structures, and attached diagnostics. Result rows and
+                passwords are never sent.
+              </span>
+            </p>
+            <div className="assistant-chat-setup-actions">
+              <button
+                type="button"
+                className="primary-button"
+                disabled={allowing}
+                onClick={async () => {
+                  if (!installedId || !onAllowInstalled) return;
+                  setAllowing(true);
+                  setError('');
+                  try {
+                    const problem = await onAllowInstalled(installedId);
+                    if (problem) setError(problem);
+                  } finally {
+                    if (alive.current) setAllowing(false);
+                  }
+                }}
+              >
+                {allowing ? 'Allowing…' : `Allow ${providerLabel}`}
+              </button>
+              <button type="button" className="subtle-button" onClick={onConfigure}>
+                AI settings
+              </button>
+            </div>
+          </div>
+        )}
+        {!canInlineAllow && showAuthBanner && installedId && (
+          <div className="assistant-chat-auth-banner" role="status">
+            <div>
+              <strong>Sign in required</strong>
+              <span>{authWarning}</span>
+            </div>
+            <div className="assistant-chat-auth-actions">
+              <button
+                type="button"
+                className="subtle-button"
+                title={`Copy ${loginCommands[installedId]}`}
+                onClick={() => {
+                  void api.copyText(loginCommands[installedId]).then((reply) => {
+                    if (reply.ok) setCopiedLogin(true);
+                  });
+                }}
+              >
+                {copiedLogin ? <Check size={12} /> : <Copy size={12} />}
+                <code>{loginCommands[installedId]}</code>
+              </button>
+              {onRefreshAi && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Refresh AI status"
+                  title="Refresh status"
+                  onClick={() => void onRefreshAi()}
+                >
+                  <RefreshCw size={12} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {!canInlineAllow && !showAuthBanner && !ready && (
           <p className="assistant-chat-availability">
             {unavailableReason || 'Choose a ready model to start chatting.'}
             <button type="button" onClick={onConfigure}>
@@ -690,14 +503,56 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
           </p>
         )}
         <div className="assistant-chat-input">
+          {provider.kind !== 'local' && pickerOpen && context?.hasDataSource && (
+            <AssistantContextPicker
+              tables={availableTables}
+              selectedKeys={conversation.pinnedTables}
+              sourceName={context.sourceName}
+              onChange={setPinnedTables}
+              onClose={() => setPickerOpen(false)}
+            />
+          )}
           {context && (
             <div className="assistant-chat-attachments">
-              <span title={context.documentName}>
+              {provider.kind !== 'local' && context.hasDataSource && (
+                <div className="assistant-context-chip-group">
+                  <button
+                    type="button"
+                    className={`assistant-context-chip assistant-context-tables-chip ${pinnedRelations.length ? 'active' : ''}`}
+                    aria-label="Select table structures for AI context"
+                    aria-expanded={pickerOpen}
+                    disabled={busy}
+                    onClick={() => setPickerOpen((open) => !open)}
+                  >
+                    <Database size={12} aria-hidden="true" />
+                    <span>
+                      {pinnedRelations.length
+                        ? `${pinnedRelations.length} ${pinnedRelations.length === 1 ? 'table' : 'tables'}`
+                        : availableTables.length
+                          ? `All tables (${availableTables.length})`
+                          : 'Auto schema'}
+                    </span>
+                  </button>
+                  {pinnedRelations.length > 0 && (
+                    <button
+                      type="button"
+                      className="assistant-context-chip-clear"
+                      aria-label="Reset table context to Auto"
+                      title="Reset to Auto schema"
+                      disabled={busy}
+                      onClick={() => setPinnedTables([])}
+                    >
+                      <X size={11} />
+                    </button>
+                  )}
+                </div>
+              )}
+              <span className="assistant-context-chip" title={context.documentName}>
                 <FileCode2 size={12} aria-hidden="true" />
                 <span>{context.request.selectedSql ? 'Selection' : context.documentName}</span>
               </span>
               {context.errorContext && (
-                <label>
+                <label className={`assistant-context-chip toggle ${includeError ? 'active' : ''}`}>
                   <input
                     type="checkbox"
                     aria-label="Include database error in AI chat"
@@ -709,7 +564,7 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
                 </label>
               )}
               {context.planContext && (
-                <label>
+                <label className={`assistant-context-chip toggle ${includePlan ? 'active' : ''}`}>
                   <input
                     type="checkbox"
                     aria-label="Include query plan in AI chat"
@@ -720,6 +575,17 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
                   {planPreview && planPreview !== context.planContext ? 'Plan summary' : 'Plan'}
                 </label>
               )}
+              <button
+                type="button"
+                className={`assistant-context-chip assistant-context-inspect-chip ${inspectOpen ? 'active' : ''}`}
+                aria-label="Review what will be sent"
+                aria-expanded={inspectOpen}
+                title="Preview prompt context"
+                onClick={() => setInspectOpen((open) => !open)}
+              >
+                <Eye size={12} aria-hidden="true" />
+                <span>Inspect</span>
+              </button>
             </div>
           )}
           <textarea
@@ -748,8 +614,8 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
               {provider.kind === 'local'
                 ? 'On this Mac'
                 : context?.hasDataSource
-                  ? `${destination} receives SQL and chat. Discovery may send all table and column names.`
-                  : `${destination} receives SQL and chat.`}
+                  ? `${destination} · SQL & schema`
+                  : `${destination} · SQL & chat`}
             </span>
             <kbd aria-label="Command Return">⌘↵</kbd>
             {busy ? (
