@@ -113,6 +113,7 @@
   },
   "resolutions": {
     "appdmg/image-size": "^2.0.3",
+    "node-gyp": "patch:node-gyp@npm:13.1.0#./patches/node-gyp-tar-input.patch",
     "node-gyp/tar": "8.0.4",
     "minimatch@npm:^10.2.2": "^11.0.1",
     "minimatch@npm:^10.2.4": "^11.0.1",
