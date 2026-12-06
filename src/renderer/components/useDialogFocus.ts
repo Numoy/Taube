@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'r
 
 export const DialogOpenerContext = createContext<HTMLElement | null>(null);
 
+const activeDialogs: HTMLElement[] = [];
+
 export function useDialogOpener(): HTMLElement | null {
   return (
     useContext(DialogOpenerContext) ??
@@ -38,6 +40,8 @@ export function useDialogFocus<T extends HTMLElement>(
   useLayoutEffect(() => {
     if (!open || !dialog.current) return;
     const root = dialog.current;
+    activeDialogs.push(root);
+    const isTopmost = () => activeDialogs.at(-1) === root;
     const returnTarget =
       previous.current ??
       (document.activeElement instanceof HTMLElement && !root.contains(document.activeElement)
@@ -63,7 +67,7 @@ export function useDialogFocus<T extends HTMLElement>(
       (initial ?? controls()[0] ?? root).focus();
     }
     const trap = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab' || event.defaultPrevented) return;
+      if (!isTopmost() || event.key !== 'Tab' || event.defaultPrevented) return;
       const targetScope = scope();
       const elements = controls();
       if (!elements.length) {
@@ -88,7 +92,13 @@ export function useDialogFocus<T extends HTMLElement>(
       }
     };
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || !optionsRef.current?.onEscape) return;
+      if (
+        !isTopmost() ||
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        !optionsRef.current?.onEscape
+      )
+        return;
       event.preventDefault();
       event.stopPropagation();
       optionsRef.current.onEscape();
@@ -96,6 +106,8 @@ export function useDialogFocus<T extends HTMLElement>(
     document.addEventListener('keydown', trap, true);
     document.addEventListener('keydown', handleEscape);
     return () => {
+      const index = activeDialogs.lastIndexOf(root);
+      if (index >= 0) activeDialogs.splice(index, 1);
       document.removeEventListener('keydown', trap, true);
       document.removeEventListener('keydown', handleEscape);
       requestAnimationFrame(() => {

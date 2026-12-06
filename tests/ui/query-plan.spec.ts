@@ -96,6 +96,27 @@ test('Explain opens an estimated plan with keyboard tree navigation and raw JSON
   await expect(plan.getByRole('tabpanel', { name: 'Raw JSON' })).toContainText(
     '"Node Type": "Sort"',
   );
+  await plan.getByRole('tab', { name: 'Raw JSON', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(plan.getByRole('tab', { name: 'Compare', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.keyboard.press('Home');
+  await expect(plan.getByRole('tab', { name: 'Plan tree', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.keyboard.press('End');
+  await expect(plan.getByRole('tab', { name: 'Compare', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.keyboard.press('ArrowLeft');
+  await expect(plan.getByRole('tab', { name: 'Raw JSON', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   const queries = await page.evaluate(
     () =>
       (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
@@ -120,7 +141,7 @@ test('a saved baseline compares later measured results and labels per-loop obser
     'Shared Hit Blocks',
   );
   await plan.getByRole('tab', { name: 'Compare', exact: true }).click();
-  const comparison = plan.getByRole('tabpanel', { name: 'Plan comparison' });
+  const comparison = plan.getByRole('tabpanel', { name: 'Compare' });
   await expect(comparison).toContainText('One plan contains estimates only.');
   const cost = comparison.getByRole('row').filter({ hasText: 'Estimated total cost' });
   await expect(cost).toContainText('24');

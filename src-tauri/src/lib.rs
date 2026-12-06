@@ -207,6 +207,7 @@ pub fn run() {
         })
         .manage(project_sql::ProjectSqlFolders::default())
         .manage(ipc::files::AuthorizedSqlPaths::default())
+        .manage(ipc::transfers::AuthorizedBackupPaths::default())
         .manage(ipc::imports::DiscoveredDataGripPaths::default())
         .manage(ProjectWindows::default())
         .manage(pg_tools::ToolOperations::default())

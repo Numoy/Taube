@@ -150,13 +150,6 @@
   gap: 6px;
   font-size: 11px;
 }
-.dialect-label {
-  font-size: 11px;
-  color: var(--muted);
-  padding: 0 7px;
-  border-left: 1px solid var(--border);
-  margin-left: 3px;
-}
 .editor-panel {
   position: relative;
   min-height: 90px;
@@ -192,8 +185,7 @@
   overflow: auto;
   min-width: 0;
 }
-.result-tabs > button,
-.results-label {
+.result-tabs > button {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -208,9 +200,6 @@
 .result-tabs > button > span {
   font-size: 10px;
   color: var(--muted);
-}
-.results-label {
-  font-weight: 500;
 }
 .results-actions {
   display: flex;

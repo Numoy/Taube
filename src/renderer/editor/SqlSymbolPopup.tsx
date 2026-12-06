@@ -81,6 +81,7 @@ export function SqlSymbolPopup({ symbols, mode, metadata, onNavigate, onClose }:
     >
       <section
         ref={root}
+        tabIndex={-1}
         className={`sql-symbol-popup${symbols.length > 1 ? ' sql-symbol-multiple' : ''}`}
         role="dialog"
         aria-modal="true"

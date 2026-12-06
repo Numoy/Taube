@@ -34,6 +34,7 @@ export function PreferencesDialog({
     <div className="modal-backdrop">
       <div
         ref={dialog}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Preferences"

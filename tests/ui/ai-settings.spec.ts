@@ -2,8 +2,10 @@ import type { Locator } from '@playwright/test';
 import type { AiCloudStatus } from '../../src/shared/ai';
 import { editorText, expect, test } from './fixture';
 
-const providerTab = (settings: Locator, name: 'Local' | 'Cloud API') =>
-  settings.getByRole('tab', { name: new RegExp(name) });
+const providerTab = (
+  settings: Locator,
+  name: 'Local' | 'Claude Code' | 'OpenAI Codex' | 'Antigravity' | 'Cloud API',
+) => settings.getByRole('tab', { name: new RegExp(name) });
 
 interface AiSettingsHost {
   __TAURI_INTERNALS__: {
@@ -116,11 +118,19 @@ test('local defaults and model choice survive cloud configuration without status
   await settings.getByRole('button', { name: 'Save cloud settings' }).click();
   await expect(settings.getByRole('status')).toHaveText('Settings saved');
   await providerTab(settings, 'Local').click();
+  await providerTab(settings, 'Local').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(providerTab(settings, 'Claude Code')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('End');
+  await expect(providerTab(settings, 'Cloud API')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(providerTab(settings, 'Antigravity')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Home');
+  await expect(providerTab(settings, 'Local')).toHaveAttribute('aria-selected', 'true');
   await expect(settings.getByLabel('AI local model', { exact: true })).toHaveValue('qwen-coder-7b');
   await settings.getByRole('button', { name: 'Done', exact: true }).click();
   await page.evaluate(() => {
     const host = window as unknown as AiSettingsHost;
-    host.__fieldworkTest.setAssistantReady();
     host.aiStatusCalls = [];
     const original = host.__TAURI_INTERNALS__.invoke;
     host.__TAURI_INTERNALS__.invoke = async (command, args) => {
@@ -129,9 +139,25 @@ test('local defaults and model choice survive cloud configuration without status
       return original(command, args);
     };
   });
+  await page.clock.install();
+  await page.clock.runFor(2000);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as AiSettingsHost).aiStatusCalls))
+    .toEqual(['assistant_status', 'ai_cloud_status']);
+  await page.evaluate(() => {
+    const host = window as unknown as AiSettingsHost;
+    host.__fieldworkTest.setAssistantReady();
+    host.aiStatusCalls = [];
+  });
   await editorText(page, 'SELECT 1');
+  await page.clock.resume();
   await page.keyboard.type(' AS one ', { delay: 60 });
-  await page.waitForTimeout(600);
+  await page.clock.install();
+  await page.clock.runFor(650);
   expect(await page.evaluate(() => (window as unknown as AiSettingsHost).aiStatusCalls)).toEqual(
     [],
   );

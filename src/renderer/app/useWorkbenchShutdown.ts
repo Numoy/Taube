@@ -170,10 +170,10 @@ export function useWorkbenchShutdown(params: {
         if (!response.ok) setStatusError(response.error.message);
       }
     } catch {
-      await api.quitReady(false, requestId);
       closingRef.current = false;
       setClosing(false);
       setStatusError('Your project could not be saved. BirdSQL remains open.');
+      await api.quitReady(false, requestId).catch(() => undefined);
     }
   };
 

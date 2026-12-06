@@ -117,7 +117,7 @@ export function GridDialogs({
   return (
     <>
       {dialogEditor && editable && (
-        <LazyDialog>
+        <LazyDialog onClose={() => onCloseCellDialog(dialogEditor)}>
           <GridCellDialog
             column={editable.columns[dialogEditor.column]}
             initial={dialogEditor.initial}
@@ -133,7 +133,7 @@ export function GridDialogs({
         </LazyDialog>
       )}
       {importPreview && editable && (
-        <LazyDialog>
+        <LazyDialog onClose={onCloseImport}>
           <GridImportDialog
             preview={importPreview}
             columns={editable.columns}
@@ -143,7 +143,7 @@ export function GridDialogs({
         </LazyDialog>
       )}
       {filterDialog && serverPage && onPageRequest && (
-        <LazyDialog>
+        <LazyDialog onClose={onCloseFilter}>
           <GridFilterDialog
             columns={statement.columns}
             filters={serverPage.filters ?? []}
@@ -160,7 +160,7 @@ export function GridDialogs({
         </LazyDialog>
       )}
       {exportDialog && onExport && (
-        <LazyDialog>
+        <LazyDialog onClose={onCloseExport}>
           <GridExportDialog
             selected={
               resultForRows(allRows.filter((row) => selected.has(row.id) && !row.deleted)).rows

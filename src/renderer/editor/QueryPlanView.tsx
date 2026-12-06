@@ -110,8 +110,36 @@ export function QueryPlanView({
       </div>
       <div className="query-plan-toolbar">
         <div role="tablist" aria-label="Query plan views">
-          {(['plan', 'raw', 'compare'] as const).map((name) => (
-            <button key={name} role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
+          {(['plan', 'raw', 'compare'] as const).map((name, index, list) => (
+            <button
+              key={name}
+              id={`query-plan-tab-${name}`}
+              role="tab"
+              tabIndex={tab === name ? 0 : -1}
+              aria-selected={tab === name}
+              aria-controls={`query-plan-panel-${name}`}
+              onClick={() => setTab(name)}
+              onKeyDown={(event) => {
+                const nextIndex =
+                  event.key === 'ArrowRight'
+                    ? (index + 1) % list.length
+                    : event.key === 'ArrowLeft'
+                      ? (index - 1 + list.length) % list.length
+                      : event.key === 'Home'
+                        ? 0
+                        : event.key === 'End'
+                          ? list.length - 1
+                          : -1;
+                if (nextIndex < 0) return;
+                event.preventDefault();
+                setTab(list[nextIndex]);
+                const tabs =
+                  event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                    '[role="tab"]',
+                  );
+                tabs?.[nextIndex]?.focus();
+              }}
+            >
               {name === 'plan' ? 'Plan tree' : name === 'raw' ? 'Raw JSON' : 'Compare'}
             </button>
           ))}
@@ -127,7 +155,12 @@ export function QueryPlanView({
         </button>
       </div>
       {tab === 'plan' && (
-        <div className="query-plan-body" role="tabpanel" aria-label="Plan tree">
+        <div
+          id="query-plan-panel-plan"
+          className="query-plan-body"
+          role="tabpanel"
+          aria-labelledby="query-plan-tab-plan"
+        >
           <div className="query-plan-tree-scroll">
             <div className="query-plan-tree-heading" aria-hidden="true">
               <span>Operation</span>
@@ -249,7 +282,12 @@ export function QueryPlanView({
         </div>
       )}
       {tab === 'raw' && (
-        <div className="query-plan-raw" role="tabpanel" aria-label="Raw JSON">
+        <div
+          id="query-plan-panel-raw"
+          className="query-plan-raw"
+          role="tabpanel"
+          aria-labelledby="query-plan-tab-raw"
+        >
           {query && (
             <details>
               <summary>SQL statement</summary>
@@ -260,7 +298,12 @@ export function QueryPlanView({
         </div>
       )}
       {tab === 'compare' && (
-        <div className="query-plan-comparison" role="tabpanel" aria-label="Plan comparison">
+        <div
+          id="query-plan-panel-compare"
+          className="query-plan-comparison"
+          role="tabpanel"
+          aria-labelledby="query-plan-tab-compare"
+        >
           {comparison ? (
             <>
               <div className="query-plan-comparison-heading">

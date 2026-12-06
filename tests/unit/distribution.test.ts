@@ -131,11 +131,22 @@ describe('public macOS release boundary', () => {
     write('src-tauri/models/LICENSE-QWEN.txt', 'Optional model license');
     write('third-party/bindings/LICENSE', 'Binding author credit');
     write('patches/appdmg-LICENSE.txt', 'Installer tool credit');
+    write('patches/node-gyp-LICENSE.txt', 'Build tool patch credit');
     write(
       'node_modules/icons/package.json',
-      JSON.stringify({ name: 'icons', version: '1.0.0', license: 'ISC' }),
+      JSON.stringify({
+        name: 'icons',
+        version: '1.0.0',
+        license: 'ISC',
+        dependencies: { subicon: '1.0.0' },
+      }),
     );
     write('node_modules/icons/LICENSE', 'Icon author credit');
+    write(
+      'node_modules/subicon/package.json',
+      JSON.stringify({ name: 'subicon', version: '1.0.0', license: 'MIT' }),
+    );
+    write('node_modules/subicon/LICENSE', 'Subicon author credit');
     write('native/packed/vendor/crypto/NOTICE.txt', 'Bundled native author credit');
     write('native/TERMS', 'Declared license file');
     write('native/src/copying.rs', 'Application source');
@@ -146,7 +157,8 @@ describe('public macOS release boundary', () => {
       manifest_path: join(root, 'native/Cargo.toml'),
       source: 'registry+https://github.com/rust-lang/crates.io-index',
     };
-    vi.mocked(execFileSync).mockReturnValue(JSON.stringify({ packages: [crate] }));
+    const newerCrate = { ...crate, version: '2.0.0' };
+    vi.mocked(execFileSync).mockReturnValue(JSON.stringify({ packages: [newerCrate, crate] }));
     const notices = thirdPartyNotices(root, {});
     expect(notices.startsWith(`BirdSQL application code license\n\n${applicationLicense}`)).toBe(
       true,
@@ -158,11 +170,40 @@ describe('public macOS release boundary', () => {
       'Declared license file',
       'Optional model license',
       'Installer tool credit',
+      'Build tool patch credit',
+      'Subicon author credit',
     ])
       expect(notices).toContain(credit);
+    expect(notices.indexOf('native 1.2.3')).toBeLessThan(notices.indexOf('native 2.0.0'));
     expect(notices).toContain('https://crates.io/api/v1/crates/native/1.2.3/download');
     expect(notices).not.toContain('Application source');
     expect(notices).not.toContain(root);
+
+    write('outside/LEAK', 'Outside notice');
+    vi.mocked(execFileSync).mockReturnValue(
+      JSON.stringify({ packages: [{ ...crate, license_file: '../outside/LEAK' }] }),
+    );
+    expect(() => thirdPartyNotices(root, {})).toThrow('outside its dependency package');
+
+    mkdirSync(join(root, 'llama'), { recursive: true });
+    write('llama/LICENSE', 'MIT');
+    vi.mocked(execFileSync).mockReturnValue(
+      JSON.stringify({
+        packages: [
+          {
+            name: 'llama-cpp-sys-2',
+            version: '0.1.0',
+            manifest_path: join(root, 'llama/Cargo.toml'),
+            source: 'registry+https://github.com/rust-lang/crates.io-index',
+          },
+        ],
+      }),
+    );
+    expect(() => thirdPartyNotices(root, {})).toThrow('bundled llama.cpp license is missing');
+
+    const emptyRoot = mkdtempSync(join(tmpdir(), 'birdsql-dist-missing-'));
+    roots.push(emptyRoot);
+    expect(() => loadDistribution(emptyRoot)).toThrow('distribution:setup');
   });
   it('accepts only completed Apple notarization submissions', () => {
     const id = '12345678-1234-1234-1234-123456789abc';

@@ -59,7 +59,7 @@ pub struct InlineRequest {
     pub connection_id: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InlineResponse {
     pub text: String,

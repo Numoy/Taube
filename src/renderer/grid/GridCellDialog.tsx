@@ -71,6 +71,7 @@ export function GridCellDialog({
     <div className="modal-backdrop">
       <form
         ref={dialog}
+        tabIndex={-1}
         className="confirm-dialog grid-data-dialog grid-cell-dialog"
         role="dialog"
         aria-modal="true"

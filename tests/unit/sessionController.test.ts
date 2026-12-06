@@ -243,6 +243,17 @@ describe('session-owned queries', () => {
     await expect(session.manageResults(['two'], () => true)).resolves.toMatchObject({ ok: true });
     expect(api.manageGridResults).toHaveBeenLastCalledWith(['two'], []);
   });
+
+  it('catches post-query settlement errors without leaking unhandled rejections', async () => {
+    const { api, session, request } = setup();
+    api.execute.mockResolvedValue({ ok: true, value: result });
+    request.onSettled = vi.fn(async () => {
+      throw new Error('settlement failed');
+    });
+    await expect(session.query(request)).resolves.toBeUndefined();
+    expect(request.onError).toHaveBeenCalledWith({ message: 'settlement failed' });
+    expect(session.running).toBeNull();
+  });
 });
 
 const pagedResult = (): QueryResult => ({

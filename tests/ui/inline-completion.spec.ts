@@ -53,7 +53,8 @@ test('ordinary typing automatically requests one continuation and Tab accepts wi
   await expect(ghost(page)).toHaveCount(0);
   await page.keyboard.press('Meta+z');
   expect(await value(page)).toBe('SELECT id ');
-  await page.waitForTimeout(500);
+  await page.clock.install();
+  await page.clock.runFor(550);
   expect(await requestCount(page)).toBe(1);
 });
 
@@ -71,7 +72,8 @@ test('Enter triggers a continuation but paste, selection replacement and program
   await page.keyboard.press('Meta+A');
   await page.keyboard.type('SELECT 2');
   await page.keyboard.press('ArrowLeft');
-  await page.waitForTimeout(550);
+  await page.clock.install();
+  await page.clock.runFor(600);
   expect(await requestCount(page)).toBe(1);
   await page.evaluate(() =>
     (window as unknown as InlineHost).inlineHarness.resolve('FROM orders', 0),
@@ -165,8 +167,10 @@ test('Escape dismisses both completion surfaces until more typing and never exec
   await offer(page, 'AS one');
   await page.keyboard.press('Escape');
   await expect(ghost(page)).toHaveCount(0);
-  await page.waitForTimeout(550);
+  await page.clock.install();
+  await page.clock.runFor(600);
   expect(await requestCount(page)).toBe(1);
+  await page.clock.resume();
   await page.keyboard.type(' ');
   await expect.poll(() => requestCount(page)).toBe(2);
   await offer(page, 'AS two');
@@ -200,8 +204,10 @@ test('pausing AI, moving the caret and composing text cancel pending completions
   await page.evaluate(() => (window as unknown as InlineHost).inlineHarness.resolve('disabled', 0));
   await expect(ghost(page)).toHaveCount(0);
   await page.keyboard.type('1 ');
-  await page.waitForTimeout(500);
+  await page.clock.install();
+  await page.clock.runFor(550);
   expect(await requestCount(page)).toBe(1);
+  await page.clock.resume();
   await page.evaluate(() => (window as unknown as InlineHost).inlineHarness.enabled(true));
   await page.keyboard.type(' ');
   await expect.poll(() => requestCount(page)).toBe(2);
@@ -213,7 +219,8 @@ test('pausing AI, moving the caret and composing text cancel pending completions
   await page.getByRole('textbox', { name: 'SQL editor' }).dispatchEvent('compositionstart');
   await page.keyboard.type(' ');
   await page.getByRole('textbox', { name: 'SQL editor' }).dispatchEvent('compositionend');
-  await page.waitForTimeout(500);
+  await page.clock.install();
+  await page.clock.runFor(550);
   expect(await requestCount(page)).toBe(2);
 });
 

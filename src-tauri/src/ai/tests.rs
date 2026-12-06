@@ -312,3 +312,54 @@ fn requests_reject_unbounded_context_and_secret_or_result_fields() {
     unknown["messages"][0]["role"] = serde_json::json!("system");
     assert!(serde_json::from_value::<ChatRequest>(unknown).is_err());
 }
+
+#[tokio::test]
+async fn inline_rejects_installed_provider_and_unknown_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut context = crate::application_context();
+    context.config_mut().identifier = "local.birdsql.ai-unit-tests".into();
+    context.config_mut().app.app_directories_override = Some(
+        tauri::utils::config::AppDirectoriesOverride::Root(dir.path().to_owned()),
+    );
+    let app = tauri::test::mock_builder()
+        .manage(crate::windows::ProjectWindows::default())
+        .manage(crate::assistant::Assistant::default())
+        .manage(crate::ai::grants::Grants::default())
+        .manage(crate::ai::cloud::CloudState::default())
+        .build(context)
+        .unwrap();
+    let request = InlineRequest {
+        prefix: "SELECT ".into(),
+        suffix: String::new(),
+        tables: Vec::new(),
+        foreign_keys: Vec::new(),
+        search_path: Vec::new(),
+        connection_id: Some("missing-connection".into()),
+    };
+    let installed_err = inline(
+        app.handle().clone(),
+        "main".into(),
+        "req-1".into(),
+        Provider::Installed {
+            provider: crate::ai::grants::Agent::Codex,
+            revision: 0,
+        },
+        request.clone(),
+    )
+    .await
+    .unwrap_err();
+    assert!(installed_err.message.contains("explicit chat"));
+
+    let conn_err = inline(
+        app.handle().clone(),
+        "main".into(),
+        "req-2".into(),
+        Provider::Local {
+            model_id: "missing-model".into(),
+        },
+        request,
+    )
+    .await
+    .unwrap_err();
+    assert!(!conn_err.message.is_empty());
+}

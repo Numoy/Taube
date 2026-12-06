@@ -58,6 +58,7 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
         .manage(completion_learning::CompletionLearning::default())
         .manage(project_sql::ProjectSqlFolders::default())
         .manage(ipc::files::AuthorizedSqlPaths::default())
+        .manage(ipc::transfers::AuthorizedBackupPaths::default())
         .manage(ipc::imports::DiscoveredDataGripPaths::default())
         .manage(WorkspaceChoices::default())
         .manage(DialogChoices::<&'static str>::default())
@@ -122,7 +123,11 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
             ipc::imports::discover_datagrip,
             ipc::imports::import_datagrip_file,
             ipc::imports::import_datagrip_xml,
+            ipc::imports::import_datagrip_credentials,
             ipc::lifecycle::update_status,
+            ipc::lifecycle::install_update,
+            ipc::lifecycle::request_quit,
+            ipc::lifecycle::quit_ready,
             ipc::workspace::load_credentials,
             ipc::workspace::save_credentials,
             ipc::workspace::delete_credentials,
@@ -506,6 +511,14 @@ fn file_index_commands_follow_folder_ownership_and_removal() {
     .unwrap();
     assert_eq!(removed["roots"], json!([]));
     assert!(invoke(&editor, "read_project_sql_file", json!({"path":canonical})).is_err());
+    assert!(
+        invoke(
+            &editor,
+            "save_sql_file",
+            json!({"path": canonical, "sql": "SELECT 'revoked';", "baseline": {"path": canonical, "sql": "SELECT '水';"}})
+        )
+        .is_err()
+    );
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "SELECT '水';");
 }
 
@@ -616,5 +629,62 @@ fn credential_requests_must_match_a_saved_source_in_the_invoking_project() {
         Err(json!(
             "Save this data source in the current project before storing its credentials."
         ))
+    );
+    assert_eq!(
+        invoke(
+            &editor,
+            "import_datagrip_credentials",
+            json!({"profileIds": []})
+        ),
+        Err(json!("Choose between 1 and 1,000 saved DataGrip sources."))
+    );
+}
+
+#[test]
+fn lifecycle_quit_coordination_handles_multi_window_cancellation_and_update_guard() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = app(temp.path());
+    let main = window(&app, "main");
+    let second = window(&app, "project-second");
+    invoke(&main, "load_workspace", json!({})).unwrap();
+
+    let err = invoke(&main, "install_update", json!({})).unwrap_err();
+    assert!(err.as_str().unwrap().contains("Download and verify"));
+
+    assert_eq!(invoke(&main, "request_quit", json!({})), Ok(Value::Null));
+    let id = {
+        let windows = app.state::<ProjectWindows>();
+        let mut quit = windows.quit.lock().unwrap();
+        let next = quit.start(
+            std::collections::BTreeSet::from(["main".into()]),
+            crate::shutdown::Purpose::Quit,
+        );
+        assert!(next.is_err());
+        1_u64
+    };
+    assert_eq!(
+        invoke(&main, "quit_ready", json!({"saved": true, "requestId": id})),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        invoke(
+            &second,
+            "quit_ready",
+            json!({"saved": false, "requestId": id})
+        ),
+        Ok(Value::Null)
+    );
+    assert_eq!(invoke(&main, "request_quit", json!({})), Ok(Value::Null));
+    assert_eq!(
+        invoke(&main, "quit_ready", json!({"saved": false, "requestId": 2})),
+        Ok(Value::Null)
+    );
+    crate::ipc::lifecycle::shutdown_progress(
+        app.handle(),
+        crate::shutdown::Progress::Canceled(crate::shutdown::Purpose::Update),
+    );
+    assert_eq!(
+        invoke(&main, "update_status", json!({})).unwrap()["phase"],
+        "ready"
     );
 }

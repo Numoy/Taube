@@ -1,0 +1,39 @@
+# BirdSQL Documentation
+
+Guides are organized by user workflow and contributor engineering area.
+
+## Using BirdSQL
+
+- [Getting started](GETTING_STARTED.md): First connection, query execution, and project basics
+- [Connections and SSH](CONNECTORS.md): Direct TCP, TLS certificates, SSH tunnels, and DataGrip import
+- [Password managers and Keychain](PASSWORD_MANAGERS.md): macOS Keychain storage, environment variables, and 1Password CLI integration
+- [SQL intelligence](SQL_INTELLIGENCE.md): Schema-aware completion, definitions, usages, and formatting
+- [Query parameters](QUERY_PARAMETERS.md): Named parameter prompts and value types
+- [Data workflows](DATA_WORKFLOWS.md): Result grid editing, sorting, filtering, transactions, and CSV/TSV/JSON import & export
+- [Related records](RELATED_RECORDS.md): Following foreign keys across tables and result tabs
+- [Query plans](QUERY_PLANS.md): `EXPLAIN` / `ANALYZE`, plan comparison, and bottleneck inspection
+- [Schema design and comparison](SCHEMA_DESIGN.md): Comparing schemas, viewing DDL, and generating ordered migrations
+- [DDL export](DDL_EXPORT.md): Structure-only SQL script export
+- [Backup and restore tools](POSTGRES_TOOLS.md): `pg_dump` / `pg_restore` directory backups and selective restores
+- [Server activity](SERVER_ACTIVITY.md): Monitoring active PostgreSQL sessions and canceling or terminating backends
+- [Activity and diagnostics](ACTIVITY.md): Application diagnostics and support reports
+- [Portable projects](PORTABLE_PROJECTS.md): Exporting and importing sanitized `.birdsql` packages
+- [Preferences](PREFERENCES.md): Workspace appearance, font sizing, row density, and execution settings
+
+## AI & Automation
+
+- [AI workspace](AI_WORKSPACE.md): Inline suggestions, SQL chat, schema discovery, installed CLI providers, and cloud configuration
+- [Local AI](LOCAL_AI.md): Local GGUF model downloads, hardware sizing, inference limits, and SQL validator constraints
+- [MCP server](MCP.md): Opt-in read-only database and project tools for Model Context Protocol clients
+
+## Building, Testing & Releasing
+
+- [macOS setup](NEW_MAC.md): Toolchains (Node, Yarn, Rust, PostgreSQL 17) and local startup
+- [Architecture](ARCHITECTURE.md): Window, project, session, and result-tab ownership
+- [Interface design](INTERFACE_DESIGN.md): Dialog structure, CSS ownership, and layout verification
+- [Verification](VERIFICATION.md): Static checks, disposable PostgreSQL integration suites, WebKit tests, and coverage gates
+- [Native smoke checks](NATIVE_SMOKE.md): Isolated installed-app verification checklist
+- [Signing and state transfer](SIGNING_AND_STATE.md): Credential helper architecture and signing-machine state
+- [Distribution](DISTRIBUTION.md): Developer ID signing, notarization, third-party notices, and website assets
+- [Installer design](INSTALLER.md): DMG Finder layout and preview verification
+- [In-app updates](UPDATES.md): Signed Minisign updater feeds, preparation, and hosting

@@ -209,26 +209,10 @@ fn read_file(path: &Path, roots: &[PathBuf]) -> Result<ProjectSqlFile, String> {
     let canonical = verify(path, roots)?;
     let mut options = OpenOptions::new();
     options.read(true);
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(0x100 | 0x4);
-    }
-    #[cfg(all(
-        any(target_os = "linux", target_os = "android"),
-        target_arch = "aarch64"
-    ))]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(0x10000 | 0x800);
-    }
-    #[cfg(all(
-        any(target_os = "linux", target_os = "android"),
-        not(target_arch = "aarch64")
-    ))]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(0x20000 | 0x800);
+        options.custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK);
     }
     let file = options
         .open(&canonical)

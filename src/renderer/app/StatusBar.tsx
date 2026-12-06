@@ -19,7 +19,7 @@ export function StatusBar({ app }: StatusBarProps) {
     paneNavigationDisabled,
     command,
   } = app;
-  const { active, cursor, tabs, setTabs } = workspace.editor;
+  const { active, cursor, tabs, publishTabs } = workspace.editor;
   const { databaseSessionId, gridDrafts, connection, transaction, databaseSessions, tunnel } =
     workspace.sessions;
   const { selectedMetadata, modal, selectedSourceId, catalogLoading } = workspace.sources;
@@ -70,7 +70,7 @@ export function StatusBar({ app }: StatusBarProps) {
           <button
             className="subtle-button"
             onClick={() =>
-              setTabs((items) =>
+              publishTabs((items) =>
                 items.map((tab) =>
                   tab.id === active.id ? { ...tab, transactionInterrupted: false } : tab,
                 ),

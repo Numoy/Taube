@@ -73,11 +73,9 @@ export const test = base.extend<
     } finally {
       for (const page of context.pages()) {
         if (!page.isClosed()) {
-          try {
-            await page.evaluate(() =>
-              (window as unknown as CoverageWindow).flushBirdSqlCoverage?.(),
-            );
-          } catch {}
+          await page
+            .evaluate(() => (window as unknown as CoverageWindow).flushBirdSqlCoverage?.())
+            .catch(() => undefined);
         }
       }
     }

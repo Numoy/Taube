@@ -54,7 +54,7 @@ export function EditorWorkspace({ app }: EditorWorkspaceProps) {
     currentHint,
     setCursor,
     tabs,
-    setTabs,
+    publishTabs,
   } = workspace.editor;
   const {
     profileId,
@@ -397,7 +397,7 @@ export function EditorWorkspace({ app }: EditorWorkspaceProps) {
               initialView={active.editorView}
               onViewChange={(view) => {
                 if (!closingRef.current && !projects.lockedRef.current)
-                  setTabs((items) =>
+                  publishTabs((items) =>
                     items.map((tab) =>
                       tab.id === active.id &&
                       JSON.stringify(tab.editorView) !== JSON.stringify(view)
@@ -420,7 +420,7 @@ export function EditorWorkspace({ app }: EditorWorkspaceProps) {
               }
               onChange={(value) => {
                 if (!active.definition && !projects.lockedRef.current)
-                  setTabs((previous) =>
+                  publishTabs((previous) =>
                     previous.map((tab) => (tab.id === active.id ? { ...tab, sql: value } : tab)),
                   );
               }}

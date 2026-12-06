@@ -34,27 +34,30 @@ impl DiscoveredDataGripPaths {
 }
 
 #[tauri::command]
-pub(crate) async fn import_datagrip_credentials(
-    app: tauri::AppHandle,
-    window: WebviewWindow,
+pub(crate) async fn import_datagrip_credentials<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    window: WebviewWindow<R>,
     state: State<'_, ProjectWindows>,
     profile_ids: Vec<String>,
 ) -> Result<Vec<datagrip_credentials::CredentialImportResult>, String> {
-    let _operation = state.operations.lock().await;
-    let workspace = state.load(
-        &workspace_path(&app)?,
-        &profiles_path(&app)?,
-        window.label(),
-    )?;
-    let project = workspace
-        .projects
-        .into_iter()
-        .find(|project| project.id == workspace.active_project_id)
-        .ok_or_else(|| "This project no longer exists.".to_string())?;
-    let profiles = selected_credential_profiles(&project, &profile_ids)?;
+    let (project_id, profiles) = {
+        let _operation = state.operations.lock().await;
+        let workspace = state.load(
+            &workspace_path(&app)?,
+            &profiles_path(&app)?,
+            window.label(),
+        )?;
+        let project = workspace
+            .projects
+            .into_iter()
+            .find(|project| project.id == workspace.active_project_id)
+            .ok_or_else(|| "This project no longer exists.".to_string())?;
+        let profiles = selected_credential_profiles(&project, &profile_ids)?;
+        (project.id, profiles)
+    };
     let identity = app.config().identifier.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        datagrip_credentials::import_saved_credentials(&identity, &project.id, &profiles)
+        datagrip_credentials::import_saved_credentials(&identity, &project_id, &profiles)
     })
     .await
     .map_err(|_| "The DataGrip credential migration could not complete.".to_string())

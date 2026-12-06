@@ -70,6 +70,15 @@ async fn scram_authentication_preserves_exact_utf8_whitespace_and_punctuation() 
             .user,
         "credential_scram"
     );
+    let mut unnamed = config.clone();
+    unnamed.name = String::new();
+    assert_eq!(
+        DatabaseService::test_connection(unnamed)
+            .await
+            .unwrap()
+            .name,
+        config.database
+    );
     for wrong in [
         String::new(),
         EXACT_PASSWORD.trim().into(),

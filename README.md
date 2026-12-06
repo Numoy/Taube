@@ -33,4 +33,4 @@ yarn start
 
 ## License and security
 
-BirdSQL’s own code uses the MIT License. Dependencies and optional model weights have their own terms. Please report security issues through the private reporting channel. [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Security policy](SECURITY.md)
+BirdSQL’s own code uses the MIT License. Dependencies and optional model weights have their own terms. Please report security issues through the private reporting channel. [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Changelog](CHANGELOG.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md) · [Documentation](docs/README.md)

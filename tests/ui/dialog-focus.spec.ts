@@ -140,6 +140,45 @@ test('initially-open modal opened from toolbar button restores focus to that tri
   await expect(trigger).toBeFocused();
 });
 
+test('failed lazy dialog can close after retry and restore the workspace', async ({ page }) => {
+  let rejectedRequests = 0;
+  await page.route('**/assistant/AiSettings.tsx*', (route) => {
+    rejectedRequests++;
+    return route.abort();
+  });
+  await editorText(page, 'SELECT 42;');
+  const trigger = page.getByRole('button', { name: 'AI completion status', exact: true });
+  await trigger.focus();
+  await trigger.press('Enter');
+  await expect.poll(() => rejectedRequests).toBe(1);
+  const dialog = page.getByRole('alertdialog', { name: 'Dialog error', exact: true });
+  const close = dialog.getByRole('button', { name: 'Close', exact: true });
+  const retry = dialog.getByRole('button', { name: 'Retry', exact: true });
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(retry).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  await retry.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(page.locator('.workspace-body')).not.toHaveAttribute('inert', '');
+  await trigger.press('Enter');
+  await close.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'SQL editor' })).toContainText('SELECT 42;');
+  await page.evaluate(() =>
+    (
+      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
+    ).__fieldworkTest.emitMenuAction('file.newQuery'),
+  );
+  await expect(page.locator('.query-tab')).toHaveCount(2);
+  expect(rejectedRequests).toBe(1);
+});
+
 test('inline dialogs validate, dismiss on backdrop or close button, and duplicate tabs cleanly', async ({
   page,
 }) => {

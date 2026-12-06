@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from 'react';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 export class WorkspaceBoundary extends Component<
   { children: ReactNode },
@@ -12,6 +12,10 @@ export class WorkspaceBoundary extends Component<
         (error instanceof Error ? error.message.trim() : '') ||
         'The workspace could not be rendered.',
     };
+  }
+
+  componentDidCatch(error: unknown, info: ErrorInfo) {
+    console.error('BirdSQL workspace render error:', error, info.componentStack);
   }
 
   render() {

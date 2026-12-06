@@ -259,19 +259,21 @@ fn canceled_transfer_choosers_return_the_renderer_contract_and_errors_leave_dest
     );
     let other = window(&app, "project-observer");
     let operations = app.state::<crate::pg_tools::ToolOperations>();
-    let running = operations
-        .start(editor.label(), "in-progress".into())
-        .unwrap();
-    for (window, id, canceled) in [
-        (&other, "in-progress", false),
-        (&editor, "earlier-operation", false),
-        (&editor, "in-progress", true),
-    ] {
-        assert_eq!(
-            invoke(window, "cancel_database_tool", json!({"requestId":id})),
-            Ok(json!(canceled))
-        );
-        assert_eq!(*running.cancelled.borrow(), canceled);
+    {
+        let running = operations
+            .start(editor.label(), "in-progress".into())
+            .unwrap();
+        for (window, id, canceled) in [
+            (&other, "in-progress", false),
+            (&editor, "earlier-operation", false),
+            (&editor, "in-progress", true),
+        ] {
+            assert_eq!(
+                invoke(window, "cancel_database_tool", json!({"requestId":id})),
+                Ok(json!(canceled))
+            );
+            assert_eq!(*running.cancelled.borrow(), canceled);
+        }
     }
     choices.select("Export query results", None);
     assert_eq!(
@@ -284,7 +286,7 @@ fn canceled_transfer_choosers_return_the_renderer_contract_and_errors_leave_dest
         invoke(&editor, "export_csv", json!({"csv":"id\r\n7\r\n"})),
         Ok(json!(true))
     );
-    let mut invalid = options;
+    let mut invalid = options.clone();
     invalid["pgDumpPath"] = json!(directory.path().join("missing").join("pg_dump"));
     choices.select("Export DDL", Some(&path));
     let error = invoke(
@@ -297,5 +299,197 @@ fn canceled_transfer_choosers_return_the_renderer_contract_and_errors_leave_dest
         error["message"].as_str().unwrap().contains("pg_dump"),
         "{error}"
     );
-    assert_eq!(fs::read_to_string(path).unwrap(), "id\r\n7\r\n");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "id\r\n7\r\n");
+
+    let unchosen = directory.path().join("unchosen.dump");
+    fs::write(&unchosen, b"PGDMP\x01\x0e").unwrap();
+    let backup_file = json!({"path": &unchosen, "format": "custom", "bytes": 7});
+    for (command, args) in [
+        (
+            "list_backup_contents",
+            json!({"file": &backup_file, "toolPath": Value::Null}),
+        ),
+        (
+            "restore_database",
+            json!({
+                "requestId": "unapproved-backup",
+                "config": config,
+                "options": {
+                    "file": &backup_file,
+                    "content": "all",
+                    "clean": false,
+                    "includeOwner": false,
+                    "includePrivileges": false,
+                    "toolPath": Value::Null
+                }
+            }),
+        ),
+    ] {
+        let denied = invoke(&editor, command, args).unwrap_err();
+        assert!(
+            denied["message"].as_str().unwrap().contains("backup again"),
+            "{command}: {denied}"
+        );
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let untrusted_bin = directory.path().join("untrusted-bin");
+        fs::create_dir_all(&untrusted_bin).unwrap();
+        let fake_dump = untrusted_bin.join("pg_dump");
+        let fake_restore = untrusted_bin.join("pg_restore");
+        let fake_psql = untrusted_bin.join("psql");
+        for exe in [&fake_dump, &fake_restore, &fake_psql] {
+            fs::write(exe, "#!/bin/sh\nexit 1\n").unwrap();
+            fs::set_permissions(exe, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let mut bad_ddl = options.clone();
+        bad_ddl["pgDumpPath"] = json!(&fake_dump);
+        choices.select("Export DDL", Some(&path));
+        let err = invoke(
+            &editor,
+            "export_ddl",
+            json!({"config": config, "options": bad_ddl}),
+        )
+        .unwrap_err();
+        assert!(
+            err["message"]
+                .as_str()
+                .unwrap()
+                .contains("trusted installation"),
+            "{err}"
+        );
+
+        let alias_dir = directory.path().join("alias-bin");
+        fs::create_dir_all(&alias_dir).unwrap();
+        let symlink_dump = alias_dir.join("pg_dump");
+        std::os::unix::fs::symlink("/usr/bin/true", &symlink_dump).unwrap();
+        let mut alias_ddl = options.clone();
+        alias_ddl["pgDumpPath"] = json!(&symlink_dump);
+        choices.select("Export DDL", Some(&path));
+        let err = invoke(
+            &editor,
+            "export_ddl",
+            json!({"config": config, "options": alias_ddl}),
+        )
+        .unwrap_err();
+        assert!(
+            err["message"]
+                .as_str()
+                .unwrap()
+                .contains("trusted installation"),
+            "{err}"
+        );
+
+        let writable_restore = alias_dir.join("pg_restore");
+        fs::write(&writable_restore, "#!/bin/sh\nexit 1\n").unwrap();
+        fs::set_permissions(&writable_restore, fs::Permissions::from_mode(0o777)).unwrap();
+        let dir_backup = directory.path().join("dir-backup");
+        fs::create_dir_all(&dir_backup).unwrap();
+        fs::write(dir_backup.join("toc.dat"), b"PGDMP").unwrap();
+        choices.select("Choose PostgreSQL Directory Backup", Some(&dir_backup));
+        let approved_dir = invoke(&editor, "choose_backup_directory", json!({})).unwrap();
+        let err = invoke(
+            &editor,
+            "list_backup_contents",
+            json!({"file": &approved_dir, "toolPath": &writable_restore}),
+        )
+        .unwrap_err();
+        assert!(
+            err["message"]
+                .as_str()
+                .unwrap()
+                .contains("trusted installation"),
+            "{err}"
+        );
+
+        choices.select("Back Up Database", Some(&path));
+        let err = invoke(
+            &editor,
+            "backup_database",
+            json!({"requestId": "untrusted-dump", "config": config, "options": {
+                "scope": {"kind": "database"},
+                "includeOwner": false,
+                "includePrivileges": false,
+                "pgDumpPath": &fake_dump,
+                "format": "custom",
+                "content": "all",
+                "globals": false
+            }}),
+        )
+        .unwrap_err();
+        assert!(
+            err["message"]
+                .as_str()
+                .unwrap()
+                .contains("trusted installation"),
+            "{err}"
+        );
+
+        choices.select("Choose PostgreSQL Backup", Some(&unchosen));
+        let approved = invoke(&editor, "choose_backup_file", json!({})).unwrap();
+        let err = invoke(
+            &editor,
+            "list_backup_contents",
+            json!({"file": &approved, "toolPath": &fake_restore}),
+        )
+        .unwrap_err();
+        assert!(
+            err["message"]
+                .as_str()
+                .unwrap()
+                .contains("trusted installation"),
+            "{err}"
+        );
+
+        let plain_backup = directory.path().join("plain.sql");
+        fs::write(&plain_backup, "SELECT 1;\n").unwrap();
+        choices.select("Choose PostgreSQL Backup", Some(&plain_backup));
+        let approved_plain = invoke(&editor, "choose_backup_file", json!({})).unwrap();
+        let err = invoke(
+            &editor,
+            "restore_database",
+            json!({
+                "requestId": "untrusted-psql",
+                "config": config,
+                "options": {
+                    "file": &approved_plain,
+                    "content": "all",
+                    "clean": false,
+                    "includeOwner": false,
+                    "includePrivileges": false,
+                    "toolPath": &fake_psql
+                }
+            }),
+        )
+        .unwrap_err();
+        assert!(
+            err["message"]
+                .as_str()
+                .unwrap()
+                .contains("trusted installation"),
+            "{err}"
+        );
+        let mut globals_options = options.clone();
+        globals_options["globals"] = json!(true);
+        globals_options["export"] = json!({"pgDumpPath": &fake_dump});
+        globals_options["pgDumpPath"] = json!(&fake_dump);
+        let globals_target = directory.path().join("globals.sql");
+        choices.select("Back Up Database", Some(&globals_target));
+        let err = invoke(
+            &editor,
+            "backup_database",
+            json!({
+                "requestId": "untrusted-pg-dumpall",
+                "config": config,
+                "options": globals_options
+            }),
+        )
+        .unwrap_err();
+        assert!(
+            err["message"].as_str().unwrap().contains("pg_dumpall"),
+            "{err}"
+        );
+    }
 }

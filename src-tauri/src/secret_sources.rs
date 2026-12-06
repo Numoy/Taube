@@ -129,16 +129,15 @@ async fn verify_cli(path: &Path) -> Result<(), AppError> {
                 "The 1Password CLI signature could not be verified. Reinstall it from 1Password's official download.",
             ));
         }
+        Ok(())
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = path;
-        return Err(failure(
+        Err(failure(
             "The 1Password provider is currently supported on macOS.",
-        ));
+        ))
     }
-    #[allow(unreachable_code)]
-    Ok(())
 }
 
 async fn output(

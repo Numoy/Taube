@@ -161,7 +161,9 @@ pub async fn restore(
             Some(list)
         }
     };
-    let args = options.arguments(&config, use_list.as_ref().map(|list| list.path()))?;
+    let args = options
+        .arguments(&config, use_list.as_ref().map(|list| list.path()))
+        .await?;
     let tool = if options.file.format == BackupFormat::Plain {
         "psql"
     } else {

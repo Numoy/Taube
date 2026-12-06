@@ -113,11 +113,6 @@
 .connection-pending .dialog-actions {
   margin: 12px 0 0;
 }
-.driver-label {
-  padding-bottom: 13px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 17px;
-}
 .file-tree > button.selected:not(:focus-visible) {
   background: var(--selection-inactive);
 }
@@ -173,9 +168,6 @@
 
 .find-action-button {
   margin-left: auto;
-}
-.find-action-button + .window-description {
-  margin-left: 2px;
 }
 .action-backdrop {
   place-items: start center;
@@ -263,12 +255,10 @@
   text-decoration: underline;
   background: transparent;
 }
-.native-main-menu,
-.workspace-view-tabs {
+.native-main-menu {
   display: none;
 }
-.native-macos .application-menu,
-.native-macos .window-description {
+.native-macos .application-menu {
   display: none;
 }
 .native-macos .titlebar {
@@ -283,39 +273,6 @@
 .native-main-menu .action-menu > .menu-popup {
   left: 0;
   right: auto;
-}
-.native-macos .workspace-view-tabs {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 32px;
-}
-.workspace-view-tabs > button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 31px;
-  height: 29px;
-  font-size: 0;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  color: var(--muted);
-}
-.workspace-view-tabs > button svg {
-  width: 17px;
-  height: 17px;
-}
-.workspace-view-tabs > button:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.workspace-view-tabs > button.active {
-  background: var(--hover);
-  border-color: var(--border);
-  color: var(--strong);
 }
 .native-macos .theme-toggle {
   margin-left: 0;

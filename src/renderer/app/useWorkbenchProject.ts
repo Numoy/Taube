@@ -32,7 +32,7 @@ export function useWorkbenchProject(
   >,
 ) {
   const {
-    setTabs,
+    replaceTabs,
     editorStates,
     publishClosedTabs,
     setPendingClose,
@@ -73,6 +73,7 @@ export function useWorkbenchProject(
   } = workspace.sessions;
   const {
     setSchemaCache,
+    schemaCacheRef,
     catalogRequests,
     catalogVersions,
     setCatalogLoading,
@@ -193,14 +194,14 @@ export function useWorkbenchProject(
     sourceLoads.current.clear();
     setLoadingSources([]);
     setSourceErrors({});
-    setSchemaCache(
-      Object.fromEntries(
-        Object.entries(project.schemaCache ?? {}).map(([id, cached]) => [
-          id,
-          cached.schema.catalog ? { ...cached, schema: staleCatalog(cached.schema) } : cached,
-        ]),
-      ),
+    const restoredSchemaCache = Object.fromEntries(
+      Object.entries(project.schemaCache ?? {}).map(([id, cached]) => [
+        id,
+        cached.schema.catalog ? { ...cached, schema: staleCatalog(cached.schema) } : cached,
+      ]),
     );
+    schemaCacheRef.current = restoredSchemaCache;
+    setSchemaCache(restoredSchemaCache);
     pendingExecution.current = null;
     executionOperation.current = false;
     sessionTarget.current = null;
@@ -227,8 +228,7 @@ export function useWorkbenchProject(
       });
       return restored;
     });
-    tabsRef.current = restoredTabs;
-    setTabs(restoredTabs);
+    replaceTabs(restoredTabs);
     setActiveId(project.activeTabId);
     layout.restoreProjectLayout(project);
     profilesRef.current = project.profiles;

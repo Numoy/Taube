@@ -145,10 +145,6 @@
 .workspace-body {
   position: relative;
 }
-.right-rail .selected:before {
-  left: auto;
-  right: -5px;
-}
 .titlebar .brand > span {
   display: none;
 }
@@ -157,9 +153,6 @@
 }
 .titlebar {
   gap: 8px;
-}
-.sidebar-footer {
-  display: none;
 }
 .sidebar-divider {
   width: 4px;
@@ -371,10 +364,6 @@
 .project-input-content > div {
   flex: 1;
   min-width: 0;
-}
-.project-question-icon {
-  color: #75a7ee;
-  margin-top: 2px;
 }
 .project-name-label {
   display: flex;

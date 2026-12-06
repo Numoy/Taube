@@ -1,7 +1,10 @@
 use crate::{shutdown, updates, windows::ProjectWindows};
-use tauri::{Emitter, Manager, State, WebviewWindow};
+use tauri::{Emitter, Manager, Runtime, State, WebviewWindow};
 
-fn begin_shutdown(app: &tauri::AppHandle, purpose: shutdown::Purpose) -> Result<u64, String> {
+fn begin_shutdown<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    purpose: shutdown::Purpose,
+) -> Result<u64, String> {
     let state = app.state::<ProjectWindows>();
     let mut pending = state
         .quit
@@ -27,7 +30,11 @@ fn begin_shutdown(app: &tauri::AppHandle, purpose: shutdown::Purpose) -> Result<
     Ok(id)
 }
 
-fn schedule_shutdown_timeout(app: tauri::AppHandle, id: u64, purpose: shutdown::Purpose) {
+fn schedule_shutdown_timeout<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    id: u64,
+    purpose: shutdown::Purpose,
+) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(30)).await;
         let canceled = app
@@ -41,13 +48,16 @@ fn schedule_shutdown_timeout(app: tauri::AppHandle, id: u64, purpose: shutdown::
     });
 }
 
-pub(crate) fn begin_quit(app: &tauri::AppHandle) -> Result<(), String> {
+pub(crate) fn begin_quit<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), String> {
     let id = begin_shutdown(app, shutdown::Purpose::Quit)?;
     schedule_shutdown_timeout(app.clone(), id, shutdown::Purpose::Quit);
     Ok(())
 }
 
-pub(crate) fn shutdown_progress(app: &tauri::AppHandle, progress: shutdown::Progress) {
+pub(crate) fn shutdown_progress<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    progress: shutdown::Progress,
+) {
     match progress {
         shutdown::Progress::Waiting => {}
         shutdown::Progress::Canceled(purpose) => {
@@ -64,7 +74,7 @@ pub(crate) fn shutdown_progress(app: &tauri::AppHandle, progress: shutdown::Prog
 }
 
 #[tauri::command]
-pub(crate) fn update_status<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> updates::UpdateStatus {
+pub(crate) fn update_status<R: Runtime>(app: tauri::AppHandle<R>) -> updates::UpdateStatus {
     updates::status(&app)
 }
 
@@ -84,7 +94,7 @@ pub(crate) async fn download_update(
 }
 
 #[tauri::command]
-pub(crate) fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+pub(crate) fn install_update<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
     updates::prepare(&app)?;
     let id =
         begin_shutdown(&app, shutdown::Purpose::Update).inspect_err(|_| updates::cancel(&app))?;
@@ -93,14 +103,14 @@ pub(crate) fn install_update(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(crate) fn request_quit(app: tauri::AppHandle) -> Result<(), String> {
+pub(crate) fn request_quit<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
     begin_quit(&app)
 }
 
 #[tauri::command]
-pub(crate) async fn quit_ready(
-    app: tauri::AppHandle,
-    window: WebviewWindow,
+pub(crate) async fn quit_ready<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    window: WebviewWindow<R>,
     state: State<'_, ProjectWindows>,
     saved: bool,
     request_id: Option<u64>,

@@ -50,24 +50,34 @@ export function resolveCoverageBinary(before, after) {
   );
 }
 
-function checkReportFreshness(sourceRoot, binary, profile) {
+export function checkReportFreshness(sourceRoot, binary, profile) {
   const built = statSync(binary).mtimeMs;
   const targetDir = dirname(profile);
   const profraw = readdirSync(targetDir).filter((name) => name.endsWith('.profraw'));
   const tested = profraw.length
     ? Math.max(...profraw.map((name) => statSync(join(targetDir, name)).mtimeMs))
     : statSync(profile).mtimeMs;
-  for (const name of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'models/catalog.json']) {
-    if (statSync(join(dirname(sourceRoot), name)).mtimeMs > built)
+  const crateRoot = dirname(sourceRoot);
+  for (const name of [
+    'Cargo.toml',
+    'Cargo.lock',
+    'build.rs',
+    'models/catalog.json',
+    'tauri.conf.json',
+    'Info.plist',
+  ]) {
+    if (statSync(join(crateRoot, name)).mtimeMs > built)
       throw new Error(`The coverage build predates ${name}. Run native coverage again.`);
   }
-  const testsRoot = join(dirname(sourceRoot), 'tests');
-  for (const directory of [sourceRoot, testsRoot]) {
+  const testsRoot = join(crateRoot, 'tests');
+  const capabilitiesRoot = join(crateRoot, 'capabilities');
+  for (const directory of [sourceRoot, testsRoot, capabilitiesRoot]) {
     for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
       if (!entry.isFile()) continue;
       const file = join(entry.parentPath, entry.name);
-      const name = relative(sourceRoot, file);
-      const compiledAppCode = directory === sourceRoot && isAppSource(name);
+      const compiledAppCode =
+        directory === capabilitiesRoot ||
+        (directory === sourceRoot && isAppSource(relative(sourceRoot, file)));
       if (statSync(file).mtimeMs > (compiledAppCode ? built : tested)) {
         throw new Error(
           `The coverage build predates ${relative(root, file)}. Run native coverage again.`,

@@ -377,6 +377,35 @@ test('project changes arriving while another window takes focus reach the origin
   await expect(page.getByRole('textbox', { name: 'SQL editor' })).toHaveText(
     "SELECT 'original console';",
   );
+  await second.evaluate(() => {
+    const host = window as unknown as {
+      destroyAttempted?: boolean;
+      __TAURI_INTERNALS__: {
+        invoke(name: string, args?: Record<string, unknown>): Promise<unknown>;
+      };
+    };
+    const original = host.__TAURI_INTERNALS__.invoke;
+    host.__TAURI_INTERNALS__.invoke = (name, args) => {
+      if (name === 'plugin:window|destroy') {
+        host.destroyAttempted = true;
+        return Promise.reject(new Error('Window already closed'));
+      }
+      return original(name, args);
+    };
+  });
+  await projects(second).click();
+  await second.getByRole('menuitem', { name: 'Remove Project…', exact: true }).click();
+  await second.getByRole('button', { name: 'Remove Project', exact: true }).click();
+  await expect
+    .poll(() =>
+      second.evaluate(
+        () => !!(window as unknown as { destroyAttempted?: boolean }).destroyAttempted,
+      ),
+    )
+    .toBe(true);
+  await second.evaluate(() =>
+    (window as unknown as { flushBirdSqlCoverage?: () => Promise<void> }).flushBirdSqlCoverage?.(),
+  );
   await second.close();
 });
 

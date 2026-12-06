@@ -492,9 +492,6 @@
   .editor-context .console-source-controls {
     flex: 1;
   }
-  .editor-context .dialect-label {
-    display: none;
-  }
   .editor-help {
     padding: 6px 9px;
   }

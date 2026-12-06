@@ -90,6 +90,13 @@ describe('public website bundle', () => {
     ])
       expect(() => createWebsiteAssets(root, { ...release, ...change })).toThrow();
     expect(existsSync(join(root, 'website'))).toBe(false);
+
+    writeFileSync(join(root, 'latest.json'), JSON.stringify({ version: '9.9.9', notes: '' }));
+    expect(() => createWebsiteAssets(root, release)).toThrow('does not match the website release');
+
+    rmSync(join(root, release.filename));
+    symlinkSync(join(root, release.updateFilename), join(root, release.filename));
+    expect(() => createWebsiteAssets(root, release)).toThrow('not a regular file');
   });
   it('rejects a stale published checksum before writing the website bundle', () => {
     const { root, release } = fixture();

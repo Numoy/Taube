@@ -640,7 +640,9 @@ test('Files opens project SQL files without duplicating tabs and surfaces read o
   await noExecution(page);
 });
 
-test('Find Usages surfaces folder change errors in the active dialog', async ({ page }) => {
+test('Find Usages surfaces folder change errors and scan failures in the active dialog', async ({
+  page,
+}) => {
   await search(page);
   await finished(page);
   await page.evaluate(() => {
@@ -657,5 +659,13 @@ test('Find Usages surfaces folder change errors in the active dialog', async ({ 
   });
   await popup(page).getByRole('button', { name: 'Add SQL Folder…', exact: true }).click();
   await expect(popup(page).getByRole('alert')).toContainText('Could not add SQL folder.');
+  await page.keyboard.press('Escape');
+  await setupRoots(page);
+  await page.evaluate(() => {
+    (window as unknown as { projectFilesFixture: FilesFixture }).projectFilesFixture.failScan =
+      true;
+  });
+  await search(page);
+  await expect(popup(page).getByRole('alert')).toContainText('Project SQL scan access denied.');
   await noExecution(page);
 });

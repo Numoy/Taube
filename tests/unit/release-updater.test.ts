@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from '../../scripts/release/distribution.mjs';
 import {
   createUpdaterAssets,
+  updateManifest,
   verifyUpdaterAssets,
   type UpdaterRelease,
 } from '../../scripts/release/updater.mjs';
@@ -294,5 +295,17 @@ describe('updater release preparation', () => {
     );
     for (const name of ['latest.json', 'public', 'release.json'])
       expect(existsSync(join(output, name))).toBe(false);
+  });
+
+  it('rejects invalid update version/signature and tampered installer during verification', () => {
+    const { root, output, release, config, publicKey } = fixture();
+    expect(() => updateManifest('bad', endpoint, 'sig', 'notes', '2026-01-01T00:00:00Z')).toThrow(
+      'Invalid update version or signature',
+    );
+    createUpdaterAssets(root, output, release, config, []);
+    writeFileSync(join(output, filename), 'tampered dmg');
+    expect(() => verifyUpdaterAssets(output, release, publicKey)).toThrow(
+      'finalized installer changed',
+    );
   });
 });

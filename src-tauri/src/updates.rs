@@ -12,6 +12,46 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 const MAX_DOWNLOAD: u64 = 128 * 1024 * 1024;
 const MAX_EXPANDED: u64 = 512 * 1024 * 1024;
+const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(150);
+
+struct DownloadProgressThrottle {
+    downloaded: u64,
+    total: Option<u64>,
+    last_emit: Option<Instant>,
+}
+
+impl DownloadProgressThrottle {
+    fn new() -> Self {
+        Self {
+            downloaded: 0,
+            total: None,
+            last_emit: None,
+        }
+    }
+
+    fn record(
+        &mut self,
+        chunk: usize,
+        total: Option<u64>,
+        now: Instant,
+    ) -> (Option<(u64, Option<u64>)>, bool) {
+        self.downloaded = self.downloaded.saturating_add(chunk as u64);
+        self.total = total;
+        let over_limit =
+            self.downloaded > MAX_DOWNLOAD || total.is_some_and(|size| size > MAX_DOWNLOAD);
+        let should_emit = match self.last_emit {
+            None => true,
+            Some(previous) => now.saturating_duration_since(previous) >= PROGRESS_EMIT_INTERVAL,
+        };
+        let update = if should_emit {
+            self.last_emit = Some(now);
+            Some((self.downloaded, self.total))
+        } else {
+            None
+        };
+        (update, over_limit)
+    }
+}
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -201,15 +241,17 @@ pub async fn download(app: tauri::AppHandle<impl tauri::Runtime>) -> Result<Upda
     let stop = Arc::new(tokio::sync::Notify::new());
     let limit = stop.clone();
     let progress_app = app.clone();
+    let tracker = Arc::new(Mutex::new(DownloadProgressThrottle::new()));
     let operation = package.update.download(
         move |chunk, total| {
-            publish(&progress_app, |s| {
-                s.downloaded = s.downloaded.saturating_add(chunk as u64);
-                s.total = total;
-                if s.downloaded > MAX_DOWNLOAD || total.is_some_and(|size| size > MAX_DOWNLOAD) {
-                    limit.notify_one();
-                }
-            });
+            handle_download_progress(
+                &tracker,
+                &limit,
+                &progress_app,
+                chunk,
+                total,
+                Instant::now(),
+            );
         },
         || {},
     );
@@ -244,6 +286,29 @@ pub async fn download(app: tauri::AppHandle<impl tauri::Runtime>) -> Result<Upda
     Ok(status(&app))
 }
 
+fn handle_download_progress<R: tauri::Runtime>(
+    tracker: &Mutex<DownloadProgressThrottle>,
+    limit: &tokio::sync::Notify,
+    app: &tauri::AppHandle<R>,
+    chunk: usize,
+    total: Option<u64>,
+    now: Instant,
+) {
+    let update = tracker.lock().ok().and_then(|mut throttle| {
+        let (update, over_limit) = throttle.record(chunk, total, now);
+        if over_limit {
+            limit.notify_one();
+        }
+        update
+    });
+    if let Some((downloaded, total)) = update {
+        publish(app, |s| {
+            s.downloaded = downloaded;
+            s.total = total;
+        });
+    }
+}
+
 pub fn prepare(app: &tauri::AppHandle<impl tauri::Runtime>) -> Result<(), String> {
     let state = app.state::<Updates>();
     let mut current = state
@@ -260,7 +325,7 @@ pub fn prepare(app: &tauri::AppHandle<impl tauri::Runtime>) -> Result<(), String
     }
     current.phase = "preparing";
     current.error = None;
-    current.revision += 1;
+    current.revision = current.revision.wrapping_add(1);
     let snapshot = current.clone();
     drop(current);
     let _ = app.emit("update-status", snapshot);
@@ -275,7 +340,7 @@ pub fn cancel(app: &tauri::AppHandle<impl tauri::Runtime>) {
     );
 }
 
-pub fn install_and_restart(app: &tauri::AppHandle) {
+pub fn install_and_restart<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let app = app.clone();
     let state = app.state::<Updates>();
     if state.installing.swap(true, Ordering::SeqCst) {
@@ -419,6 +484,7 @@ fn run_command_with_timeout(
                 }
                 Err(_) => {
                     let _ = child.kill();
+                    let _ = child.wait();
                     return Err(failure_message.to_string());
                 }
             }
@@ -577,5 +643,60 @@ mod tests {
                 .parse()
                 .unwrap()
         ));
+    }
+
+    #[test]
+    fn download_progress_throttle_coalesces_frequent_chunks() {
+        let mut throttle = DownloadProgressThrottle::new();
+        let start = Instant::now();
+        assert_eq!(
+            throttle.record(100, Some(1000), start),
+            (Some((100, Some(1000))), false)
+        );
+        assert_eq!(
+            throttle.record(200, Some(1000), start + Duration::from_millis(50)),
+            (None, false)
+        );
+        assert_eq!(
+            throttle.record(300, Some(1000), start + PROGRESS_EMIT_INTERVAL),
+            (Some((600, Some(1000))), false)
+        );
+        assert!(
+            throttle
+                .record(
+                    0,
+                    Some(MAX_DOWNLOAD + 1),
+                    start + PROGRESS_EMIT_INTERVAL * 2
+                )
+                .1
+        );
+    }
+
+    #[tokio::test]
+    async fn handle_download_progress_publishes_updates_and_signals_limit() {
+        let context = tauri::test::mock_context(tauri::test::noop_assets());
+        let app = tauri::test::mock_builder()
+            .manage(Updates::default())
+            .build(context)
+            .unwrap();
+        let tracker = Mutex::new(DownloadProgressThrottle::new());
+        let limit = tokio::sync::Notify::new();
+        let start = Instant::now();
+        handle_download_progress(&tracker, &limit, app.handle(), 256, Some(1024), start);
+        let status = app.state::<Updates>().status.lock().unwrap().clone();
+        assert_eq!(status.downloaded, 256);
+        assert_eq!(status.total, Some(1024));
+        assert_eq!(status.revision, 1);
+
+        let notified = limit.notified();
+        handle_download_progress(
+            &tracker,
+            &limit,
+            app.handle(),
+            0,
+            Some(MAX_DOWNLOAD + 1),
+            start + PROGRESS_EMIT_INTERVAL,
+        );
+        notified.await;
     }
 }

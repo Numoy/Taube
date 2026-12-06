@@ -11,6 +11,7 @@ import type {
 import { api } from '../api';
 import { applyAssistantChanges, assistantChanges } from './assistantReview';
 import { useDialogFocus } from '../components/useDialogFocus';
+import { writeStorage } from '../components/storage';
 import type { BackgroundJobsStore, JobOrigin } from '../app/backgroundJobs';
 
 export function assistantRequest(
@@ -228,7 +229,7 @@ export function useQueryAssistantState({
       } catch {
         activity.update(job, { phase: 'Downloading model; progress unavailable' });
       }
-      if (!alive.current) {
+      if (!alive.current && !backgrounding.current) {
         stopProgress?.();
         activity.canceled(job);
         pending.current = null;
@@ -341,9 +342,7 @@ export function useQueryAssistantState({
   }
   function changeModel(value: string) {
     setModelId(value);
-    try {
-      localStorage.setItem('birdsql-local-model', value);
-    } catch {}
+    writeStorage('birdsql-local-model', value);
     setSuggestion(null);
     setError('');
   }

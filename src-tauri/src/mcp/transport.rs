@@ -118,7 +118,7 @@ fn request(socket: &Path, tool: &str, arguments: &Value) -> Option<Result<Value,
     let unanswered = |_| "BirdSQL did not answer. Retry.".to_string();
     Some((|| {
         stream
-            .set_read_timeout(Some(Duration::from_secs(30)))
+            .set_read_timeout(Some(Duration::from_secs(180)))
             .map_err(unanswered)?;
         stream
             .set_write_timeout(Some(Duration::from_secs(5)))

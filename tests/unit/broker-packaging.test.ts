@@ -4,9 +4,12 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
+  assertBundleNotRunning,
+  installCredentialBroker,
   packagedAppPath,
   prepareCredentialBroker,
 } from '../../scripts/release/credential-broker.mjs';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn(), spawnSync: vi.fn() }));
 const roots: string[] = [];
@@ -29,6 +32,7 @@ function workspace() {
   return { root, binary: join(dir, 'birdsql-credentials') };
 }
 afterEach(() => {
+  vi.resetAllMocks();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 describe('frozen credential helper packaging', () => {
@@ -41,10 +45,62 @@ describe('frozen credential helper packaging', () => {
     });
   });
   it('refuses to regenerate a missing or modified pinned helper', () => {
+    const empty = mkdtempSync(join(tmpdir(), 'birdsql-broker-empty-'));
+    roots.push(empty);
+    expect(() => prepareCredentialBroker({}, empty)).toThrow('yarn signing:setup');
+
     const { root, binary } = workspace();
     expect(() => prepareCredentialBroker({}, root)).toThrow('Restore');
     writeFileSync(binary, 'changed binary');
     expect(() => prepareCredentialBroker({}, root)).toThrow('Restore');
+  });
+  it('builds a fresh pinned helper once when no broker hash is pinned yet', () => {
+    const { root, binary } = workspace();
+    writeFileSync(
+      join(root, '.birdsql-signing.json'),
+      JSON.stringify({ identity: 'A'.repeat(40) }),
+    );
+    vi.mocked(execFileSync).mockImplementation((cmd, args) => {
+      if (cmd === '/usr/bin/swiftc' && Array.isArray(args)) {
+        const out = args[args.indexOf('-o') + 1];
+        if (out) writeFileSync(out, 'compiled binary');
+      }
+      return '';
+    });
+    const env = prepareCredentialBroker({}, root);
+    expect(env.BIRDSQL_CREDENTIAL_BROKER).toBe(binary);
+    expect(() => prepareCredentialBroker({}, root)).not.toThrow();
+    rmSync(join(root, '.birdsql-signing.json'));
+    writeFileSync(
+      join(root, '.birdsql-signing.json'),
+      JSON.stringify({ identity: 'A'.repeat(40) }),
+    );
+    expect(() => prepareCredentialBroker({}, root)).toThrow('unpinned credential helper');
+  });
+  it('checks running bundles and installs only an unmodified helper binary', () => {
+    vi.mocked(spawnSync).mockReturnValueOnce({ status: 0 } as ReturnType<typeof spawnSync>);
+    expect(() => assertBundleNotRunning('/tmp/BirdSQL.app')).toThrow('Quit the BirdSQL app');
+    vi.mocked(spawnSync).mockReturnValueOnce({ status: 2 } as ReturnType<typeof spawnSync>);
+    expect(() => assertBundleNotRunning('/tmp/BirdSQL.app')).toThrow('Could not verify');
+    vi.mocked(spawnSync).mockReturnValueOnce({ status: 1 } as ReturnType<typeof spawnSync>);
+    expect(() => assertBundleNotRunning('/tmp/BirdSQL.app')).not.toThrow();
+
+    const { root, binary } = workspace();
+    writeFileSync(binary, 'fixture binary');
+    const bundle = join(root, 'BirdSQL.app');
+    mkdirSync(bundle, { recursive: true });
+    expect(() =>
+      installCredentialBroker(bundle, {
+        BIRDSQL_CREDENTIAL_BROKER: binary,
+        BIRDSQL_CREDENTIAL_BROKER_SHA256: 'bad',
+        APPLE_SIGNING_IDENTITY: 'A'.repeat(40),
+      }),
+    ).toThrow('changed during the build');
+    installCredentialBroker(bundle, {
+      BIRDSQL_CREDENTIAL_BROKER: binary,
+      BIRDSQL_CREDENTIAL_BROKER_SHA256: digest('fixture binary'),
+      APPLE_SIGNING_IDENTITY: 'A'.repeat(40),
+    });
   });
   it('requires a deliberate migration when helper code changes', () => {
     const { root, binary } = workspace();

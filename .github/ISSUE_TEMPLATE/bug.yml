@@ -1,5 +1,6 @@
 name: Bug report
 description: Report a BirdSQL problem with steps that another person can try.
+labels: ["bug"]
 body:
   - type: markdown
     attributes:

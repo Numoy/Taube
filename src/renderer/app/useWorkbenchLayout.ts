@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { ProjectWorkspace } from '../../shared/types';
+import { readStorage, removeStorage, writeStorage } from '../components/storage';
 
 type ExplorerView = 'database' | 'history';
 type RightPane = 'ai' | 'files' | 'structure';
@@ -64,33 +65,32 @@ export function useWorkbenchLayout({
     sidebar: 290,
     services: 248,
     editor: 60,
-    ai: clamp('ai', Number(localStorage.getItem('birdsql-ai-width')) || 380),
+    ai: clamp('ai', Number(readStorage('birdsql-ai-width')) || 380),
   }));
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const [sidebar, setSidebar] = useState<ExplorerView>('database');
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [rightPanel, setRightPanel] = useState<RightPane | null>(() =>
-    localStorage.getItem('birdsql-ai-panel') === 'hidden' ? null : 'ai',
+    readStorage('birdsql-ai-panel') === 'hidden' ? null : 'ai',
   );
   const [servicesTreeVisible, setServicesTreeVisible] = useState(true);
   const [resultsOverride, setResultsVisible] = useState<boolean | null>(null);
   const [maximizedLayout, setMaximizedLayout] = useState<PaneVisibility | null>(null);
   const sidebarFits = (width: number) => rightPanel !== 'ai' || width >= sizes.ai + 650;
 
+  const aiSize = useRef(sizes.ai);
+  aiSize.current = sizes.ai;
   useEffect(() => {
     const resize = () => setViewportWidth(window.innerWidth);
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, []);
   useEffect(() => {
-    localStorage.setItem('birdsql-ai-width', String(sizes.ai));
-  }, [sizes.ai]);
-  useEffect(() => {
-    localStorage.setItem('birdsql-ai-panel', rightPanel === 'ai' ? 'visible' : 'hidden');
+    writeStorage('birdsql-ai-panel', rightPanel === 'ai' ? 'visible' : 'hidden');
   }, [rightPanel]);
 
   function restoreProjectLayout(project: Pick<ProjectWorkspace, 'id' | 'sidebarWidth'>) {
-    const visibility = localStorage.getItem(`birdsql-services-view:${project.id}`);
+    const visibility = readStorage(`birdsql-services-view:${project.id}`);
     setResultsVisible(visibility === 'shown' ? true : visibility === 'hidden' ? false : null);
     setMaximizedLayout(null);
     setSizes((current) => ({ ...current, sidebar: project.sidebarWidth ?? 290 }));
@@ -99,8 +99,8 @@ export function useWorkbenchLayout({
   function chooseServicesVisibility(visible: boolean | null, projectId: string | undefined) {
     if (projectId !== undefined) {
       const key = `birdsql-services-view:${projectId}`;
-      if (visible === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, visible ? 'shown' : 'hidden');
+      if (visible === null) removeStorage(key);
+      else writeStorage(key, visible ? 'shown' : 'hidden');
     }
     setMaximizedLayout((current) => current && { ...current, results: visible });
     setResultsVisible(visible);
@@ -151,14 +151,19 @@ export function useWorkbenchLayout({
     setSidebarVisible(visible);
   }
 
-  function updateSize(pane: Splitter, measure: (previous: number) => number) {
+  function updateSize(pane: Splitter, measure: (previous: number) => number, persist = true) {
     setSizes((current) => {
       const next = clamp(pane, measure(current[pane]));
+      if (pane === 'ai') {
+        aiSize.current = next;
+        if (persist) writeStorage('birdsql-ai-width', String(next));
+      }
       return next === current[pane] ? current : { ...current, [pane]: next };
     });
   }
 
   function resize(event: ReactPointerEvent<HTMLElement>, pane: Splitter) {
+    if (event.button !== 0) return;
     const element = event.currentTarget;
     element.setPointerCapture(event.pointerId);
     const bounds = element.parentElement!.getBoundingClientRect();
@@ -167,9 +172,10 @@ export function useWorkbenchLayout({
       if (pane === 'ai') size = bounds.right - pointer.clientX;
       if (pane === 'editor')
         size = ((pointer.clientY - bounds.top) / Math.max(1, bounds.height)) * 100;
-      updateSize(pane, () => size);
+      updateSize(pane, () => size, false);
     };
     const stop = () => {
+      if (pane === 'ai') writeStorage('birdsql-ai-width', String(aiSize.current));
       if (element.hasPointerCapture(event.pointerId))
         element.releasePointerCapture(event.pointerId);
       element.removeEventListener('pointermove', move);

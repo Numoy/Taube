@@ -119,13 +119,6 @@ export const QueryConsoleIcon = createIcon(
   </>,
 );
 
-export const NewConsoleIcon = createIcon(
-  'NewConsoleIcon',
-  <>
-    <path d="M9.3 2H3c-.6 0-1 .4-1 1v10c0 .6.4 1 1 1h9c.6 0 1-.4 1-1v-5M11.8 1v5M9.3 3.5h5M4.2 6.3l2 1.8-2 1.8M8 10h2.7" />
-  </>,
-);
-
 export const RunIcon = createIcon(
   'RunIcon',
   <path
@@ -156,14 +149,6 @@ export const HistoryIcon = createIcon(
   </>,
 );
 
-export const TransactionIcon = createIcon(
-  'TransactionIcon',
-  <>
-    <circle cx="8" cy="8" r="5.6" />
-    <path d="M6.3 11.2V4.8h2.5a1.8 1.8 0 0 1 0 3.6H6.6" />
-  </>,
-);
-
 export const SettingsIcon = createIcon(
   'SettingsIcon',
   <>
@@ -172,21 +157,5 @@ export const SettingsIcon = createIcon(
       transform="translate(0 1)"
     />
     <circle cx="8" cy="8" r="2" />
-  </>,
-);
-
-export const ChartIcon = createIcon(
-  'ChartIcon',
-  <>
-    <path d="M2 2v12h12M4.3 10l2.5-3.5 3 1.2 3.6-4" />
-    <circle cx="6.8" cy="6.5" r=".6" fill="currentColor" stroke="none" />
-  </>,
-);
-
-export const ViewIcon = createIcon(
-  'ViewIcon',
-  <>
-    <path d="M1.4 8c1.7-2.5 3.9-3.8 6.6-3.8s4.9 1.3 6.6 3.8c-1.7 2.5-3.9 3.8-6.6 3.8S3.1 10.5 1.4 8Z" />
-    <circle cx="8" cy="8" r="1.8" />
   </>,
 );

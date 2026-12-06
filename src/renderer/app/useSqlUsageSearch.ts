@@ -278,7 +278,23 @@ export function useSqlUsageSearch({
                 : previous,
             );
         })
-        .catch(() => {});
+        .catch((error) => {
+          if (
+            !controller.signal.aborted &&
+            searchId === usageSequence.current &&
+            navigationOwnerCurrent(owner)
+          ) {
+            const message =
+              error instanceof Error && error.message.trim()
+                ? error.message.trim()
+                : 'Searching project SQL files failed.';
+            setUsagesPopup((previous) =>
+              previous?.owner === owner
+                ? { ...previous, diskLoading: false, diskError: message }
+                : previous,
+            );
+          }
+        });
     }
     if (catalog && load) loadCatalogUsages(symbol, owner);
   }

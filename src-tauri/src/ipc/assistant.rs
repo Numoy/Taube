@@ -55,10 +55,12 @@ pub(crate) async fn browse_onepassword(
 }
 
 #[tauri::command]
-pub(crate) fn assistant_status<R: Runtime>(
+pub(crate) async fn assistant_status<R: Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<assistant::AssistantStatus, String> {
-    assistant::status(&app)
+    tauri::async_runtime::spawn_blocking(move || assistant::status(&app))
+        .await
+        .map_err(|_| "Assistant status is unavailable.".to_string())?
 }
 
 #[tauri::command]
@@ -124,18 +126,24 @@ pub(crate) async fn ai_chat<R: Runtime>(
 }
 
 #[tauri::command]
-pub(crate) fn ai_cloud_status<R: Runtime>(
+pub(crate) async fn ai_cloud_status<R: Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<ai_cloud::CloudStatus, String> {
-    ai_cloud::status(&app)
+    tauri::async_runtime::spawn_blocking(move || ai_cloud::status(&app))
+        .await
+        .map_err(|_| "Cloud AI settings are unavailable.".to_string())?
 }
 
 #[tauri::command]
-pub(crate) fn configure_ai_cloud<R: Runtime>(
+pub(crate) async fn configure_ai_cloud<R: Runtime>(
     app: tauri::AppHandle<R>,
     config: ai_cloud::CloudConfig,
     session_api_key: Option<String>,
     expected_revision: u64,
 ) -> Result<ai_cloud::CloudStatus, String> {
-    ai_cloud::configure(&app, config, session_api_key, expected_revision)
+    tauri::async_runtime::spawn_blocking(move || {
+        ai_cloud::configure(&app, config, session_api_key, expected_revision)
+    })
+    .await
+    .map_err(|_| "Cloud AI settings could not be saved.".to_string())?
 }
