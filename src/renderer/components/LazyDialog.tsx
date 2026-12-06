@@ -9,10 +9,45 @@ import {
   type LazyExoticComponent,
   type ReactNode,
 } from 'react';
-import { DialogOpenerContext } from './useDialogFocus';
+import { DialogOpenerContext, useDialogFocus } from './useDialogFocus';
+
+function DialogErrorFallback({
+  error,
+  onClose,
+  onRetry,
+}: {
+  error: string;
+  onClose(): void;
+  onRetry(): void;
+}) {
+  const dialog = useDialogFocus<HTMLDivElement>(true, { onEscape: onClose });
+  return (
+    <div className="modal-backdrop">
+      <div
+        ref={dialog}
+        tabIndex={-1}
+        className="confirm-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-label="Dialog error"
+      >
+        <h2>Dialog unavailable</h2>
+        <p>{error}</p>
+        <div className="dialog-actions">
+          <button type="button" className="subtle-button" onClick={onClose}>
+            Close
+          </button>
+          <button type="button" className="subtle-button" onClick={onRetry}>
+            Retry
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export class DialogErrorBoundary extends Component<
-  { children: ReactNode },
+  { children: ReactNode; onClose(): void },
   { error: string | null }
 > {
   state: { error: string | null } = { error: null };
@@ -32,26 +67,11 @@ export class DialogErrorBoundary extends Component<
   render() {
     if (this.state.error) {
       return (
-        <div className="modal-backdrop">
-          <div
-            className="confirm-dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-label="Dialog error"
-          >
-            <h2>Dialog unavailable</h2>
-            <p>{this.state.error}</p>
-            <div className="dialog-actions">
-              <button
-                type="button"
-                className="subtle-button"
-                onClick={() => this.setState({ error: null })}
-              >
-                Retry
-              </button>
-            </div>
-          </div>
-        </div>
+        <DialogErrorFallback
+          error={this.state.error}
+          onClose={this.props.onClose}
+          onRetry={() => this.setState({ error: null })}
+        />
       );
     }
     return this.props.children;
@@ -71,7 +91,7 @@ export function lazyNamed<M, K extends keyof M & string>(
   );
 }
 
-export function LazyDialog({ children }: { children: ReactNode }) {
+export function LazyDialog({ children, onClose }: { children: ReactNode; onClose(): void }) {
   const [opener] = useState<HTMLElement | null>(() =>
     typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
       ? document.activeElement
@@ -86,7 +106,7 @@ export function LazyDialog({ children }: { children: ReactNode }) {
   }, [opener]);
   return (
     <DialogOpenerContext.Provider value={opener}>
-      <DialogErrorBoundary>
+      <DialogErrorBoundary onClose={onClose}>
         <Suspense fallback={null}>{children}</Suspense>
       </DialogErrorBoundary>
     </DialogOpenerContext.Provider>

@@ -284,11 +284,20 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
   const ddlExportSource = ddlExport
     ? profiles.find((source) => source.id === ddlExport.sourceId)
     : undefined;
+  const closeAiSettings = () => {
+    setAiSettingsOpen(false);
+    void ai.refresh();
+  };
+  const closeConnectionManager = () => {
+    pendingExecution.current = null;
+    pendingSourceRequest.current = null;
+    setModal(false);
+  };
 
   return (
     <>
       {recoveryTabId && (
-        <LazyDialog>
+        <LazyDialog onClose={() => setRecoveryTabId(null)}>
           <RecoveryDialog
             edits={recoveryTab?.recoveredEdits ?? []}
             onClose={() => setRecoveryTabId(null)}
@@ -443,7 +452,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
       )}
       <QueryExecutionDialogs actions={queryActions} />
       {schemaTools?.kind === 'design' && (
-        <LazyDialog>
+        <LazyDialog onClose={() => setSchemaTools(null)}>
           <SchemaDesigner
             sourceName={schemaDesignSource?.config.name ?? 'Data source'}
             schema={schemaTools.schema}
@@ -458,7 +467,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         </LazyDialog>
       )}
       {schemaTools?.kind === 'compare' && (
-        <LazyDialog>
+        <LazyDialog onClose={() => setSchemaTools(null)}>
           <SchemaCompare
             sources={schemaTools.sources.map((source) => ({
               id: source.id,
@@ -474,18 +483,12 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         </LazyDialog>
       )}
       {aiSettingsOpen && (
-        <LazyDialog>
-          <AiSettings
-            ai={ai}
-            onClose={() => {
-              setAiSettingsOpen(false);
-              void ai.refresh();
-            }}
-          />
+        <LazyDialog onClose={closeAiSettings}>
+          <AiSettings ai={ai} onClose={closeAiSettings} />
         </LazyDialog>
       )}
       {assistantContext && (
-        <LazyDialog>
+        <LazyDialog onClose={closeAssistant}>
           <QueryAssistant
             initialMode={assistantContext.mode}
             selectionLabel={
@@ -519,12 +522,12 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         </LazyDialog>
       )}
       {updates.open && (
-        <LazyDialog>
+        <LazyDialog onClose={() => updates.setOpen(false)}>
           <UpdateDialog updates={updates} />
         </LazyDialog>
       )}
       {gettingStartedOpen && (
-        <LazyDialog>
+        <LazyDialog onClose={() => setGettingStartedOpen(false)}>
           <GettingStarted
             onClose={() => setGettingStartedOpen(false)}
             onConnect={() => dataSources.openGettingStartedSource('general')}
@@ -537,7 +540,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         </LazyDialog>
       )}
       {diagnosticsOpen && (
-        <LazyDialog>
+        <LazyDialog onClose={() => setDiagnosticsOpen(false)}>
           <SupportDiagnostics onClose={() => setDiagnosticsOpen(false)} />
         </LazyDialog>
       )}
@@ -569,7 +572,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         />
       )}
       {pgTool && (
-        <LazyDialog>
+        <LazyDialog onClose={() => setPgTool(null)}>
           <PgToolsDialog
             sshEnabled={!!pgToolSource?.config.ssh?.enabled}
             mode={pgTool.mode}
@@ -596,7 +599,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         </LazyDialog>
       )}
       {ddlExport && (
-        <LazyDialog>
+        <LazyDialog onClose={() => setDdlExport(null)}>
           <DdlExportDialog
             sourceName={ddlExportSource?.config.name ?? 'Data source'}
             database={ddlExportSource?.config.database ?? ''}
@@ -611,7 +614,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         </LazyDialog>
       )}
       {modal && (
-        <LazyDialog>
+        <LazyDialog onClose={closeConnectionManager}>
           <ConnectionManager
             initialTab={managerInitialTab}
             initialConfig={config}
@@ -628,11 +631,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
               const source = profilesRef.current.find((profile) => profile.id === id);
               return source && (await ensureCredentials(source)) ? sourceConfig(source) : null;
             }}
-            onClose={() => {
-              pendingExecution.current = null;
-              pendingSourceRequest.current = null;
-              setModal(false);
-            }}
+            onClose={closeConnectionManager}
             onConnect={queryExecution.managerConnect}
             onSave={dataSources.saveProfile}
             onImport={dataSources.importProfiles}
@@ -648,7 +647,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         focusEditor={() => editor.current?.focus()}
       />
       {preferencesOpen && (
-        <LazyDialog>
+        <LazyDialog onClose={() => setPreferencesOpen(false)}>
           <PreferencesDialog
             preferences={preferences}
             preferencesError={preferencesError}
@@ -660,7 +659,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         </LazyDialog>
       )}
       {projectTransfer && (
-        <LazyDialog>
+        <LazyDialog onClose={() => setProjectTransfer(null)}>
           <ProjectTransferDialog
             mode={projectTransfer.mode}
             project={projectTransfer.project}
@@ -673,7 +672,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
         </LazyDialog>
       )}
       {completionSettingsOpen && (
-        <LazyDialog>
+        <LazyDialog onClose={() => setCompletionSettingsOpen(false)}>
           <CompletionSettings
             store={completionLearning}
             onClose={() => setCompletionSettingsOpen(false)}

@@ -43,30 +43,33 @@ describe('error boundaries', () => {
 
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
-      const boundary = new DialogErrorBoundary({ children: 'dialog body' });
+      const onClose = vi.fn();
+      const boundary = new DialogErrorBoundary({ children: 'dialog body', onClose });
       boundary.componentDidCatch(new Error('boom'), { componentStack: '\n  in Dialog' });
       expect(errorSpy).toHaveBeenCalledTimes(1);
 
       expect(
-        renderToStaticMarkup(createElement(DialogErrorBoundary, null, 'dialog body')),
+        renderToStaticMarkup(
+          createElement(DialogErrorBoundary, { children: 'dialog body', onClose }),
+        ),
       ).toContain('dialog body');
 
       boundary.state = { error: 'Failed to load dialog' };
       const element = boundary.render() as ReactElement<{
-        children: ReactElement<{
-          children: ReactElement[];
-        }>;
+        onClose(): void;
+        onRetry(): void;
       }>;
       const html = renderToStaticMarkup(element);
       expect(html).toContain('Dialog unavailable');
       expect(html).toContain('Failed to load dialog');
+      expect(html).toContain('Close');
       expect(html).toContain('Retry');
 
       const setStateSpy = vi.spyOn(boundary, 'setState').mockImplementation(() => undefined);
-      const actions = element.props.children.props.children[2] as ReactElement<{
-        children: ReactElement<{ onClick(): void }>;
-      }>;
-      actions.props.children.props.onClick();
+      element.props.onClose();
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(setStateSpy).not.toHaveBeenCalled();
+      element.props.onRetry();
       expect(setStateSpy).toHaveBeenCalledWith({ error: null });
     } finally {
       errorSpy.mockRestore();
