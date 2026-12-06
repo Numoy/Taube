@@ -63,26 +63,15 @@ impl DatabaseService {
         schema: String,
     ) -> Result<crate::schema_design::SchemaSnapshot, AppError> {
         crate::schema_design::validate_schema(&schema)?;
-        let service = Self::default();
-        service
-            .connect_with_context(config, "Inspect Schema Structure")
-            .await?;
-        let result = async {
-            let (_operation, connection) = service.begin(Operation::Refresh)?;
-            let connection = connection.ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
-            timeout(METADATA_TIMEOUT, async {
-                connection.control.client.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = '12s'; SET LOCAL lock_timeout = '2s'").await?;
-                let result = crate::schema_design::snapshot(&connection.control.client, schema).await;
-                let finished = connection.control.client.batch_execute("ROLLBACK").await;
-                let snapshot = result?;
-                finished?;
-                Ok::<_, AppError>(snapshot)
-            }).await.map_err(|_| AppError::message("Inspecting schema structure timed out."))?
-        }.await;
-        let disconnected = service.disconnect().await;
-        let snapshot = result?;
-        disconnected?;
-        Ok(snapshot)
+        let (_, connection) = Self::connect_one_shot(config, "Inspect Schema Structure").await?;
+        timeout(METADATA_TIMEOUT, async {
+            connection.control.client.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = '12s'; SET LOCAL lock_timeout = '2s'").await?;
+            let result = crate::schema_design::snapshot(&connection.control.client, schema).await;
+            let finished = connection.control.client.batch_execute("ROLLBACK").await;
+            let snapshot = result?;
+            finished?;
+            Ok::<_, AppError>(snapshot)
+        }).await.map_err(|_| AppError::message("Inspecting schema structure timed out."))?
     }
 
     pub async fn object_definition(
@@ -90,52 +79,30 @@ impl DatabaseService {
         target: crate::definitions::ObjectDefinitionTarget,
     ) -> Result<crate::definitions::ObjectDefinition, AppError> {
         target.validate()?;
-        let service = Self::default();
-        service
-            .connect_with_context(config, "Load Definition")
-            .await?;
-        let result = async {
-            let (_operation, connection) = service.begin(Operation::Refresh)?;
-            let connection = connection.ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
-            timeout(METADATA_TIMEOUT, async {
-                connection.control.client.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = '12s'").await?;
-                let result = crate::definitions::definition(&connection.control.client, target).await;
-                let finished = connection.control.client.batch_execute("ROLLBACK").await;
-                let definition = result?;
-                finished?;
-                Ok::<_, AppError>(definition)
-            }).await.map_err(|_| AppError::message("Loading definition source timed out."))?
-        }.await;
-        let disconnected = service.disconnect().await;
-        let definition = result?;
-        disconnected?;
-        Ok(definition)
+        let (_, connection) = Self::connect_one_shot(config, "Load Definition").await?;
+        timeout(METADATA_TIMEOUT, async {
+            connection.control.client.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = '12s'").await?;
+            let result = crate::definitions::definition(&connection.control.client, target).await;
+            let finished = connection.control.client.batch_execute("ROLLBACK").await;
+            let definition = result?;
+            finished?;
+            Ok::<_, AppError>(definition)
+        }).await.map_err(|_| AppError::message("Loading definition source timed out."))?
     }
     pub async fn object_usages(
         config: ConnectionConfig,
         target: crate::definitions::ObjectDefinitionTarget,
     ) -> Result<crate::definitions::ObjectUsages, AppError> {
         target.validate()?;
-        let service = Self::default();
-        service
-            .connect_with_context(config, "Find Catalog Dependencies")
-            .await?;
-        let result = async {
-            let (_operation, connection) = service.begin(Operation::Refresh)?;
-            let connection = connection.ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
-            timeout(METADATA_TIMEOUT, async {
-                connection.control.client.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = '12s'").await?;
-                let result = crate::definitions::usages(&connection.control.client, target).await;
-                let finished = connection.control.client.batch_execute("ROLLBACK").await;
-                let usages = result?;
-                finished?;
-                Ok::<_, AppError>(usages)
-            }).await.map_err(|_| AppError::message("Finding catalog dependencies timed out."))?
-        }.await;
-        let disconnected = service.disconnect().await;
-        let usages = result?;
-        disconnected?;
-        Ok(usages)
+        let (_, connection) = Self::connect_one_shot(config, "Find Catalog Dependencies").await?;
+        timeout(METADATA_TIMEOUT, async {
+            connection.control.client.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = '12s'").await?;
+            let result = crate::definitions::usages(&connection.control.client, target).await;
+            let finished = connection.control.client.batch_execute("ROLLBACK").await;
+            let usages = result?;
+            finished?;
+            Ok::<_, AppError>(usages)
+        }).await.map_err(|_| AppError::message("Finding catalog dependencies timed out."))?
     }
     pub async fn introspect_source(config: ConnectionConfig) -> Result<SchemaInfo, AppError> {
         Self::introspect_catalog(config, CatalogLoadRequest::Full).await
@@ -146,13 +113,17 @@ impl DatabaseService {
         request: CatalogLoadRequest,
     ) -> Result<SchemaInfo, AppError> {
         request.validate()?;
-        let service = Self::default();
-        service.connect_with_context(config, "Introspect").await?;
-        let result = service.catalog(request).await;
-        let disconnected = service.disconnect().await;
-        let schema = result?;
-        disconnected?;
-        Ok(schema)
+        let (_, connection) = Self::connect_one_shot(config, "Introspect").await?;
+        timeout(METADATA_TIMEOUT, async {
+            connection.control.client.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = '12s'; SET LOCAL lock_timeout = '2s'").await?;
+            let result = catalog::load(&connection, request).await;
+            let finished = connection.control.client.batch_execute("ROLLBACK").await;
+            let schema = result?;
+            finished?;
+            Ok::<_, AppError>(schema)
+        })
+        .await
+        .map_err(|_| AppError::message("Schema refresh timed out."))?
     }
 
     pub async fn introspect_table(
@@ -171,15 +142,14 @@ impl DatabaseService {
                 "Select a valid table from the database explorer.",
             ));
         }
-        let service = Self::default();
-        service
-            .connect_with_context(config, "Refresh Selected Object")
-            .await?;
-        let result = service.relation_schema(&schema, &table).await;
-        let disconnected = service.disconnect().await;
-        let table = result?;
-        disconnected?;
-        Ok(table)
+        let (_, connection) = Self::connect_one_shot(config, "Refresh Selected Object").await?;
+        let tables = timeout(
+            METADATA_TIMEOUT,
+            introspect_relations(&connection, Some((&schema, &table))),
+        )
+        .await
+        .map_err(|_| AppError::message("Selected object refresh timed out."))??;
+        Ok(tables.into_iter().next())
     }
 
     pub async fn schema(&self) -> Result<SchemaInfo, AppError> {
@@ -202,23 +172,6 @@ impl DatabaseService {
         }).await.map_err(|_| AppError::message("Schema refresh timed out."));
         lease.finish().await?;
         result?
-    }
-
-    async fn relation_schema(
-        &self,
-        schema: &str,
-        table: &str,
-    ) -> Result<Option<TableInfo>, AppError> {
-        let (_operation, connection) = self.begin(Operation::Refresh)?;
-        let connection = connection
-            .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
-        let tables = timeout(
-            METADATA_TIMEOUT,
-            introspect_relations(&connection, Some((schema, table))),
-        )
-        .await
-        .map_err(|_| AppError::message("Selected object refresh timed out."))??;
-        Ok(tables.into_iter().next())
     }
 }
 

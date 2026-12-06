@@ -16,6 +16,13 @@ async fn ssh_private_key_connects_two_channels_and_cancels_postgres_queries() {
     let ssh = SshFixture::start(postgres.config.port).await;
     let mut config = postgres.config.clone();
     config.ssh = Some(ssh.config.clone());
+    assert_eq!(
+        DatabaseService::test_connection(config.clone())
+            .await
+            .unwrap()
+            .database,
+        postgres.config.database
+    );
     service.connect(config).await.unwrap();
     assert_eq!(ssh.sessions.load(Ordering::SeqCst), 1);
     assert_eq!(ssh.channels.load(Ordering::SeqCst), 2);

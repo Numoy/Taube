@@ -1,4 +1,4 @@
-use super::{AppError, ConnectionConfig, DatabaseService, METADATA_TIMEOUT, Operation};
+use super::{AppError, ConnectionConfig, DatabaseService, METADATA_TIMEOUT};
 use serde::{Deserialize, Serialize};
 use tokio::time::timeout;
 
@@ -44,62 +44,49 @@ impl DatabaseService {
                 "This data source is read only. Use a writable data source to cancel or terminate a backend.",
             ));
         }
-        let service = Self::default();
-        service
-            .connect_with_context(config, "Inspect Server Activity")
-            .await?;
-        let result = async {
-            let (_operation, connection) = service.begin(Operation::Refresh)?;
-            let connection = connection
-                .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
-            let client = &connection.control.client;
-            timeout(METADATA_TIMEOUT, async {
-                let signalled = match signal {
-                    None => None,
-                    Some(signal) => Some(
-                        client
-                            .query_one(
-                                if signal.terminate {
-                                    "SELECT pg_terminate_backend($1)"
-                                } else {
-                                    "SELECT pg_cancel_backend($1)"
-                                },
-                                &[&signal.pid],
-                            )
-                            .await?
-                            .get(0),
-                    ),
-                };
-                let backends = client
-                    .query(SERVER_ACTIVITY_SQL, &[])
-                    .await?
-                    .iter()
-                    .map(|row| ServerBackend {
-                        pid: row.get(0),
-                        user: row.get(1),
-                        database: row.get(2),
-                        application: row.get(3),
-                        client: row.get(4),
-                        state: row.get(5),
-                        wait: row.get(6),
-                        state_seconds: row.get(7),
-                        transaction_seconds: row.get(8),
-                        blocked_by: row.get(9),
-                        query: row.get(10),
-                    })
-                    .collect();
-                Ok::<_, AppError>(ServerActivity {
-                    signalled,
-                    backends,
+        let (_, connection) = Self::connect_one_shot(config, "Inspect Server Activity").await?;
+        let client = &connection.control.client;
+        timeout(METADATA_TIMEOUT, async {
+            let signalled = match signal {
+                None => None,
+                Some(signal) => Some(
+                    client
+                        .query_one(
+                            if signal.terminate {
+                                "SELECT pg_terminate_backend($1)"
+                            } else {
+                                "SELECT pg_cancel_backend($1)"
+                            },
+                            &[&signal.pid],
+                        )
+                        .await?
+                        .get(0),
+                ),
+            };
+            let backends = client
+                .query(SERVER_ACTIVITY_SQL, &[])
+                .await?
+                .iter()
+                .map(|row| ServerBackend {
+                    pid: row.get(0),
+                    user: row.get(1),
+                    database: row.get(2),
+                    application: row.get(3),
+                    client: row.get(4),
+                    state: row.get(5),
+                    wait: row.get(6),
+                    state_seconds: row.get(7),
+                    transaction_seconds: row.get(8),
+                    blocked_by: row.get(9),
+                    query: row.get(10),
                 })
+                .collect();
+            Ok::<_, AppError>(ServerActivity {
+                signalled,
+                backends,
             })
-            .await
-            .map_err(|_| AppError::message("Reading server activity timed out."))?
-        }
-        .await;
-        let disconnected = service.disconnect().await;
-        let activity = result?;
-        disconnected?;
-        Ok(activity)
+        })
+        .await
+        .map_err(|_| AppError::message("Reading server activity timed out."))?
     }
 }

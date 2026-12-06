@@ -136,6 +136,7 @@ fn database_tls(config: &ConnectionConfig) -> Result<native_tls::TlsConnector, A
         .map(str::trim)
         .filter(|path| !path.is_empty())
     {
+        tls.disable_built_in_roots(true);
         for certificate in root_certificates(path)? {
             tls.add_root_certificate(certificate);
         }
@@ -250,4 +251,54 @@ where
         notices,
         failure,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::database::ConnectionEnvironment;
+
+    #[test]
+    fn custom_ssl_root_cert_restricts_built_in_roots() {
+        let dir = tempfile::tempdir().unwrap();
+        let pem_path = dir.path().join("ca.pem");
+        let output = std::process::Command::new("/usr/bin/openssl")
+            .args([
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-subj",
+                "/CN=BirdSQL-Test-CA",
+                "-days",
+                "1",
+                "-keyout",
+            ])
+            .arg(dir.path().join("ca.key"))
+            .arg("-out")
+            .arg(&pem_path)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+
+        let config = ConnectionConfig {
+            read_only: false,
+            mcp_access: false,
+            name: "TLS".into(),
+            host: "127.0.0.1".into(),
+            port: 5432,
+            database: "postgres".into(),
+            user: "postgres".into(),
+            password: String::new(),
+            tls: TlsMode::VerifyCa,
+            channel_binding: None,
+            ssl_root_cert: Some(pem_path.to_string_lossy().into_owned()),
+            search_path: None,
+            ssh: None,
+            environment: Some(ConnectionEnvironment::Development),
+            credential_sources: None,
+        };
+        assert!(database_tls(&config).is_ok());
+    }
 }

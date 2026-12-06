@@ -1,5 +1,6 @@
 use crate::assistant::Cancellation;
 use serde_json::Value;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -196,6 +197,16 @@ impl Session {
     }
 }
 
+pub(super) fn private_chat_workspace() -> Result<tempfile::TempDir, String> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix("birdsql-chat-");
+    #[cfg(unix)]
+    builder.permissions(std::fs::Permissions::from_mode(0o700));
+    builder
+        .tempdir()
+        .map_err(|_| "Cannot prepare a private assistant workspace.".to_string())
+}
+
 pub(crate) async fn generate(
     provider: &str,
     instructions: &str,
@@ -212,11 +223,7 @@ pub(crate) async fn generate(
     }
     let program = detect(provider)
         .ok_or("Install the selected assistant’s command-line tool and sign in from Terminal.")?;
-    let work = tempfile::Builder::new()
-        .prefix("birdsql-chat-")
-        .permissions(std::fs::Permissions::from_mode(0o700))
-        .tempdir_in("/tmp")
-        .map_err(|_| "Cannot prepare a private assistant workspace.")?;
+    let work = private_chat_workspace()?;
     let run = async {
         match provider {
             "codex" => codex::generate(&program, work.path(), instructions, prompt, progress).await,
@@ -235,11 +242,11 @@ pub(crate) async fn generate(
 }
 
 pub(crate) async fn check_auth(provider: &str, program: &Path) -> (Option<bool>, Option<String>) {
-    let Ok(work) = tempfile::Builder::new()
-        .prefix("birdsql-auth-")
-        .permissions(std::fs::Permissions::from_mode(0o700))
-        .tempdir_in("/tmp")
-    else {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix("birdsql-auth-");
+    #[cfg(unix)]
+    builder.permissions(std::fs::Permissions::from_mode(0o700));
+    let Ok(work) = builder.tempdir() else {
         return (None, None);
     };
     match provider {

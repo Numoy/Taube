@@ -74,68 +74,55 @@ impl DatabaseService {
         }
         let max_rows = max_rows.clamp(1, READ_ONLY_ROW_LIMIT);
         config.read_only = true;
-        let service = Self::default();
-        service
-            .connect_with_context(config, "Read-Only Query")
-            .await?;
-        let result = async {
-            let (_operation, connection) = service.begin(Operation::Refresh)?;
-            let connection = connection
-                .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
-            let client = &connection.control.client;
-            timeout(Duration::from_secs(45), async {
-                client.batch_execute("BEGIN READ ONLY; SET LOCAL statement_timeout = '30s'; SET LOCAL lock_timeout = '5s'").await?;
-                let fetched = async {
-                    let parameters: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = parameters
-                        .iter()
-                        .map(|parameter| parameter as &(dyn tokio_postgres::types::ToSql + Sync))
-                        .collect();
-                    client
-                        .execute(
-                            &format!("DECLARE birdsql_read NO SCROLL CURSOR FOR {statement}"),
-                            &parameters,
-                        )
-                        .await?;
-                    client
-                        .simple_query(&format!("FETCH {} FROM birdsql_read", max_rows + 1))
-                        .await
-                }
-                .await;
-                let finished = client.batch_execute("ROLLBACK").await;
-                let messages = fetched?;
-                finished?;
-                let mut rows = ReadOnlyRows::default();
-                let mut bytes = 0;
-                for message in messages {
-                    match message {
-                        tokio_postgres::SimpleQueryMessage::RowDescription(columns) => {
-                            rows.columns =
-                                columns.iter().map(|column| column.name().to_owned()).collect();
-                        }
-                        tokio_postgres::SimpleQueryMessage::Row(row) => {
-                            let values: Vec<_> = (0..row.len())
-                                .map(|index| row.get(index).map(str::to_owned))
-                                .collect();
-                            bytes += values.iter().flatten().map(String::len).sum::<usize>();
-                            if rows.rows.len() == max_rows || bytes > READ_ONLY_BYTE_LIMIT {
-                                rows.truncated = true;
-                                break;
-                            }
-                            rows.rows.push(values);
-                        }
-                        _ => {}
+        let (_, connection) = Self::connect_one_shot(config, "Read-Only Query").await?;
+        let client = &connection.control.client;
+        timeout(Duration::from_secs(45), async {
+            client.batch_execute("BEGIN READ ONLY; SET LOCAL statement_timeout = '30s'; SET LOCAL lock_timeout = '5s'").await?;
+            let fetched = async {
+                let parameters: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = parameters
+                    .iter()
+                    .map(|parameter| parameter as &(dyn tokio_postgres::types::ToSql + Sync))
+                    .collect();
+                client
+                    .execute(
+                        &format!("DECLARE birdsql_read NO SCROLL CURSOR FOR {statement}"),
+                        &parameters,
+                    )
+                    .await?;
+                client
+                    .simple_query(&format!("FETCH {} FROM birdsql_read", max_rows + 1))
+                    .await
+            }
+            .await;
+            let finished = client.batch_execute("ROLLBACK").await;
+            let messages = fetched?;
+            finished?;
+            let mut rows = ReadOnlyRows::default();
+            let mut bytes = 0;
+            for message in messages {
+                match message {
+                    tokio_postgres::SimpleQueryMessage::RowDescription(columns) => {
+                        rows.columns =
+                            columns.iter().map(|column| column.name().to_owned()).collect();
                     }
+                    tokio_postgres::SimpleQueryMessage::Row(row) => {
+                        let values: Vec<_> = (0..row.len())
+                            .map(|index| row.get(index).map(str::to_owned))
+                            .collect();
+                        bytes += values.iter().flatten().map(String::len).sum::<usize>();
+                        if rows.rows.len() == max_rows || bytes > READ_ONLY_BYTE_LIMIT {
+                            rows.truncated = true;
+                            break;
+                        }
+                        rows.rows.push(values);
+                    }
+                    _ => {}
                 }
-                Ok::<_, AppError>(rows)
-            })
-            .await
-            .map_err(|_| AppError::message("The read-only query timed out."))?
-        }
-        .await;
-        let disconnected = service.disconnect().await;
-        let rows = result?;
-        disconnected?;
-        Ok(rows)
+            }
+            Ok::<_, AppError>(rows)
+        })
+        .await
+        .map_err(|_| AppError::message("The read-only query timed out."))?
     }
 
     pub async fn validate_query(

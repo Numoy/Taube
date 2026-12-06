@@ -707,3 +707,45 @@ elif scenario == "missing_type":
         PROTOCOL_ERROR
     );
 }
+
+#[tokio::test]
+async fn claude_drains_large_stderr_without_sigpipe_or_deadlock() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = fixture(
+        dir.path(),
+        r#"#!/usr/bin/env python3
+import sys
+if len(sys.argv) >= 3 and sys.argv[1] == "auth" and sys.argv[2] == "status":
+    sys.stderr.write("verbose auth notice\n" * 5000)
+    sys.stderr.flush()
+    print('{"loggedIn": true}')
+    sys.exit(0)
+sys.stdin.read()
+sys.stderr.write("verbose debug log\n" * 6000)
+sys.stderr.flush()
+print('{"type":"result","is_error":false,"result":"SELECT 1;"}', flush=True)
+"#,
+    );
+    assert_eq!(claude::auth_status(&exe, dir.path()).await.0, Some(true));
+    let mut streamed = String::new();
+    let reply = claude::generate(&exe, dir.path(), "", QUESTION, |chunk| {
+        streamed = chunk.to_string();
+    })
+    .await
+    .unwrap();
+    assert_eq!(reply, "SELECT 1;");
+    assert_eq!(streamed, "SELECT 1;");
+}
+
+#[test]
+fn private_chat_workspace_uses_restricted_permissions() {
+    let dir = super::private_chat_workspace().unwrap();
+    let name = dir.path().file_name().unwrap().to_str().unwrap();
+    assert!(name.starts_with("birdsql-chat-"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(dir.path()).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+    }
+}

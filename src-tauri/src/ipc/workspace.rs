@@ -21,7 +21,9 @@ pub(crate) fn profiles_path<R: Runtime>(
 #[tauri::command]
 pub(crate) async fn load_profiles<R: Runtime>(
     app: tauri::AppHandle<R>,
+    state: State<'_, ProjectWindows>,
 ) -> Result<Vec<ImportedSource>, String> {
+    let _operation = state.operations.lock().await;
     let path = profiles_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || datagrip::load_profiles(&path))
         .await
@@ -31,8 +33,10 @@ pub(crate) async fn load_profiles<R: Runtime>(
 #[tauri::command]
 pub(crate) async fn save_profiles<R: Runtime>(
     app: tauri::AppHandle<R>,
+    state: State<'_, ProjectWindows>,
     profiles: Vec<ImportedSource>,
 ) -> Result<Vec<ImportedSource>, String> {
+    let _operation = state.operations.lock().await;
     let path = profiles_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || datagrip::save_profiles(&path, profiles))
         .await
@@ -58,42 +62,53 @@ fn completion_learning_path<R: Runtime>(
 }
 
 #[tauri::command]
-pub(crate) fn load_completion_learning<R: Runtime>(
+pub(crate) async fn load_completion_learning<R: Runtime>(
     app: tauri::AppHandle<R>,
-    state: State<'_, completion_learning::CompletionLearning>,
 ) -> Result<completion_learning::CompletionLearningState, String> {
-    state.load(&completion_learning_path(&app)?)
+    let path = completion_learning_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<completion_learning::CompletionLearning>()
+            .load(&path)
+    })
+    .await
+    .map_err(|_| "Completion learning is unavailable.".to_string())?
 }
 
 #[tauri::command]
-pub(crate) fn record_completion_selection<R: Runtime>(
+pub(crate) async fn record_completion_selection<R: Runtime>(
     app: tauri::AppHandle<R>,
-    state: State<'_, completion_learning::CompletionLearning>,
     scope: String,
     context: String,
     candidate: String,
     selection_id: String,
 ) -> Result<completion_learning::CompletionLearningState, String> {
-    let value = state.record(
-        &completion_learning_path(&app)?,
-        scope,
-        context,
-        candidate,
-        selection_id,
-    )?;
-    let _ = app.emit("completion-learning-changed", &value);
+    let path = completion_learning_path(&app)?;
+    let emit_app = app.clone();
+    let value = tauri::async_runtime::spawn_blocking(move || {
+        app.state::<completion_learning::CompletionLearning>()
+            .record(&path, scope, context, candidate, selection_id)
+    })
+    .await
+    .map_err(|_| "Completion learning is unavailable.".to_string())??;
+    let _ = emit_app.emit("completion-learning-changed", &value);
     Ok(value)
 }
 
 #[tauri::command]
-pub(crate) fn configure_completion_learning<R: Runtime>(
+pub(crate) async fn configure_completion_learning<R: Runtime>(
     app: tauri::AppHandle<R>,
-    state: State<'_, completion_learning::CompletionLearning>,
     enabled: Option<bool>,
     reset: bool,
 ) -> Result<completion_learning::CompletionLearningState, String> {
-    let value = state.configure(&completion_learning_path(&app)?, enabled, reset)?;
-    let _ = app.emit("completion-learning-changed", &value);
+    let path = completion_learning_path(&app)?;
+    let emit_app = app.clone();
+    let value = tauri::async_runtime::spawn_blocking(move || {
+        app.state::<completion_learning::CompletionLearning>()
+            .configure(&path, enabled, reset)
+    })
+    .await
+    .map_err(|_| "Completion learning is unavailable.".to_string())??;
+    let _ = emit_app.emit("completion-learning-changed", &value);
     Ok(value)
 }
 
@@ -198,8 +213,10 @@ pub(crate) async fn load_credentials<R: Runtime>(
     profile_id: String,
     config: ConnectionConfig,
 ) -> Result<CredentialSecrets, String> {
-    let _operation = state.operations.lock().await;
-    let (identity, project) = credential_scope(&app, &window, &state, &profile_id, Some(&config))?;
+    let (identity, project) = {
+        let _operation = state.operations.lock().await;
+        credential_scope(&app, &window, &state, &profile_id, Some(&config))?
+    };
     tauri::async_runtime::spawn_blocking(move || {
         credentials::load(&identity, &project, &profile_id, &config)
     })
@@ -216,8 +233,10 @@ pub(crate) async fn save_credentials<R: Runtime>(
     config: ConnectionConfig,
     secrets: CredentialSecrets,
 ) -> Result<(), String> {
-    let _operation = state.operations.lock().await;
-    let (identity, project) = credential_scope(&app, &window, &state, &profile_id, Some(&config))?;
+    let (identity, project) = {
+        let _operation = state.operations.lock().await;
+        credential_scope(&app, &window, &state, &profile_id, Some(&config))?
+    };
     tauri::async_runtime::spawn_blocking(move || {
         credentials::save(&identity, &project, &profile_id, &config, secrets)
     })
@@ -232,8 +251,10 @@ pub(crate) async fn delete_credentials<R: Runtime>(
     state: State<'_, ProjectWindows>,
     profile_id: String,
 ) -> Result<(), String> {
-    let _operation = state.operations.lock().await;
-    let (identity, project) = credential_scope(&app, &window, &state, &profile_id, None)?;
+    let (identity, project) = {
+        let _operation = state.operations.lock().await;
+        credential_scope(&app, &window, &state, &profile_id, None)?
+    };
     tauri::async_runtime::spawn_blocking(move || {
         credentials::delete(&identity, &project, &profile_id)
     })

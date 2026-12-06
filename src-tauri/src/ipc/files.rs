@@ -176,14 +176,11 @@ pub(crate) async fn read_project_sql_file<R: Runtime>(
     let project = sql_project(&app, &window, &state)?;
     let settings = project_sql_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let read = app.state::<project_sql::ProjectSqlFolders>().read(
+        app.state::<project_sql::ProjectSqlFolders>().read(
             &settings,
             &project,
             std::path::Path::new(&path),
-        )?;
-        app.state::<AuthorizedSqlPaths>()
-            .allow(Path::new(&read.file.path));
-        Ok(read)
+        )
     })
     .await
     .map_err(|_| "The project SQL file could not be read.".to_string())?

@@ -274,5 +274,26 @@ mod tests {
                 .unwrap_err()
                 .contains("-25293")
         );
+        assert_eq!(decode_response(br#"{"status":0}"#, "write").unwrap(), None);
+        assert!(decode_response(br#"not json"#, "read").is_err());
+        let oversized = serde_json::json!({"status": 0, "data": vec![1u8; MAX_DATA + 1]});
+        assert!(decode_response(&serde_json::to_vec(&oversized).unwrap(), "read").is_err());
+    }
+
+    #[test]
+    fn request_rejects_oversized_payload_and_reports_missing_broker_without_panicking() {
+        let huge = vec![b'a'; MAX_DATA + 1];
+        assert!(
+            request("write", "svc", "acct", Some(&huge))
+                .unwrap_err()
+                .contains("storage limit")
+        );
+        if !cfg!(birdsql_credential_broker) {
+            assert!(
+                request("read", "svc", "acct", None)
+                    .unwrap_err()
+                    .contains("credential broker")
+            );
+        }
     }
 }

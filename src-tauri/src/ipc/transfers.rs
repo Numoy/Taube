@@ -1,7 +1,122 @@
 use crate::database::{AppError, ConnectionConfig};
 use crate::{ddl_export, pg_tools, result_export, windows::ProjectWindows};
-use tauri::{Emitter, EventTarget, Runtime, State, WebviewWindow};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::{Emitter, EventTarget, Manager, Runtime, State, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
+
+#[derive(Default)]
+pub(crate) struct AuthorizedBackupPaths(Mutex<HashSet<PathBuf>>);
+
+fn normalized_backup_path(path: &Path) -> PathBuf {
+    if let Ok(canonical) = path.canonicalize() {
+        return canonical;
+    }
+    if let Some((parent, name)) = path
+        .parent()
+        .and_then(|parent| parent.canonicalize().ok())
+        .zip(path.file_name())
+    {
+        return parent.join(name);
+    }
+    path.to_owned()
+}
+
+impl AuthorizedBackupPaths {
+    pub(crate) fn allow(&self, path: &Path) {
+        if let Ok(mut paths) = self.0.lock() {
+            paths.insert(normalized_backup_path(path));
+        }
+    }
+
+    pub(crate) fn is_allowed(&self, path: &Path) -> bool {
+        let candidate = normalized_backup_path(path);
+        self.0.lock().is_ok_and(|paths| paths.contains(&candidate))
+    }
+}
+
+fn trusted_postgres_directories() -> Vec<PathBuf> {
+    let mut dirs = vec![
+        PathBuf::from("/opt/homebrew"),
+        PathBuf::from("/usr/local"),
+        PathBuf::from("/Applications/Postgres.app"),
+        PathBuf::from("/Library/PostgreSQL"),
+        PathBuf::from("/opt/local"),
+        PathBuf::from("/usr/bin"),
+        PathBuf::from("/usr/lib/postgresql"),
+    ];
+    if let Some(configured) = std::env::var_os("FIELDWORK_POSTGRES_BIN") {
+        dirs.push(PathBuf::from(configured));
+    }
+    for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+        if !dir.is_absolute() {
+            continue;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let safe = std::fs::metadata(&dir)
+                .is_ok_and(|meta| meta.is_dir() && (meta.permissions().mode() & 0o002 == 0));
+            if !safe {
+                continue;
+            }
+        }
+        dirs.push(dir);
+    }
+    dirs.into_iter()
+        .filter_map(|dir| dir.canonicalize().ok())
+        .collect()
+}
+
+fn authorize_postgres_tool_path(name: &str, selected: Option<&str>) -> Result<(), AppError> {
+    let Some(selected) = selected.filter(|path| !path.trim().is_empty()) else {
+        return Ok(());
+    };
+    let path = PathBuf::from(selected);
+    if !path.is_absolute()
+        || !path.is_file()
+        || path.file_name().and_then(|file| file.to_str()) != Some(name)
+    {
+        return Err(AppError::message(format!(
+            "Choose the absolute path to a PostgreSQL {name} executable."
+        )));
+    }
+    let canonical = path.canonicalize().map_err(|_| {
+        AppError::message(format!(
+            "Choose the absolute path to a PostgreSQL {name} executable."
+        ))
+    })?;
+    if !canonical.is_file() || canonical.file_name().and_then(|file| file.to_str()) != Some(name) {
+        return Err(AppError::message(format!(
+            "Choose a PostgreSQL {name} executable from a trusted installation directory."
+        )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&canonical)
+            .map_err(|_| {
+                AppError::message(format!(
+                    "Choose the absolute path to a PostgreSQL {name} executable."
+                ))
+            })?
+            .permissions()
+            .mode();
+        if mode & 0o022 != 0 {
+            return Err(AppError::message(format!(
+                "Choose a PostgreSQL {name} executable from a trusted installation directory."
+            )));
+        }
+    }
+    let trusted = trusted_postgres_directories();
+    if !trusted.iter().any(|prefix| canonical.starts_with(prefix)) {
+        return Err(AppError::message(format!(
+            "Choose a PostgreSQL {name} executable from a trusted installation directory."
+        )));
+    }
+    Ok(())
+}
 
 fn choose_file<R: Runtime>(
     app: &tauri::AppHandle<R>,
@@ -60,6 +175,7 @@ pub(crate) async fn export_ddl<R: Runtime>(
     let path = destination
         .into_path()
         .map_err(|_| AppError::message("The DDL destination is unavailable."))?;
+    authorize_postgres_tool_path("pg_dump", options.pg_dump_path.as_deref())?;
     ddl_export::export(config, options, &path).await.map(Some)
 }
 
@@ -98,6 +214,12 @@ pub(crate) async fn backup_database<R: Runtime>(
     let path = destination
         .into_path()
         .map_err(|_| AppError::message("The backup destination is unavailable."))?;
+    let tool = if options.globals {
+        "pg_dumpall"
+    } else {
+        "pg_dump"
+    };
+    authorize_postgres_tool_path(tool, options.export.pg_dump_path.as_deref())?;
     pg_tools::backup(config, options, &path, operation.cancelled.clone())
         .await
         .map(Some)
@@ -107,8 +229,9 @@ pub(crate) async fn backup_database<R: Runtime>(
 pub(crate) async fn choose_backup_file<R: Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<Option<pg_tools::BackupFile>, AppError> {
+    let picker = app.clone();
     let selected = tauri::async_runtime::spawn_blocking(move || {
-        choose_file(&app, "Choose PostgreSQL Backup", |picker| {
+        choose_file(&picker, "Choose PostgreSQL Backup", |picker| {
             picker
                 .add_filter("PostgreSQL backups", &["sql", "dump", "backup", "tar"])
                 .blocking_pick_file()
@@ -119,21 +242,23 @@ pub(crate) async fn choose_backup_file<R: Runtime>(
     let Some(selected) = selected else {
         return Ok(None);
     };
-    pg_tools::inspect_backup(
+    let inspected = pg_tools::inspect_backup(
         selected
             .into_path()
             .map_err(|_| AppError::message("The backup file is unavailable."))?,
     )
-    .await
-    .map(Some)
+    .await?;
+    app.state::<AuthorizedBackupPaths>().allow(&inspected.path);
+    Ok(Some(inspected))
 }
 
 #[tauri::command]
 pub(crate) async fn choose_backup_directory<R: Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<Option<pg_tools::BackupFile>, AppError> {
+    let picker = app.clone();
     let selected = tauri::async_runtime::spawn_blocking(move || {
-        choose_file(&app, "Choose PostgreSQL Directory Backup", |picker| {
+        choose_file(&picker, "Choose PostgreSQL Directory Backup", |picker| {
             picker.blocking_pick_folder()
         })
     })
@@ -142,25 +267,32 @@ pub(crate) async fn choose_backup_directory<R: Runtime>(
     let Some(selected) = selected else {
         return Ok(None);
     };
-    pg_tools::inspect_backup(
+    let inspected = pg_tools::inspect_backup(
         selected
             .into_path()
             .map_err(|_| AppError::message("The backup folder is unavailable."))?,
     )
-    .await
-    .map(Some)
+    .await?;
+    app.state::<AuthorizedBackupPaths>().allow(&inspected.path);
+    Ok(Some(inspected))
 }
 
 #[tauri::command]
-pub(crate) async fn list_backup_contents(
+pub(crate) async fn list_backup_contents<R: Runtime>(
+    app: tauri::AppHandle<R>,
     file: pg_tools::BackupFile,
     tool_path: Option<String>,
 ) -> Result<Vec<pg_tools::BackupEntry>, AppError> {
+    if !app.state::<AuthorizedBackupPaths>().is_allowed(&file.path) {
+        return Err(AppError::message("Choose the PostgreSQL backup again."));
+    }
+    authorize_postgres_tool_path("pg_restore", tool_path.as_deref())?;
     pg_tools::list_backup(file, tool_path).await
 }
 
 #[tauri::command]
 pub(crate) async fn restore_database<R: Runtime>(
+    app: tauri::AppHandle<R>,
     window: WebviewWindow<R>,
     state: State<'_, pg_tools::ToolOperations>,
     windows: State<'_, ProjectWindows>,
@@ -168,6 +300,18 @@ pub(crate) async fn restore_database<R: Runtime>(
     config: ConnectionConfig,
     options: pg_tools::RestoreOptions,
 ) -> Result<pg_tools::RestoreResult, AppError> {
+    if !app
+        .state::<AuthorizedBackupPaths>()
+        .is_allowed(&options.file.path)
+    {
+        return Err(AppError::message("Choose the PostgreSQL backup again."));
+    }
+    let tool = if options.file.format == pg_tools::BackupFormat::Plain {
+        "psql"
+    } else {
+        "pg_restore"
+    };
+    authorize_postgres_tool_path(tool, options.tool_path.as_deref())?;
     let operation = state.start(window.label(), request_id)?;
     windows
         .run_database_tool(
@@ -312,4 +456,29 @@ pub(crate) async fn export_csv<R: Runtime>(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[cfg(test)]
+mod unit_tests {
+    use super::*;
+
+    #[test]
+    fn normalized_backup_and_postgres_tool_path_edge_cases_behave_safely() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing_in_dir = dir.path().join("missing.backup");
+        assert_eq!(
+            normalized_backup_path(&missing_in_dir),
+            dir.path().canonicalize().unwrap().join("missing.backup")
+        );
+        let unresolvable = PathBuf::from("/nonexistent-birdsql-root/sub/missing.backup");
+        assert_eq!(normalized_backup_path(&unresolvable), unresolvable);
+
+        assert!(authorize_postgres_tool_path("pg_dump", None).is_ok());
+        assert!(authorize_postgres_tool_path("pg_dump", Some("   ")).is_ok());
+        assert!(authorize_postgres_tool_path("pg_dump", Some("relative/pg_dump")).is_err());
+        assert!(
+            authorize_postgres_tool_path("pg_dump", dir.path().join("pg_dump").to_str()).is_err()
+        );
+        assert!(authorize_postgres_tool_path("pg_dump", dir.path().to_str()).is_err());
+    }
 }

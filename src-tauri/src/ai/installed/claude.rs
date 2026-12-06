@@ -115,7 +115,7 @@ pub(super) async fn auth_status(program: &Path, work: &Path) -> (Option<bool>, O
     };
     cmd.args(["auth", "status", "--json"])
         .stdin(Stdio::null())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::null());
     let Ok(mut session) = Session::spawn(&mut cmd) else {
         return (None, Some("Uses Claude Code sign-in".into()));
     };
@@ -184,10 +184,17 @@ pub(super) async fn generate(
     }
     cmd.stderr(Stdio::piped());
     let mut session = Session::spawn(&mut cmd)?;
-    let stderr_handle = session.child.stderr.take().map(|stderr| {
+    let stderr_handle = session.child.stderr.take().map(|mut stderr| {
         tokio::spawn(async move {
             let mut buf = Vec::new();
-            let _ = stderr.take(4096).read_to_end(&mut buf).await;
+            let mut chunk = [0_u8; 8192];
+            while let Ok(read) = stderr.read(&mut chunk).await {
+                if read == 0 {
+                    break;
+                }
+                let available = 4096_usize.saturating_sub(buf.len());
+                buf.extend_from_slice(&chunk[..read.min(available)]);
+            }
             buf
         })
     });

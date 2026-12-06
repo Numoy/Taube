@@ -188,7 +188,7 @@ fn plain_sql_allows_single_transaction(path: &Path) -> bool {
 }
 
 impl RestoreOptions {
-    fn arguments(
+    async fn arguments(
         &self,
         config: &ConnectionConfig,
         use_list: Option<&Path>,
@@ -209,12 +209,19 @@ impl RestoreOptions {
                     "Parallel restore requires a custom or directory archive.",
                 ));
             }
-            None if self.file.format != BackupFormat::Plain
-                || plain_sql_allows_single_transaction(&self.file.path) =>
-            {
-                args.push("--single-transaction".into())
+            None => {
+                let single_transaction = if self.file.format != BackupFormat::Plain {
+                    true
+                } else {
+                    let path = self.file.path.clone();
+                    tokio::task::spawn_blocking(move || plain_sql_allows_single_transaction(&path))
+                        .await
+                        .unwrap_or(true)
+                };
+                if single_transaction {
+                    args.push("--single-transaction".into());
+                }
             }
-            None => {}
         }
         if self.file.format == BackupFormat::Plain {
             if self.content != BackupContent::All || self.clean || use_list.is_some() {

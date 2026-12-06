@@ -125,12 +125,37 @@ pub struct DatabaseService {
 
 impl DatabaseService {
     pub async fn test_connection(config: ConnectionConfig) -> Result<ConnectionInfo, AppError> {
-        let service = Self::default();
-        let info = service
-            .connect_with_context(config, "Test Connection")
-            .await?;
-        service.disconnect().await?;
+        let (info, connection) = Self::connect_one_shot(config, "Test Connection").await?;
+        drop(connection);
         Ok(info)
+    }
+
+    async fn connect_one_shot(
+        config: ConnectionConfig,
+        context: &str,
+    ) -> Result<(ConnectionInfo, Connected), AppError> {
+        validate_config(&config)?;
+        let config = crate::secret_sources::resolve(config).await?;
+        let ssh = if let Some(ssh) = config.ssh.as_ref().filter(|ssh| ssh.enabled) {
+            Some(SshSession::connect(ssh).await?)
+        } else {
+            None
+        };
+        let session = open_connection(&config, ssh.as_ref())
+            .await
+            .map_err(|error| connection_error(error, context, "SQL session"))?;
+        let (info, backend_pid) = initialize_connection(&config, &session, &[&session]).await?;
+        Ok((
+            info,
+            Connected {
+                read_only: config.read_only,
+                session_id: NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed).to_string(),
+                query: session.clone(),
+                control: session,
+                backend_pid,
+                _ssh: ssh,
+            },
+        ))
     }
 
     fn lock(&self) -> Result<MutexGuard<'_, ServiceState>, AppError> {
@@ -227,53 +252,9 @@ impl DatabaseService {
         let control = open_connection(&config, ssh.as_ref())
             .await
             .map_err(|error| connection_error(error, context, "Control session"))?;
-        let rows = timeout(METADATA_TIMEOUT, query.client.query(
-            "SELECT pg_backend_pid(), current_setting('server_version'), current_database(), current_user", &[],
-        )).await.map_err(|_| AppError::message("Reading PostgreSQL connection details timed out."))??;
-        let row = rows
-            .first()
-            .ok_or_else(|| AppError::message("PostgreSQL returned no connection details."))?;
-        let info = ConnectionInfo {
-            read_only: config.read_only,
-            session_id: NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed).to_string(),
-            name: if config.name.trim().is_empty() {
-                config.database.trim().to_owned()
-            } else {
-                config.name.trim().to_owned()
-            },
-            host: config.host.trim().to_owned(),
-            port: config.port,
-            server_version: row.get(1),
-            database: row.get(2),
-            user: row.get(3),
-        };
-        if config.read_only {
-            for connection in [&query, &control] {
-                timeout(
-                    METADATA_TIMEOUT,
-                    connection
-                        .client
-                        .batch_execute("SET default_transaction_read_only = on; SET standard_conforming_strings = on"),
-                )
-                .await
-                .map_err(|_| AppError::message("Enabling read-only protection timed out."))??;
-            }
-        }
-        if let Some(search_path) = &config.search_path {
-            for connection in [&query, &control] {
-                timeout(
-                    METADATA_TIMEOUT,
-                    connection.client.query(
-                        "SELECT pg_catalog.set_config('search_path', $1, false)",
-                        &[search_path],
-                    ),
-                )
-                .await
-                .map_err(|_| {
-                    AppError::message("Setting the connection search path timed out.")
-                })??;
-            }
-        }
+        let (mut info, backend_pid) =
+            initialize_connection(&config, &query, &[&query, &control]).await?;
+        info.session_id = NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed).to_string();
         let mut state = self.lock()?;
         state.grid.clear();
         state.connection = Some(Connected {
@@ -281,7 +262,7 @@ impl DatabaseService {
             session_id: info.session_id.clone(),
             query,
             control,
-            backend_pid: row.get(0),
+            backend_pid,
             _ssh: ssh,
         });
         Ok(info)
@@ -379,6 +360,65 @@ impl DatabaseService {
         .map_err(|_| AppError::message("Canceling the query timed out."))??;
         Ok(rows.first().map(|row| row.get(0)).unwrap_or(false))
     }
+}
+
+async fn initialize_connection(
+    config: &ConnectionConfig,
+    primary: &Arc<ManagedConnection>,
+    targets: &[&Arc<ManagedConnection>],
+) -> Result<(ConnectionInfo, i32), AppError> {
+    let rows = timeout(
+        METADATA_TIMEOUT,
+        primary.client.query(
+            "SELECT pg_backend_pid(), current_setting('server_version'), current_database(), current_user",
+            &[],
+        ),
+    )
+    .await
+    .map_err(|_| AppError::message("Reading PostgreSQL connection details timed out."))??;
+    let row = rows
+        .first()
+        .ok_or_else(|| AppError::message("PostgreSQL returned no connection details."))?;
+    let info = ConnectionInfo {
+        read_only: config.read_only,
+        session_id: String::new(),
+        name: if config.name.trim().is_empty() {
+            config.database.trim().to_owned()
+        } else {
+            config.name.trim().to_owned()
+        },
+        host: config.host.trim().to_owned(),
+        port: config.port,
+        server_version: row.get(1),
+        database: row.get(2),
+        user: row.get(3),
+    };
+    if config.read_only {
+        for connection in targets {
+            timeout(
+                METADATA_TIMEOUT,
+                connection.client.batch_execute(
+                    "SET default_transaction_read_only = on; SET standard_conforming_strings = on",
+                ),
+            )
+            .await
+            .map_err(|_| AppError::message("Enabling read-only protection timed out."))??;
+        }
+    }
+    if let Some(search_path) = &config.search_path {
+        for connection in targets {
+            timeout(
+                METADATA_TIMEOUT,
+                connection.client.query(
+                    "SELECT pg_catalog.set_config('search_path', $1, false)",
+                    &[search_path],
+                ),
+            )
+            .await
+            .map_err(|_| AppError::message("Setting the connection search path timed out."))??;
+        }
+    }
+    Ok((info, row.get(0)))
 }
 
 async fn rollback_query_transaction(connection: &Connected, cancel: bool) {

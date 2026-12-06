@@ -3,6 +3,7 @@ mod routine_type;
 mod usages;
 
 use crate::database::AppError;
+use crate::grid::quote;
 use relation::relation_definition;
 use routine_type::{routine_definition, type_definition};
 use serde::{Deserialize, Serialize};
@@ -89,16 +90,16 @@ fn unsupported(message: &str) -> AppError {
     error("DEFINITION_UNSUPPORTED", message)
 }
 
-fn quote(value: &str) -> String {
-    format!("\"{}\"", value.replace('"', "\"\""))
-}
-
 fn literal(value: &str) -> String {
     format!("E'{}'", value.replace('\\', "\\\\").replace('\'', "''"))
 }
 
 fn qualified(schema: &str, name: &str) -> String {
-    format!("{}.{}", quote(schema), quote(name))
+    format!(
+        "{}.{}",
+        crate::grid::quote(schema),
+        crate::grid::quote(name)
+    )
 }
 
 impl ObjectDefinitionTarget {

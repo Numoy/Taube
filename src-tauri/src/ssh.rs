@@ -88,12 +88,12 @@ impl client::Handler for HostVerifier {
         } else {
             std::env::home_dir().ok_or_else(|| AppError::message("Cannot locate SSH known_hosts. Select a known_hosts file or an explicit host fingerprint."))?.join(".ssh/known_hosts")
         };
-        let text = bounded_text_file(
-            &path,
-            8_388_608,
-            "SSH known_hosts",
-            self.known_hosts_path.is_none(),
-        )?
+        let optional = self.known_hosts_path.is_none();
+        let text = tokio::task::spawn_blocking(move || {
+            bounded_text_file(&path, 8_388_608, "SSH known_hosts", optional)
+        })
+        .await
+        .map_err(|_| AppError::message("Cannot read SSH known_hosts."))??
         .unwrap_or_default();
         let entries = text
             .lines()

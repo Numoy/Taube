@@ -119,6 +119,19 @@ fn sql_and_datagrip_ipc_commands_enforce_path_authorization_and_project_cleanup(
             &editor,
             "save_sql_file",
             json!({
+                "path": &folder_file,
+                "sql": "SELECT 12;",
+                "baseline": {"path": &folder_file, "sql": "SELECT 11;"}
+            }),
+        )
+        .is_err()
+    );
+    assert_eq!(fs::read_to_string(&folder_file).unwrap(), "SELECT 11;");
+    assert!(
+        invoke(
+            &editor,
+            "save_sql_file",
+            json!({
                 "path": &other_file,
                 "sql": "SELECT 22;",
                 "baseline": {"path": &other_file, "sql": "SELECT 21;"}
