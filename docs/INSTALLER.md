@@ -1,6 +1,6 @@
 # macOS installer design
 
-The 0.3.7 installer uses a 720 × 480 Finder window with the BirdSQL app on the left and an Applications shortcut on the right. The light petrol-and-mint background explains the drag-to-install action and opening the copied app. Only those two items are visible. The disk uses BirdSQL's existing icon.
+The macOS installer uses a 720 × 480 Finder window with the BirdSQL app on the left and an Applications shortcut on the right. The light petrol-and-mint background explains the drag-to-install action and opening the copied app. Only those two items are visible. The disk uses BirdSQL's existing icon.
 
 The artwork is in `branding/installer/background.svg`, with committed 1× and 2× PNG exports. The build combines those into a Retina TIFF. Release machines use the committed exports and do not need an image renderer. To regenerate them after editing the SVG, use librsvg:
 
@@ -26,4 +26,4 @@ Optionally pass a different existing signed `BirdSQL.app` path. The command copi
 
 The existing `yarn distribution notarize` workflow calls this builder after app notarization/stapling and before DMG signing/notarization. Signing, notarization, stapling and Gatekeeper checks run against a private attempt path; the final DMG is published atomically only after they pass. A failed attempt can be retried without overwriting a release. The builder stages a copy of the app, verifies the mounted compressed image against the original, and refuses to overwrite an existing installer. It verifies that only BirdSQL and the correct Applications link are visible. The release manifest records hashes for the Finder layout, Retina background and disk icon; `yarn distribution verify` compares them on a mounted image. Existing release manifests without the new layout record keep their historical verification behavior.
 
-The signed application, credential helper, certificate pin, updater key and published versions are not modified by the styling step. Public 0.3.6 remains immutable. Build and notarize 0.3.7 on the original signing Mac through [Distribution](DISTRIBUTION.md), then publish its new versioned files using the established website workflow.
+The signed application, credential helper, certificate pin, updater key and previously published releases are not modified by the styling step. Published releases remain immutable. Build and notarize a new release on the original signing Mac through [Distribution](DISTRIBUTION.md), then publish its versioned files using the established website workflow.

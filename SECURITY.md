@@ -12,7 +12,7 @@ The repository configures Dependabot for Yarn, Cargo and GitHub Actions. The sec
 
 On each GitHub repository that hosts this code, enable the dependency graph, Dependabot alerts and Dependabot security updates. For a public repository, also enable private vulnerability reporting, secret scanning and push protection. These settings and notification subscriptions belong to each repository and account. Maintainers can choose **Watch → Custom → Security alerts** and configure email delivery in their GitHub notification settings.
 
-On public repositories, CodeQL also checks the JavaScript, TypeScript and Rust source in pull requests, on pushes to `main`, and weekly.
+On public repositories, CodeQL also checks the JavaScript, TypeScript and Rust source in pull requests, on pushes to `main`, and weekly. Both CodeQL jobs run on Ubuntu with `build-mode: none`, so Rust analysis inspects the source without a compiled macOS target.
 
 ## Local verification
 
@@ -24,8 +24,8 @@ osv-scanner scan source --offline --download-offline-databases --lockfile=yarn.l
 
 ### Known lockfile findings
 
-On 2 December 2026, OSV-Scanner checked the Yarn and Cargo lockfiles for BirdSQL 0.3.7. It found no Yarn advisories after BirdSQL pinned the tar dependency used by node-gyp to 8.0.4.
+On 2 December 2026, OSV-Scanner checked the Yarn and Cargo lockfiles prior to BirdSQL 0.3.8 (see `SECURITY.md` history and CI runs). After BirdSQL pinned the `tar` dependency used by `node-gyp` to `8.0.4`, no Yarn advisories remained.
 
 The only Cargo finding was an unmaintained dependency, `chrono 0.4.45`. It enters the WebAssembly dependency tree through `russh-util`. The Apple Silicon macOS dependency tree excludes it. To compare the two targets, run `cargo tree --locked --manifest-path src-tauri/Cargo.toml --target TARGET -i chrono@0.4.45` for `wasm32-unknown-unknown` and `aarch64-apple-darwin`. [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)
 
-These results describe the lockfiles for BirdSQL 0.3.7. The macOS 0.3.6 download predates these dependency updates.
+Run the OSV-Scanner command above against the current 0.3.8 lockfiles (`yarn.lock` and `src-tauri/Cargo.lock`) to verify against newly published advisories; the macOS 0.3.6 download predates those dependency updates.

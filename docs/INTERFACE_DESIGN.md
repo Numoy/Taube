@@ -22,7 +22,7 @@ Preferences maintain the same bounded shell size across categories. Data-heavy i
 
 ## CSS ownership
 
-Component styles arrive through `App` before `styles.css` and the final design layers in `main.tsx`. The old `.confirm-dialog` defaults include a 440-pixel width, 24-pixel padding and whole-dialog scrolling. A component that owns its shell must explicitly override these with a selector such as `.confirm-dialog.support-diagnostics`; a single class can silently lose to the later legacy rule. Keep component geometry in its own stylesheet and avoid unrelated shared selectors overriding its header/footer padding.
+Component styles arrive through `App` before `src/renderer/styles/*.css` and the final design layers in `main.tsx`. The old `.confirm-dialog` defaults include a 440-pixel width, 24-pixel padding and whole-dialog scrolling. A component that owns its shell must explicitly override these with a selector such as `.confirm-dialog.support-diagnostics`; a single class can silently lose to the later legacy rule. Keep component geometry in its own stylesheet and avoid unrelated shared selectors overriding its header/footer padding.
 
 Grid data tools share `.grid-dialog-header`, `.grid-dialog-body` and a direct footer in `editable-grid.css`. Existing forms, fieldsets, keyboard handlers and focus restoration own behavior. Presentation changes must not move submit controls outside their form or remove busy-state guards.
 

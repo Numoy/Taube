@@ -1,6 +1,6 @@
 # Contributing to BirdSQL
 
-For a bug report, include the BirdSQL version from **Help → About BirdSQL**, the macOS and PostgreSQL versions, and the shortest steps that reproduce the problem. For a source build, include the **Build** value from the same dialog. A few rows of invented data and the SQL that creates them are often enough. Preview any diagnostics before sharing them. Send security or credential-handling reports privately. [Open an issue](https://github.com/Numoy/BirdSQL/issues/new/choose) · [Security reporting](SECURITY.md)
+For a bug report, include the BirdSQL version from **Help → About BirdSQL**, the macOS and PostgreSQL versions, and the shortest steps that reproduce the problem. For a source build, include the **Build** value from the same dialog. A few rows of invented data and the SQL that creates them are often enough. Preview any diagnostics before sharing them. Send security or credential-handling reports privately. [Open an issue](https://github.com/Numoy/BirdSQL/issues/new/choose) · [Code of conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md) · [Security reporting](SECURITY.md)
 
 ## Run a change
 

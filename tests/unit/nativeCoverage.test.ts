@@ -13,7 +13,11 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { resolveCoverageBinary, summarizeNativeCoverage } from '../../scripts/native-coverage.mjs';
+import {
+  checkReportFreshness,
+  resolveCoverageBinary,
+  summarizeNativeCoverage,
+} from '../../scripts/native-coverage.mjs';
 
 let source: string;
 beforeEach(() => {
@@ -89,12 +93,21 @@ it('requests a clean full report in the configured target and refuses stale repo
     join(crate, 'src'),
     join(crate, 'tests'),
     join(crate, 'models'),
+    join(crate, 'capabilities'),
   ]) {
     mkdirSync(folder, { recursive: true });
   }
   for (const file of ['native-coverage.mjs', 'toolchain.mjs', 'is-entrypoint.mjs'])
     copyFileSync(join('scripts', file), join(source, 'scripts', file));
-  for (const file of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'models/catalog.json'])
+  for (const file of [
+    'Cargo.toml',
+    'Cargo.lock',
+    'build.rs',
+    'models/catalog.json',
+    'tauri.conf.json',
+    'Info.plist',
+    'capabilities/main.json',
+  ])
     writeFileSync(join(crate, file), '');
   const main = join(crate, 'src/main.rs');
   writeFileSync(main, 'fn main() {}\n');
@@ -145,11 +158,41 @@ if (args[0] === 'metadata') {
   expect(repeated.status, repeated.stderr).toBe(0);
   const summary = join(source, 'coverage/native-summary.json');
   expect(JSON.parse(readFileSync(summary, 'utf8'))).toMatchObject({ covered: 1, total: 1 });
+  const past = new Date(Date.now() - 60000);
   const later = new Date(Date.now() + 60000);
   utimesSync(main, later, later);
   const stale = run('--report-only');
   expect(stale.status).toBe(1);
   expect(stale.stderr).toContain('predates src-tauri/src/main.rs');
+  utimesSync(main, past, past);
+  utimesSync(join(crate, 'capabilities/main.json'), later, later);
+  const staleCapability = run('--report-only');
+  expect(staleCapability.status).toBe(1);
+  expect(staleCapability.stderr).toContain('predates src-tauri/capabilities/main.json');
+  utimesSync(join(crate, 'capabilities/main.json'), past, past);
+  utimesSync(join(crate, 'tauri.conf.json'), later, later);
+  const staleConfig = run('--report-only');
+  expect(staleConfig.status).toBe(1);
+  expect(staleConfig.stderr).toContain('predates tauri.conf.json');
   expect(existsSync(summary)).toBe(false);
   expect(existsSync(join(source, 'coverage/native.lcov'))).toBe(false);
+
+  const builtBinary = join(source, 'custom output/custom-target/debug/fieldwork');
+  const profdata = join(source, 'custom output/src-tauri.profdata');
+  utimesSync(join(crate, 'tauri.conf.json'), past, past);
+  expect(() => checkReportFreshness(join(crate, 'src'), builtBinary, profdata)).not.toThrow();
+  utimesSync(join(crate, 'tauri.conf.json'), later, later);
+  expect(() => checkReportFreshness(join(crate, 'src'), builtBinary, profdata)).toThrow(
+    'predates tauri.conf.json',
+  );
+  utimesSync(join(crate, 'tauri.conf.json'), past, past);
+  utimesSync(join(crate, 'capabilities/main.json'), later, later);
+  expect(() => checkReportFreshness(join(crate, 'src'), builtBinary, profdata)).toThrow(
+    /predates .*capabilities\/main\.json/,
+  );
+  utimesSync(join(crate, 'capabilities/main.json'), past, past);
+  utimesSync(main, later, later);
+  expect(() => checkReportFreshness(join(crate, 'src'), builtBinary, profdata)).toThrow(
+    /predates .*src-tauri\/src\/main\.rs/,
+  );
 });

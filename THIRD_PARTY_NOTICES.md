@@ -24,8 +24,10 @@ Some Cargo packages provide their full terms in their upstream workspace. `third
 | `delegate` | MIT or Apache-2.0. [Upstream MIT notice](https://github.com/Kobzol/rust-delegate/blob/b129d4cbf4cc499eff7743365dcb0fe5d8d2e820/LICENSE-MIT) |
 | `block2`, `dispatch2`, `objc2` and framework bindings | The upstream workspace identifies the license for each crate and describes its use of Apple SDKs. [Upstream terms](https://github.com/madsmtm/objc2/blob/d7d2fa23ceaa5e6096c923b081040e5d81b3b9df/LICENSE.md) |
 | `russh`, `russh-cryptovec`, `russh-util` | Apache-2.0. Portions copyright © 2016 Pierre-Étienne Meunier. [Upstream license](https://github.com/warp-tech/russh/blob/4977b1afba8802137ac93f3e2c8bf916c35f437c/LICENSE.txt) |
-| `selectors` | Mozilla Public License 2.0. [License](https://www.mozilla.org/MPL/2.0/), [source archive](https://crates.io/api/v1/crates/selectors/0.38.0/download) |
+| `selectors` | Mozilla Public License 2.0. [License](https://www.mozilla.org/MPL/2.0/), [source archive](https://crates.io/api/v1/crates/selectors/0.41.0/download) |
 
-## Installer build tool
+## Build and installer patches
 
 `patches/appdmg-image-size.patch` updates the image-size API used by appdmg. The patch includes context from appdmg, copyright © 2013 Linus Unnebäck, under the MIT license. The complete upstream notice is in `patches/appdmg-LICENSE.txt`. [appdmg](https://github.com/LinusU/node-appdmg)
+
+`patches/node-gyp-tar-input.patch` adapts node-gyp’s tarball extractor for `tar` 8’s `input` stream option, copyright © 2012 Nathan Rajlich, under the MIT license. The complete upstream notice is in `patches/node-gyp-LICENSE.txt`. [node-gyp](https://github.com/nodejs/node-gyp)

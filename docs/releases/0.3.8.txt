@@ -7,3 +7,5 @@ The SQL editor handles large scripts more efficiently, recognizes more PostgreSQ
 Canceling an assistant SQL check releases its database session for the next operation. The catalog can load while a query transaction is in an error state. Closing a dialog with Escape returns keyboard focus to the control that opened it.
 
 Portable project exports omit local certificate paths, SSH key and agent paths, and password-manager references.
+
+The embedded Claude terminal has been replaced with unified installed Claude Code SQL chat alongside table pinning in the AI composer.

@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: verify-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -30,15 +30,16 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24'
+          node-version-file: '.node-version'
+          cache: 'yarn'
       - name: Install build and database tools
         run: |
           brew install postgresql@17 cmake
           mkdir -p "$RUNNER_TEMP/corepack-bin"
           corepack enable --install-directory "$RUNNER_TEMP/corepack-bin" yarn
           echo "$RUNNER_TEMP/corepack-bin" >> "$GITHUB_PATH"
-          rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy --component llvm-tools-preview
-          rustup override set 1.99.1
+          rustup toolchain install --no-self-update
+          rustup component add llvm-tools-preview
           cargo install cargo-llvm-cov --version 0.9.2 --locked
           echo "FIELDWORK_POSTGRES_BIN=$(brew --prefix postgresql@17)/bin" >> "$GITHUB_ENV"
       - name: Install locked dependencies

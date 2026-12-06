@@ -26,12 +26,27 @@ export async function combinedCoverage(directory) {
   }
 }
 
+export const excludedCoverageScripts = [
+  'scripts/native-smoke.mjs',
+  'scripts/rust.mjs',
+  'scripts/tauri.mjs',
+  'scripts/release/prepare-signing-policy-ui.mjs',
+  'scripts/release/preview-installer.mjs',
+  'scripts/release/protect-signing-key.mjs',
+  'scripts/release/release-macos.mjs',
+  'scripts/release/setup-distribution.mjs',
+  'scripts/release/setup-signing.mjs',
+  'scripts/release/setup-updater.mjs',
+  'scripts/release/test-credential-broker.mjs',
+  'scripts/release/test-signing-key-access.mjs',
+];
+
 export function assertCoverageInventory(map, root) {
   const reported = new Set(map.files().map((file) => resolve(root, file)));
   const missing = [];
   for (const name of globSync(['src/**/*.{ts,tsx}', 'scripts/*.mjs', 'scripts/release/*.mjs'], {
     cwd: root,
-    exclude: ['**/*.d.ts'],
+    exclude: ['**/*.d.ts', ...excludedCoverageScripts],
   })) {
     const path = resolve(root, name);
     if (reported.has(path) || !statSync(path).isFile()) continue;

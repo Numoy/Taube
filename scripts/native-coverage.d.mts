@@ -1,3 +1,4 @@
+export function checkReportFreshness(sourceRoot: string, binary: string, profile: string): void;
 export function resolveCoverageBinary(
   before: Map<string, number>,
   after: Map<string, number>,

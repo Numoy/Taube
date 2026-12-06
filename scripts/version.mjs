@@ -2,6 +2,7 @@ import { isEntrypoint } from './is-entrypoint.mjs';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+const semverPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const read = (root, name) => readFileSync(resolve(root, name), 'utf8');
 export function checkVersions(root = process.cwd()) {
   const version = JSON.parse(read(root, 'package.json')).version;
@@ -12,7 +13,7 @@ export function checkVersions(root = process.cwd()) {
   const lock = /\[\[package\]\]\nname = "fieldwork"\nversion = "([^"]+)"/.exec(
     read(root, 'src-tauri/Cargo.lock'),
   )?.[1];
-  if (!/^\d+\.\d+\.\d+$/.test(version) || [native, cargo, lock].some((value) => value !== version))
+  if (!semverPattern.test(version) || [native, cargo, lock].some((value) => value !== version))
     throw new Error(
       'Application versions differ. Use yarn version:set <version> to update all four manifests.',
     );
@@ -20,8 +21,7 @@ export function checkVersions(root = process.cwd()) {
 }
 
 export function setVersion(version, root = process.cwd()) {
-  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
-    throw new Error('Use a numeric major.minor.patch version.');
+  if (!semverPattern.test(version)) throw new Error('Use a numeric major.minor.patch version.');
   const current = checkVersions(root);
   const compare = (a, b) => {
     const left = a.split('.').map(Number),

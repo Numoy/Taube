@@ -12,6 +12,8 @@ Canceling an assistant SQL check releases its database session for the next oper
 
 Portable project exports omit local certificate paths, SSH key and agent paths, and password-manager references.
 
+The embedded Claude terminal has been replaced with unified installed Claude Code SQL chat alongside table pinning in the AI composer.
+
 ## 0.3.7
 
 The left tool rail has been removed to give SQL and results more room. Explorer sits beside the project name, AI chat opens from the upper right, and Services reopens from the bottom edge. Use the Explorer heading for Query History and Data Sources, and the menu beside AI chat for Files and Structure.

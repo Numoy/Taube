@@ -18,6 +18,14 @@ export interface InstallerSpecification {
 
 export function installerSpecification(root: string, app: string): InstallerSpecification;
 export function verifyInstallerLayout(mountpoint: string, record: InstallerLayoutRecord): void;
-export function createBrandedDmg(root: string, app: string, target: string, options: { version: string; minimumMacOS: string }): Promise<InstallerLayoutRecord>;
+export function createBrandedDmg(
+  root: string,
+  app: string,
+  target: string,
+  options: { version: string; minimumMacOS: string },
+): Promise<InstallerLayoutRecord>;
 
-export function publishInstaller<T>(target: string, prepare: (staged: string) => Promise<T>): Promise<T>;
+export function publishInstaller<T>(
+  target: string,
+  prepare: (staged: string) => Promise<T>,
+): Promise<T>;

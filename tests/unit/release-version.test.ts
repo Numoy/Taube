@@ -81,6 +81,22 @@ describe('release identity', () => {
     expect(() => setVersion('0.1.15', root)).toThrow('versions differ');
     expect(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version).toBe('0.1.14');
   });
+  it('rejects leading-zero versions in both check and set', () => {
+    const root = fixture();
+    expect(() => setVersion('01.2.3', root)).toThrow('numeric major.minor.patch');
+    for (const file of ['package.json', 'src-tauri/tauri.conf.json']) {
+      writeFileSync(join(root, file), '{"name":"birdsql","version":"01.2.3"}');
+    }
+    writeFileSync(
+      join(root, 'src-tauri/Cargo.toml'),
+      '[package]\nname = "fieldwork"\nversion = "01.2.3"\n',
+    );
+    writeFileSync(
+      join(root, 'src-tauri/Cargo.lock'),
+      '[[package]]\nname = "fieldwork"\nversion = "01.2.3"\n',
+    );
+    expect(() => checkVersions(root)).toThrow('versions differ');
+  });
   it('identifies development source archives and requires a Git checkout for packaging', () => {
     const root = fixture();
     expect(readBuildInfo(root, { allowSourceArchive: true })).toEqual({

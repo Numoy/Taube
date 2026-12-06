@@ -199,6 +199,12 @@ describe('branded installer integrity', () => {
     symlinkSync('/Applications', join(mounted, 'Applications'));
     writeFileSync(join(mounted, '.DS_Store'), 'invalid Finder metadata');
     expect(() => verifyInstallerLayout(mounted, record)).toThrow('Finder layout is invalid');
+    unlinkSync(join(mounted, '.VolumeIcon.icns'));
+    symlinkSync(join(root, 'src-tauri/icons/icon.icns'), join(mounted, '.VolumeIcon.icns'));
+    expect(() => verifyInstallerLayout(mounted, record)).toThrow('not a regular file');
+    expect(() => verifyInstallerLayout(mounted, { ...record, version: 2 as unknown as 1 })).toThrow(
+      'layout record is invalid',
+    );
   });
 });
 
@@ -252,5 +258,17 @@ describe('final installer publication', () => {
     ).rejects.toThrow('Synthetic detach failure');
     expect(existsSync(target)).toBe(false);
     expect(readFileSync(join(retained, 'mount-marker'), 'utf8')).toBe('preserved mounted content');
+
+    await expect(publishInstaller(join(root, 'invalid.zip'), async () => {})).rejects.toThrow(
+      'DMG destination',
+    );
+    await expect(
+      publishInstaller(target, async (staged) => {
+        symlinkSync(join(root, 'missing.dmg'), staged);
+      }),
+    ).rejects.toThrow('not a regular disk image');
+    await expect(createBrandedDmg(root, join(root, 'Wrong.app'), target, options)).rejects.toThrow(
+      'existing BirdSQL.app',
+    );
   });
 });
