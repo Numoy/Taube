@@ -75,7 +75,8 @@ test('typing in the workspace builds a source-bound AI request and accepts an un
   await expect(editor(page)).toHaveText('SELECT c.id FROM public.customers c WHERE c.id > 0;');
   await page.keyboard.press('Meta+z');
   await expect(editor(page)).toHaveText('SELECT c.id FROM public.customers c ');
-  await page.waitForTimeout(500);
+  await page.clock.install();
+  await page.clock.runFor(550);
   expect(await count(page)).toBe(1);
   await noExecution(page);
 });
@@ -165,8 +166,10 @@ test('chat takes priority over pending inline work and typing resumes automatic 
   await editor(page).focus();
   await page.keyboard.press('Meta+End');
   await page.keyboard.type(' ');
-  await page.waitForTimeout(550);
+  await page.clock.install();
+  await page.clock.runFor(600);
   expect(await count(page)).toBe(1);
+  await page.clock.resume();
   await expect(ghost(page)).toHaveCount(0);
   await page.evaluate(() =>
     (window as unknown as InlineWorkspaceHost).__fieldworkTest.releaseAiChat({

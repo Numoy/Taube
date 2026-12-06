@@ -81,6 +81,7 @@ export function GridImportDialog({
     <div className="modal-backdrop">
       <form
         ref={dialog}
+        tabIndex={-1}
         className="confirm-dialog grid-data-dialog grid-import-dialog"
         role="dialog"
         aria-modal="true"

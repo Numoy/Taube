@@ -46,13 +46,11 @@ export function useInstalledAssistants() {
           setError('Installed assistant settings could not be monitored. Reopen BirdSQL to retry.');
       });
     const req = refreshId;
-    window.addEventListener('focus', refresh);
     return () => {
       alive.current = false;
       disposed = true;
       req.current++;
       stop?.();
-      window.removeEventListener('focus', refresh);
     };
   }, [receive, refresh]);
   return { status, error, refresh, receive };

@@ -225,7 +225,8 @@ test('editing a connected source target cannot route old session table metadata 
     '.explorer-table[data-key="session:table:%5B%22public%22%2C%22old_server_table%22%5D"]',
   );
   if (await sessionTable.count()) await sessionTable.dblclick();
-  await page.waitForTimeout(300);
+  await page.clock.install();
+  await page.clock.runFor(350);
   expect(
     await page.evaluate(() =>
       (

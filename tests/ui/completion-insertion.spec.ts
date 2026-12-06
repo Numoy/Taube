@@ -255,8 +255,10 @@ test('Control-period with no popup leaves SQL intact and returning to a console 
   await expect(popup(page)).not.toBeVisible();
   await page.getByRole('tab', { name: 'Query 1.sql', exact: true }).click();
   await expect(editor(page)).toHaveText('SELECT * FROM public.');
-  await page.waitForTimeout(250);
+  await page.clock.install();
+  await page.clock.runFor(300);
   await expect(popup(page)).not.toBeVisible();
+  await page.clock.resume();
   await page.keyboard.press('Control+Space');
   await expect(popup(page)).toBeVisible();
   await page.keyboard.press('Escape');

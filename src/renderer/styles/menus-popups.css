@@ -1,6 +1,5 @@
 @media (max-width: 1000px) {
-  .run-button kbd,
-  .dialect-label {
+  .run-button kbd {
     display: none;
   }
   .editor-context {
@@ -248,12 +247,6 @@
 .query-tabs > .action-menu {
   margin-left: auto;
 }
-.window-description {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .titlebar {
   gap: 10px;
 }
@@ -264,9 +257,6 @@
   margin-left: 0;
 }
 @media (max-width: 1080px) {
-  .window-description {
-    display: none;
-  }
   .menu-group > button {
     padding: 0 5px;
   }
@@ -276,10 +266,6 @@
   .titlebar {
     gap: 8px;
   }
-}
-.right-rail {
-  border-right: 0;
-  border-left: 1px solid var(--border);
 }
 .right-tool-window {
   width: 260px;
@@ -342,19 +328,6 @@
   font:
     11px Menlo,
     monospace;
-}
-.explorer-filter-tools {
-  display: flex;
-  align-items: center;
-  padding-right: 6px;
-}
-.explorer-filter-tools .explorer-search {
-  flex: 1;
-  min-width: 0;
-  margin-right: 3px;
-}
-.saved-source-row.selected {
-  background: var(--selection);
 }
 .menu-group:last-child > .menu-popup {
   left: auto;

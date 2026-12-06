@@ -198,6 +198,14 @@ test('keeps sources in order and navigates the database hierarchy from the keybo
   await source.focus();
   await page.keyboard.press('ArrowRight');
   await expect(tree.getByRole('treeitem', { name: 'postgres', exact: true })).toBeFocused();
+  const unhandled = await page.evaluate(() => {
+    const event = new CustomEvent('birdsql-explorer-command', {
+      detail: { command: 'view.refresh', handled: false },
+    });
+    window.dispatchEvent(event);
+    return (event.detail as { handled: boolean }).handled;
+  });
+  expect(unhandled).toBe(false);
   await page.keyboard.press('ArrowRight');
   await expect(tree.getByRole('treeitem', { name: 'public', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowRight');

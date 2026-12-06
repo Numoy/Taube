@@ -7,8 +7,8 @@ import type {
   WorkspaceState,
 } from '../../shared/types';
 import { api } from '../api';
+import { listenSafely } from '../app/listenSafely';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { listen } from '@tauri-apps/api/event';
 
 export type ProjectSnapshot = Pick<
   ProjectWorkspace,
@@ -142,20 +142,14 @@ export function useWorkspace(
   }, [publish, reloadProjects]);
 
   useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
     const seq = reloadSequence;
-    void listen('projects-changed', () => {
-      if (!disposed) void reloadProjects();
-    }).then((stop) => {
-      if (disposed) stop();
-      else unlisten = stop;
+    const stop = listenSafely('projects-changed', () => {
+      void reloadProjects();
     });
     return () => {
-      disposed = true;
       seq.current++;
       reloadPending.current = false;
-      unlisten?.();
+      stop();
     };
   }, [reloadProjects]);
 
@@ -224,14 +218,18 @@ export function useWorkspace(
           return false;
         }
         if (!response.value) {
-          if (closeIfRemoved) await getCurrentWindow().destroy();
+          if (closeIfRemoved)
+            await getCurrentWindow()
+              .destroy()
+              .catch(() => undefined);
           return true;
         }
         const next = response.value;
         setError('');
         publish(next);
-        const project = next.projects.find((project) => project.id === next.activeProjectId)!;
-        if (project.id !== previousId) callbacks.current.restore(project);
+        const project =
+          next.projects.find((item) => item.id === next.activeProjectId) ?? next.projects[0];
+        if (project && project.id !== previousId) callbacks.current.restore(project);
         return true;
       } finally {
         transitionRef.current = false;

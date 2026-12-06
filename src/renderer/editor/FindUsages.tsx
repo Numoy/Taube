@@ -89,6 +89,7 @@ export function FindUsages({
       <section
         className="find-usages-popup"
         ref={root}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Find Usages"

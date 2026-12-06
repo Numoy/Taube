@@ -16,7 +16,7 @@ import { newTab, type WorkspaceTab as Tab } from './workspaceTab';
 import { useWorkbenchLayout } from './useWorkbenchLayout';
 import { isTauri } from '@tauri-apps/api/core';
 import { describeRunAction, type RunTargetHint } from '../editor/sqlStatements';
-import { listen } from '@tauri-apps/api/event';
+import { listenSafely } from './listenSafely';
 import type { GridSession } from '../grid/EditableGrid';
 import type { ResultExportProgress } from '../../shared/types';
 import type { AssistantContext } from './workbenchActions';
@@ -52,13 +52,13 @@ export function useWorkbenchState() {
       setCompletionLearningRevision((value) => value + 1),
     );
     void completionLearning.load();
-    const unlisten = listen<import('../../shared/types').CompletionLearningState>(
+    const unlisten = listenSafely<import('../../shared/types').CompletionLearningState>(
       'completion-learning-changed',
       (event) => completionLearning.accept(event.payload),
     );
     return () => {
       unsubscribe();
-      void unlisten.then((stop) => stop());
+      unlisten();
     };
   }, [completionLearning]);
   const nativeMac = isTauri() && /Mac/.test(navigator.platform);
@@ -169,7 +169,7 @@ export function useWorkbenchState() {
   const resultExportOwners = useRef(new Map<string, typeof databaseSession>());
   const foregroundResultExports = useRef(new Set<string>());
   useEffect(() => {
-    const stop = listen<ResultExportProgress>('result-export-progress', (event) => {
+    return listenSafely<ResultExportProgress>('result-export-progress', (event) => {
       if (resultExportOwners.current.has(event.payload.exportId)) {
         setExportProgress(event.payload);
         activity.update(event.payload.exportId, {
@@ -178,9 +178,6 @@ export function useWorkbenchState() {
         });
       }
     });
-    return () => {
-      void stop.then((unlisten) => unlisten());
-    };
   }, [activity]);
   const gridOperation = useRef(false);
   const gridOperationOwner = useRef<string | null>(null);
@@ -286,6 +283,9 @@ export function useWorkbenchState() {
   }
   function publishTabs(update: (items: Tab[]) => Tab[]) {
     const next = update(tabsRef.current);
+    replaceTabs(next);
+  }
+  function replaceTabs(next: Tab[]) {
     tabsRef.current = next;
     const liveIds = new Set(next.map((tab) => tab.id));
     const closedIds = new Set(closedTabsRef.current.map((tab) => tab.id));
@@ -390,7 +390,7 @@ export function useWorkbenchState() {
   return {
     editor: {
       tabs,
-      setTabs,
+      replaceTabs,
       setActiveId,
       active,
       history,

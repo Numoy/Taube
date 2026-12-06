@@ -7,13 +7,12 @@ export default [
   { ignores: ['dist/**', 'release/**', 'node_modules/**', 'src/renderer/assets/**'] },
   js.configs.recommended,
   ...ts.configs.recommended,
-  { rules: { 'no-empty': ['error', { allowEmptyCatch: true }] } },
   {
     files: ['src/**/*.{ts,tsx}', 'tests/ui/inline-completion-harness.tsx'],
     plugins: { 'react-hooks': reactHooks },
     rules: {
       'react-hooks/rules-of-hooks': 'error',
-      'react-hooks/exhaustive-deps': 'warn',
+      'react-hooks/exhaustive-deps': 'error',
     },
   },
   {

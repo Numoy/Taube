@@ -268,6 +268,15 @@ export class SessionController {
           await request.onSettled(await this.api.transactionStatus());
           if (sameSession()) await this.manageResults([], sameSession);
         }
+      } catch (error) {
+        if (current()) {
+          request.onError({
+            message:
+              error instanceof Error && error.message.trim()
+                ? error.message.trim()
+                : 'Could not refresh the database session state.',
+          });
+        }
       } finally {
         if (this.running === request.tabId) this.set('running', null);
       }

@@ -218,7 +218,6 @@ export function ServerActivity({
                 {shown.map((backend) => (
                   <tr
                     key={backend.pid}
-                    aria-selected={backend.pid === selected}
                     className={backend.blockedBy.length ? 'server-activity-blocked' : undefined}
                     onClick={() => {
                       setSelected(backend.pid);

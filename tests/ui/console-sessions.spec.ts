@@ -299,6 +299,8 @@ test('losing an open transaction stops the new request and retains an interrupti
   expect(
     fault.calls.filter((call) => ['connect_database', 'execute_query'].includes(call.command)),
   ).toEqual([]);
+  await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await expect(warning).not.toBeVisible();
 });
 
 for (const fault of ['statement', 'ambiguous'] as const) {

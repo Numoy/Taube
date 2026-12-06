@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { LoaderCircle, Plus } from 'lucide-react';
 import { DatabaseIcon as Database } from '../components/DatabaseIcons';
 import { missingCatalogDetails } from './catalogCache';
@@ -225,21 +225,23 @@ export function DatabaseExplorer(props: DatabaseExplorerProps) {
     (selectedSource ? cache[selectedSource.id]?.searchPath[0] : undefined) ??
     'public';
 
+  const commandHandler = useRef<(event: Event) => void>(() => undefined);
+  commandHandler.current = (event: Event) => {
+    if (!(event instanceof CustomEvent) || !tree.current?.contains(document.activeElement)) return;
+    const detail = event.detail as { command: string; handled: boolean };
+    if (!detail || typeof detail.command !== 'string' || !detail.command.startsWith('edit.'))
+      return;
+    if (detail.command === 'edit.copy' && selectedRow && selectedRow.kind !== 'folder')
+      props.onCopy(rowReference(selectedRow));
+    else if (detail.command === 'edit.find') beginSearch(showSearch ? search : '', true);
+    detail.handled = true;
+  };
+
   useEffect(() => {
-    const listener = (event: Event) => {
-      if (!(event instanceof CustomEvent) || !tree.current?.contains(document.activeElement))
-        return;
-      const detail = event.detail as { command: string; handled: boolean };
-      if (!detail || typeof detail.command !== 'string' || !detail.command.startsWith('edit.'))
-        return;
-      if (detail.command === 'edit.copy' && selectedRow && selectedRow.kind !== 'folder')
-        props.onCopy(rowReference(selectedRow));
-      else if (detail.command === 'edit.find') beginSearch(showSearch ? search : '', true);
-      detail.handled = true;
-    };
+    const listener = (event: Event) => commandHandler.current(event);
     window.addEventListener('birdsql-explorer-command', listener);
     return () => window.removeEventListener('birdsql-explorer-command', listener);
-  });
+  }, []);
 
   const viewEntries = [
     { id: 'view.servers', label: 'Group Data Sources by Server', checked: showServers },

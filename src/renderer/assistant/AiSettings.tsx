@@ -207,6 +207,7 @@ export function AiSettings({
     <div className="modal-backdrop">
       <div
         ref={dialog}
+        tabIndex={-1}
         className="ai-settings"
         role="dialog"
         aria-modal="true"
@@ -228,20 +229,49 @@ export function AiSettings({
         </header>
         <div className="ai-settings-body">
           <div className="ai-provider-tabs" role="tablist" aria-label="AI provider">
-            {ai.providerOptions.map((option) => {
+            {ai.providerOptions.map((option, index) => {
               const selected = ai.choice === option.id;
               return (
                 <button
                   key={option.id}
+                  id={`ai-provider-tab-${option.id}`}
                   type="button"
                   role="tab"
+                  tabIndex={selected ? 0 : -1}
                   aria-selected={selected}
+                  aria-controls={`ai-provider-panel-${option.id}`}
                   disabled={busy}
                   className={`ai-provider-tab ${selected ? 'selected' : ''}`}
                   onClick={() => {
                     ai.setProvider(option.id);
                     setError('');
                     setSaved(false);
+                  }}
+                  onKeyDown={(event) => {
+                    if (busy) return;
+                    const count = ai.providerOptions.length;
+                    const nextIndex =
+                      event.key === 'ArrowRight' || event.key === 'ArrowDown'
+                        ? (index + 1) % count
+                        : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+                          ? (index - 1 + count) % count
+                          : event.key === 'Home'
+                            ? 0
+                            : event.key === 'End'
+                              ? count - 1
+                              : -1;
+                    if (nextIndex < 0) return;
+                    event.preventDefault();
+                    const next = ai.providerOptions[nextIndex];
+                    if (!next) return;
+                    ai.setProvider(next.id);
+                    setError('');
+                    setSaved(false);
+                    const tabs =
+                      event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                        '[role="tab"]',
+                      );
+                    tabs?.[nextIndex]?.focus();
                   }}
                 >
                   <span className="ai-provider-tab-top">
@@ -254,7 +284,12 @@ export function AiSettings({
             })}
           </div>
 
-          <div className="ai-provider-card" role="tabpanel">
+          <div
+            id={`ai-provider-panel-${ai.choice}`}
+            className="ai-provider-card"
+            role="tabpanel"
+            aria-labelledby={`ai-provider-tab-${ai.choice}`}
+          >
             {ai.choice === 'local' ? (
               <>
                 <h3>Local model</h3>

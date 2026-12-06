@@ -13,7 +13,7 @@ export function dispatchAppCommand(id: string, fromMenu: boolean, app: AppContro
     editorTabs,
     databaseTools,
   } = app;
-  const { editor, currentId: _c, tabs, active, cursor, unsavedTab } = workspace.editor;
+  const { editor, active, cursor, unsavedTab } = workspace.editor;
   const { gridDrafts, profileId, running, refreshing, connection } = workspace.sessions;
   const {
     sourceMutation,
@@ -55,7 +55,6 @@ export function dispatchAppCommand(id: string, fromMenu: boolean, app: AppContro
     about,
     resultMenu,
     renameDialog,
-    sourceMenu: _sm,
     setHelp,
     setAbout,
     setFindAction,
@@ -673,7 +672,4 @@ export function dispatchAppCommand(id: string, fromMenu: boolean, app: AppContro
       setDiagnosticsOpen(true);
       break;
   }
-  void _c;
-  void _sm;
-  void tabs;
 }

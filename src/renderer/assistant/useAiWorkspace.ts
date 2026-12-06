@@ -83,6 +83,7 @@ export function useAiWorkspace() {
   const [cloud, updateCloud] = useState<AiCloudStatus | null>(null);
   const [choice, setChoice] = useState<AiProviderChoice>(preferredProvider);
   const installed = useInstalledAssistants();
+  const refreshInstalled = installed.refresh;
   const [modelId, setModelId] = useState(() => stored('birdsql-local-model') ?? '');
   const [inlineEnabled, setInlineEnabled] = useState(() => stored('birdsql-ai-inline') !== 'false');
   const [error, setError] = useState('');
@@ -162,7 +163,14 @@ export function useAiWorkspace() {
       .catch(() => {
         if (!disposed) setError('AI model status is unavailable. Open AI settings to retry.');
       });
-    const onFocus = () => void refresh();
+    let lastFocusRefresh = 0;
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusRefresh < 1500) return;
+      lastFocusRefresh = now;
+      void refresh();
+      void refreshInstalled();
+    };
     const onStorage = (event: StorageEvent) => {
       if (event.storageArea && event.storageArea !== localStorage) return;
       if (event.key === null || event.key === 'birdsql-local-model')
@@ -181,8 +189,6 @@ export function useAiWorkspace() {
     window.addEventListener('focus', onFocus);
     window.addEventListener('storage', onStorage);
     const rev = revision.current;
-    const listeners = [window];
-    void listeners;
     return () => {
       alive.current = false;
       disposed = true;
@@ -191,7 +197,7 @@ export function useAiWorkspace() {
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('storage', onStorage);
     };
-  }, [refresh, receiveLocal]);
+  }, [refresh, refreshInstalled, receiveLocal]);
   const model = status?.models.find((item) => item.id === modelId);
   const inlineProvider = useMemo<AiInlineProvider>(
     () => (choice === 'cloud' ? { kind: 'cloud' } : { kind: 'local', modelId }),

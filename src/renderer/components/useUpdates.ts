@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { listen } from '@tauri-apps/api/event';
 import { version } from '../../../package.json';
 import type { UpdateStatus } from '../../shared/types';
 import { api } from '../api';
+import { listenSafely } from '../app/listenSafely';
+import { readStorage, writeStorage } from './storage';
 
 const initial: UpdateStatus = {
   revision: 0,
@@ -22,11 +23,7 @@ export function useUpdates(ready: boolean) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const [automatic, setAutomatic] = useState(() => {
-    try {
-      return localStorage.getItem('birdsql-auto-updates') !== 'false';
-    } catch {
-      return true;
-    }
+    return readStorage('birdsql-auto-updates') !== 'false';
   });
   const checked = useRef(false);
   useEffect(() => {
@@ -46,7 +43,7 @@ export function useUpdates(ready: boolean) {
   useEffect(() => {
     if (!ready) return;
     let disposed = false;
-    const subscription = listen<UpdateStatus>('update-status', (event) => {
+    const stop = listenSafely<UpdateStatus>('update-status', (event) => {
       if (!disposed) accept(event.payload);
     });
     void api.updateStatus().then((reply) => {
@@ -54,7 +51,7 @@ export function useUpdates(ready: boolean) {
     });
     return () => {
       disposed = true;
-      void subscription.then((stop) => stop());
+      stop();
     };
   }, [ready, accept]);
   useEffect(() => {
@@ -87,9 +84,7 @@ export function useUpdates(ready: boolean) {
     }
   }
   function configureAutomatic(value: boolean) {
-    try {
-      localStorage.setItem('birdsql-auto-updates', String(value));
-    } catch {}
+    writeStorage('birdsql-auto-updates', String(value));
     setAutomatic(value);
   }
   return {
