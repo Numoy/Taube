@@ -141,11 +141,16 @@ test('initially-open modal opened from toolbar button restores focus to that tri
 });
 
 test('failed lazy dialog can close after retry and restore the workspace', async ({ page }) => {
-  await page.route('**/src/renderer/assistant/AiSettings.tsx*', (route) => route.abort());
+  let rejectedRequests = 0;
+  await page.route('**/assistant/AiSettings.tsx*', (route) => {
+    rejectedRequests++;
+    return route.abort();
+  });
   await editorText(page, 'SELECT 42;');
   const trigger = page.getByRole('button', { name: 'AI completion status', exact: true });
   await trigger.focus();
   await trigger.press('Enter');
+  await expect.poll(() => rejectedRequests).toBe(1);
   const dialog = page.getByRole('alertdialog', { name: 'Dialog error', exact: true });
   const close = dialog.getByRole('button', { name: 'Close', exact: true });
   const retry = dialog.getByRole('button', { name: 'Retry', exact: true });
@@ -171,6 +176,7 @@ test('failed lazy dialog can close after retry and restore the workspace', async
     ).__fieldworkTest.emitMenuAction('file.newQuery'),
   );
   await expect(page.locator('.query-tab')).toHaveCount(2);
+  expect(rejectedRequests).toBe(1);
 });
 
 test('inline dialogs validate, dismiss on backdrop or close button, and duplicate tabs cleanly', async ({
