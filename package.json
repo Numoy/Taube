@@ -1,7 +1,7 @@
 {
   "name": "birdsql",
   "productName": "BirdSQL",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "A PostgreSQL desktop client with SSH tunnels and schema-aware SQL completion.",
   "author": "Marvin Marz",
   "homepage": "https://marvinmaerz.com/projects/birdsql/",

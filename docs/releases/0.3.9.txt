@@ -1,0 +1,13 @@
+BirdSQL 0.3.9
+
+Installed Claude Code now uses the SQL chat panel alongside Codex and Antigravity. Review the recipient and shared context before sending, and pin table structures for an external assistant. Local models continue to provide inline SQL suggestions.
+
+Database operations handle cancellation and concurrent sessions more reliably. Backup and restore validate selected files and PostgreSQL tool paths. Connections configured with a custom certificate authority trust only the supplied roots.
+
+Dialogs, query plans and workspace loading handle failures more clearly. Keyboard focus, accessibility and update progress reporting have been improved.
+
+Copying a selection as CSV preserves the difference between a database NULL and an empty string. Single-cell TSV copies preserve tabs, quotes and line breaks. You can paste a JSON array into a PostgreSQL array column.
+
+The SQL editor handles large scripts more efficiently, recognizes more PostgreSQL type casts and follows procedure calls with variadic arguments. Schema comparison orders dependent table and index changes before generating migration SQL.
+
+Canceling an assistant SQL check releases its database session for the next operation. The catalog can load while a query transaction is in an error state. Portable project exports omit local certificate paths, SSH key and agent paths, and password-manager references.

@@ -2,6 +2,16 @@
 
 Notable changes for each BirdSQL release. The signed update feed reads the per-version notes under [docs/releases](docs/releases).
 
+## 0.3.9
+
+Installed Claude Code now uses the SQL chat panel alongside Codex and Antigravity. Review the recipient and shared context before sending, and pin table structures for an external assistant.
+
+Database operations handle cancellation and concurrent sessions more reliably. Backup and restore validate selected files and PostgreSQL tool paths, and connections with a custom certificate authority trust only the supplied roots.
+
+Dialogs, query plans and workspace loading handle failures more clearly. Keyboard focus, accessibility and update progress reporting have been improved.
+
+This release also includes the SQL editor, result copying, schema comparison and portable project fixes prepared for 0.3.8.
+
 ## 0.3.8
 
 Copying a selection as CSV now preserves the difference between a database NULL and an empty string. Single-cell TSV copies preserve tabs, quotes and line breaks. You can paste a JSON array into a PostgreSQL array column.
