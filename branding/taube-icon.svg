@@ -13,8 +13,8 @@
       <stop offset="100%" stop-color="#8AE3CC"/>
     </linearGradient>
     <linearGradient id="key-gold" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#F6D584"/>
-      <stop offset="100%" stop-color="#D49D3A"/>
+      <stop offset="0%" stop-color="#E5A235"/>
+      <stop offset="100%" stop-color="#B67115"/>
     </linearGradient>
     <path id="pigeon-silhouette" d="M582 232c33 0 56 21 61 50 1 12-1 22-4 32-1 14 5 29 14 48 15 31 24 59 24 96 0 85-62 144-160 144-42 0-76-12-104-32l68-14c48-12 76-40 76-82 0-42-29-73-79-83l-26-5c14-14 34-33 48-56 16-26 28-98 82-98Z"/>
     <clipPath id="body-clip">
@@ -27,22 +27,23 @@
   </defs>
   <rect x="96" y="96" width="832" height="832" rx="190" fill="url(#tile-bg)" filter="url(#shadow)"/>
   <rect x="97" y="97" width="830" height="830" rx="189" fill="none" stroke="#75B9B5" stroke-opacity=".22" stroke-width="2"/>
-  <g transform="translate(8 0)">
+  <g transform="translate(8 30)">
     <path d="M358 552h112l-138 110h-68l94-110Z" fill="#5D7786"/>
-    <path d="M500 598l20 100M550 595l8 103" fill="none" stroke="#E07466" stroke-width="16" stroke-linecap="round"/>
-    <path d="M502 698h30M540 698h30" fill="none" stroke="#E07466" stroke-width="14" stroke-linecap="round"/>
-    <g fill="url(#key-gold)">
-      <path fill-rule="evenodd" d="M366 672a36 36 0 1 0 0 72 36 36 0 0 0 0-72Zm0 20a16 16 0 1 1 0 32 16 16 0 0 1 0-32Z"/>
-      <rect x="394" y="699" width="322" height="18" rx="7"/>
-      <rect x="634" y="711" width="18" height="36" rx="5"/>
-      <rect x="674" y="711" width="18" height="27" rx="5"/>
-    </g>
+    <path d="M500 598l18 96M548 595l6 99" fill="none" stroke="#E07466" stroke-width="16" stroke-linecap="round"/>
+    <path d="M494 694h34M546 694h36" fill="none" stroke="#E07466" stroke-width="15" stroke-linecap="round"/>
     <path d="M636 276c24 2 44 10 56 24-18 6-36 7-56 4Z" fill="#2A3E48"/>
     <ellipse cx="643" cy="279" rx="7" ry="4.5" fill="#EFFAF7"/>
     <use href="#pigeon-silhouette" fill="#E6F4F0"/>
     <g clip-path="url(#body-clip)">
       <path d="M460 220h210v134H460Z" fill="#8EA6B4"/>
       <path d="M488 326c50 22 116 16 172-12l16 32c-56 28-128 32-198 10Z" fill="url(#neck-sheen)"/>
+      <path d="M494 348c44 48 92 66 130 66 20 0 34-18 42-46" fill="none" stroke="url(#key-gold)" stroke-width="11" stroke-linecap="round"/>
+    </g>
+    <g fill="url(#key-gold)">
+      <path fill-rule="evenodd" d="M624 410a23 23 0 1 0 0 46 23 23 0 0 0 0-46Zm0 13a10 10 0 1 1 0 20 10 10 0 0 1 0-20Z"/>
+      <rect x="617" y="451" width="14" height="72" rx="5.5"/>
+      <rect x="626" y="486" width="24" height="13" rx="4"/>
+      <rect x="626" y="505" width="18" height="13" rx="4"/>
     </g>
     <circle cx="598" cy="276" r="13" fill="#E9B95B"/>
     <circle cx="598" cy="276" r="7" fill="#132931"/>

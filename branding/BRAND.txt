@@ -1,6 +1,6 @@
 Taube
 
-An original rock-pigeon emblem (blue-slate head and tail, iridescent violet-to-mint neck sheen, dove-pearl breast and folded wing with twin dark wing bars, amber eye, and coral legs perched on a warm-gold key) represents a focused PostgreSQL desktop tool. Its twin wing bars evoke both Columba livia markings and horizontal SQL table rows, while the horizontal gold key perch connects primary keys, SSH keys and Keychain security. The supplied SVG artwork is original rather than a stock or borrowed product logo.
+An original rock-pigeon emblem (blue-slate head and tail, iridescent violet-to-mint neck sheen, dove-pearl breast and folded wing with twin dark wing bars, amber eye, coral legs, and a burnished-gold key pendant necklace) represents a focused PostgreSQL desktop tool. Its twin wing bars evoke both Columba livia markings and horizontal SQL table rows, while the hanging gold key necklace connects primary keys, SSH keys and Keychain security. The supplied SVG artwork is original rather than a stock or borrowed product logo.
 
 Palette
   Petrol #13353E – #215561: native app-icon tile
@@ -8,7 +8,7 @@ Palette
   Dove Pearl #E6F4F0: chest and folded wing
   Iridescent Neck #B089D6 – #6DD5BE: plum-to-mint collar
   Coral #E07466: standing pigeon legs
-  Warm Gold #F6D584 – #D49D3A: key perch
+  Warm Gold #E5A235 – #B67115: key necklace pendant
   Native system typography: desktop wordmark
 
 Assets

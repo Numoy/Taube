@@ -9,6 +9,10 @@
       <stop offset="55%" stop-color="#6DD5BE"/>
       <stop offset="100%" stop-color="#8AE3CC"/>
     </linearGradient>
+    <linearGradient id="bg-mark-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E5A235"/>
+      <stop offset="100%" stop-color="#B67115"/>
+    </linearGradient>
     <path id="bg-body" d="M18.3 4.9c1.4 0 2.3.9 2.5 2 .1.5 0 .9-.2 1.3 0 .6.2 1.2.6 1.9.6 1.2.9 2.3.9 3.8 0 3.4-2.5 5.6-6.4 5.6-1.7 0-3-.5-4.1-1.3l2.7-.5c1.9-.5 3-1.6 3-3.2 0-1.7-1.2-2.9-3.2-3.3l-.9-.2c.6-.7 1.3-1.4 1.8-2.3.6-1.1 1-3.8 3.3-3.8Z"/>
     <clipPath id="bg-clip">
       <use href="#bg-body"/>
@@ -22,21 +26,23 @@
   <path d="M0 0h720v8H0z" fill="#19434D"/>
   <g transform="translate(48 43) scale(1.125)">
     <rect x="1" y="1" width="30" height="30" rx="7" fill="url(#bg-mark-tile)"/>
-    <g transform="translate(0.5 0.2)">
+    <g transform="translate(0.5 1.4)">
       <path d="M9.4 17.6h4.4l-5.4 4.3H5.7l3.7-4.3Z" fill="#5D7786"/>
-      <path d="M15 19.5l.8 3.9M17 19.4l.3 4" fill="none" stroke="#E07466" stroke-width="1.25" stroke-linecap="round"/>
-      <g fill="#F0C46B">
-        <path fill-rule="evenodd" d="M9.6 22.4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6Zm0 .95a.85.85 0 1 1 0 1.7.85.85 0 0 1 0-1.7Z"/>
-        <rect x="11" y="23.6" width="13" height="1.15" rx=".45"/>
-        <rect x="20.6" y="24.4" width="1.1" height="2.05" rx=".35"/>
-        <rect x="22.5" y="24.4" width="1.1" height="1.5" rx=".35"/>
-      </g>
+      <path d="M15.1 19.5l.7 3.8M17.2 19.4l.3 3.9" fill="none" stroke="#E07466" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M14.7 23.3h1.2M17 23.3h1.4" fill="none" stroke="#E07466" stroke-width="1.15" stroke-linecap="round"/>
       <path d="M20.4 6.6c1 .1 1.8.4 2.3 1-.7.2-1.5.3-2.3.1Z" fill="#2A3E48"/>
       <circle cx="20.7" cy="6.7" r=".35" fill="#EFFAF7"/>
       <use href="#bg-body" fill="#E6F4F0"/>
       <g clip-path="url(#bg-clip)">
         <path d="M13 4h9.5v5.6H13Z" fill="#8EA6B4"/>
         <path d="M14.5 8.5c2 .9 4.7.6 6.9-.5l.6 1.3c-2.2 1.1-5.1 1.3-7.9.4Z" fill="url(#bg-mark-collar)"/>
+        <path d="M14.8 9.6c1.7 1.8 3.6 2.5 5.1 2.5.8 0 1.3-.7 1.7-1.8" fill="none" stroke="url(#bg-mark-gold)" stroke-width=".8" stroke-linecap="round"/>
+      </g>
+      <g fill="url(#bg-mark-gold)">
+        <path fill-rule="evenodd" d="M20 12.1a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Zm0 .65a.6.6 0 1 1 0 1.2.6.6 0 0 1 0-1.2Z"/>
+        <rect x="19.55" y="14.3" width=".9" height="3.4" rx=".35"/>
+        <rect x="20.1" y="15.9" width="1.25" height=".7" rx=".25"/>
+        <rect x="20.1" y="16.9" width=".95" height=".7" rx=".25"/>
       </g>
       <circle cx="19" cy="6.6" r=".75" fill="#E9B95B"/>
       <circle cx="19" cy="6.6" r=".4" fill="#132931"/>
