@@ -1,6 +1,6 @@
 # SQL analysis and completion checks
 
-BirdSQL reuses its document analysis, SQL scopes and loaded PostgreSQL catalog for completion, navigation and inline diagnostics. Candidate ranking uses local type and scope rules and persisted acceptance statistics.
+Taube reuses its document analysis, SQL scopes and loaded PostgreSQL catalog for completion, navigation and inline diagnostics. Candidate ranking uses local type and scope rules and persisted acceptance statistics.
 
 ## Inference and ranking
 

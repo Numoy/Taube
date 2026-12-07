@@ -67,7 +67,7 @@ test('commit submits NULL and DEFAULT sentinels, inserted rows, and original sel
   await page.getByRole('button', { name: 'Add row', exact: true }).click();
   await editGridCell(page, 'new-1', 1, 'display_name', 'New customer');
   await expect(page.getByText('3 pending rows', { exact: true })).toBeVisible();
-  await page.screenshot({ path: 'BirdSQL-grid-preview.png' });
+  await page.screenshot({ path: 'Taube-grid-preview.png' });
   await page.getByRole('button', { name: 'Commit transaction', exact: true }).click();
   await expect(gridCell(page, 0, 1)).toHaveText('Unnamed customer');
   await expect(gridCell(page, 0, 2)).toHaveText('NULL');
@@ -152,14 +152,14 @@ test('pending edits block tab close, window close and disconnect until reverted'
   await menuAction(page, 'tools.disconnect');
   await expect(page.getByText('Connected to postgres', { exact: true })).toBeVisible();
   await page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: { emitClose(): void } }).__fieldworkTest.emitClose(),
+    (window as unknown as { __taubeTest: { emitClose(): void } }).__taubeTest.emitClose(),
   );
   await expect
     .poll(() =>
       page.evaluate(() =>
         (
-          window as unknown as { __fieldworkTest: { getDestroyed(): number } }
-        ).__fieldworkTest.getDestroyed(),
+          window as unknown as { __taubeTest: { getDestroyed(): number } }
+        ).__taubeTest.getDestroyed(),
       ),
     )
     .toBe(0);
@@ -284,9 +284,7 @@ test('native copy and undo/redo target grid drafts while Revert Selected preserv
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe('Edited Ada');
@@ -369,9 +367,7 @@ test('HTML Edit menu restores grid focus for undo, copy and Select All', async (
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe('Menu draft');
@@ -401,6 +397,6 @@ test('editable grid transaction controls remain usable at minimum window size in
     await expect(
       page.getByRole('textbox', { name: 'Filter result rows', exact: true }),
     ).toBeInViewport();
-    await page.screenshot({ path: `BirdSQL-grid-minimum-${theme}.png` });
+    await page.screenshot({ path: `Taube-grid-minimum-${theme}.png` });
   }
 });

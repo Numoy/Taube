@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { resolve, join, dirname, relative, sep } from 'node:path';
 
-export const distributionPin = '.birdsql-distribution.json';
-export const distributionHelper = '.tools/birdsql-distribution/credentials/birdsql-credentials';
+export const distributionPin = '.taube-distribution.json';
+export const distributionHelper = '.tools/taube-distribution/credentials/taube-credentials';
 export const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 export const run = (command, args, options = {}) =>
   execFileSync(command, args, { encoding: 'utf8', stdio: 'inherit', ...options });
@@ -20,7 +20,7 @@ export function validateDistributionConfig(config, arch = process.arch) {
     throw new Error('Invalid Developer ID distribution identity.');
   if (arch !== 'arm64' || config.arch !== arch)
     throw new Error('Public distribution currently supports Apple Silicon builds on an arm64 Mac.');
-  if (config.identifier !== 'local.fieldwork.postgres' || config.helper !== distributionHelper)
+  if (config.identifier !== 'local.taube.postgres' || config.helper !== distributionHelper)
     throw new Error(
       'The distribution application/helper paths changed. A deliberate migration is required.',
     );
@@ -71,7 +71,7 @@ export function loadDistribution(root = process.cwd()) {
     throw new Error(
       'The frozen public credential helper is missing or changed. Restore it; do not regenerate it during an update.',
     );
-  if (sha256(resolve(root, 'src-tauri/broker/BirdSQLCredentials.swift')) !== config.sourceHash)
+  if (sha256(resolve(root, 'src-tauri/broker/TaubeCredentials.swift')) !== config.sourceHash)
     throw new Error('The frozen helper source changed. A deliberate migration is required.');
   verifyDistributionSignature(helper, config);
   return config;
@@ -79,7 +79,7 @@ export function loadDistribution(root = process.cwd()) {
 
 export function distributionEnvironment(config, env, root = process.cwd()) {
   validateDistributionConfig(config);
-  if (env.TAURI_CONFIG || env.BIRDSQL_CREDENTIAL_BROKER || env.BIRDSQL_CREDENTIAL_BROKER_SHA256)
+  if (env.TAURI_CONFIG || env.TAUBE_CREDENTIAL_BROKER || env.TAUBE_CREDENTIAL_BROKER_SHA256)
     throw new Error(
       'Remove development/local helper and TAURI_CONFIG overrides before a public release.',
     );
@@ -89,11 +89,11 @@ export function distributionEnvironment(config, env, root = process.cwd()) {
   return {
     ...clean,
     APPLE_SIGNING_IDENTITY: config.identity,
-    BIRDSQL_DISTRIBUTION_SIGNER: config.identity,
-    CARGO_TARGET_DIR: resolve(root, '.tools/birdsql-distribution/target'),
+    TAUBE_DISTRIBUTION_SIGNER: config.identity,
+    CARGO_TARGET_DIR: resolve(root, '.tools/taube-distribution/target'),
     CARGO_BUILD_JOBS: env.CARGO_BUILD_JOBS || '2',
-    BIRDSQL_CREDENTIAL_BROKER: resolve(root, config.helper),
-    BIRDSQL_CREDENTIAL_BROKER_SHA256: config.brokerHash,
+    TAUBE_CREDENTIAL_BROKER: resolve(root, config.helper),
+    TAUBE_CREDENTIAL_BROKER_SHA256: config.brokerHash,
   };
 }
 
@@ -139,7 +139,7 @@ function licenseFiles(directory, declaredFile) {
 
 export function thirdPartyNotices(root, env) {
   const sections = [
-    `BirdSQL application code license\n\n${readFileSync(join(root, 'LICENSE'), 'utf8')}`,
+    `Taube application code license\n\n${readFileSync(join(root, 'LICENSE'), 'utf8')}`,
     readFileSync(join(root, 'THIRD_PARTY_NOTICES.md'), 'utf8').trimEnd(),
   ];
   function include(name, version, license, directory, repository, declaredFile) {

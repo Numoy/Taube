@@ -39,8 +39,8 @@ async function native(page: Page, id: string) {
   await page.evaluate(
     (command) =>
       (
-        window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-      ).__fieldworkTest.emitMenuAction(command),
+        window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+      ).__taubeTest.emitMenuAction(command),
     id,
   );
 }
@@ -58,8 +58,7 @@ async function requests(page: Page, kind?: string) {
 async function noSqlExecution(page: Page) {
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
 }
@@ -68,9 +67,7 @@ async function copied(page: Page, text: string) {
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe(text);

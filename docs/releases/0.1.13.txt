@@ -1,4 +1,4 @@
-BirdSQL 0.1.13
+Taube 0.1.13
 
 Back up PostgreSQL databases, schemas and tables with schema/data selection and SQL, custom or tar output. Back Up Database is available in File and Database Explorer context menus.
 

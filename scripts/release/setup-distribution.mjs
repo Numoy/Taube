@@ -59,13 +59,13 @@ try {
         'An unpinned public helper exists. Restore/review it before initializing distribution.',
       );
     const directory = dirname(helper);
-    const stagedHelper = join(directory, 'birdsql-credentials.initializing');
+    const stagedHelper = join(directory, 'taube-credentials.initializing');
     mkdirSync(directory, { recursive: true, mode: 0o700 });
-    const source = resolve('src-tauri/broker/BirdSQLCredentials.swift');
+    const source = resolve('src-tauri/broker/TaubeCredentials.swift');
     const generated = join(directory, 'BrokerConfiguration.swift');
     writeFileSync(
       generated,
-      `enum BrokerConfiguration {\n    static let parentIdentifier = "local.fieldwork.postgres"\n    static let certificateSHA1 = "${identity.toLowerCase()}"\n    static let service = "local.fieldwork.postgres.birdsql.credentials.v1"\n    static let keychainPath: String? = nil\n    static let userInteractionAllowed = true\n}\n`,
+      `enum BrokerConfiguration {\n    static let parentIdentifier = "local.taube.postgres"\n    static let certificateSHA1 = "${identity.toLowerCase()}"\n    static let service = "local.taube.postgres.taube.credentials.v1"\n    static let keychainPath: String? = nil\n    static let userInteractionAllowed = true\n}\n`,
       { mode: 0o600 },
     );
     run('/usr/bin/xcrun', [
@@ -85,7 +85,7 @@ try {
       '--sign',
       identity,
       '--identifier',
-      'local.fieldwork.postgres.credentials',
+      'local.taube.postgres.credentials',
       '--options',
       'runtime',
       '--timestamp',
@@ -97,7 +97,7 @@ try {
       teamId,
       notaryProfile,
       arch: 'arm64',
-      identifier: 'local.fieldwork.postgres',
+      identifier: 'local.taube.postgres',
       helper: distributionHelper,
       sourceHash: sha256(source),
       brokerHash: sha256(stagedHelper),

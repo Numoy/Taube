@@ -1,16 +1,16 @@
-# BirdSQL
+# Taube
 
-BirdSQL is a PostgreSQL desktop client for macOS. Write SQL against a live catalog, keep several consoles open, and edit query results in a transaction. An optional assistant can use the current query and table definitions to suggest SQL.
+Taube is a PostgreSQL desktop client for macOS. Write SQL against a live catalog, keep several consoles open, and edit query results in a transaction. An optional assistant can use the current query and table definitions to suggest SQL.
 
-[Download for Apple Silicon](https://marvinmaerz.com/projects/birdsql/) · [Run your first query](docs/GETTING_STARTED.md) · [Build from source](docs/NEW_MAC.md) · [Contribute](CONTRIBUTING.md)
+[Download for Apple Silicon](https://marvinmaerz.com/projects/taube/) · [Run your first query](docs/GETTING_STARTED.md) · [Build from source](docs/NEW_MAC.md) · [Contribute](CONTRIBUTING.md)
 
-The signed installer is for Apple Silicon Macs running macOS 12 or later. Open the disk image, drag BirdSQL to Applications and launch it. The download page lists the published version and its checksum. This README describes the source on `main`, which can include changes for the next release.
+The signed installer is for Apple Silicon Macs running macOS 12 or later. Open the disk image, drag Taube to Applications and launch it. The download page lists the published version and its checksum. This README describes the source on `main`, which can include changes for the next release.
 
-![BirdSQL displaying a customer query, its table definition in the sidebar, an AI explanation, and two result rows with an edit awaiting commit](docs/images/workspace.png)
+![Taube displaying a customer query, its table definition in the sidebar, an AI explanation, and two result rows with an edit awaiting commit](docs/images/workspace.png)
 
 The screenshot uses a sample database. The selected query has run, and the edited customer name has been submitted to PostgreSQL. **Commit** saves the change. **Roll back** restores the previous value.
 
-## Working in BirdSQL
+## Working in Taube
 
 - **Connect and browse.** Connect directly or through an SSH tunnel, configure TLS, and store credentials in macOS Keychain. You can import supported DataGrip connections and SSH settings. [Connections](docs/CONNECTORS.md) · [Credentials](docs/PASSWORD_MANAGERS.md)
 - **Write SQL.** Run a selection, the statement at the caret, or a script. Completion follows table aliases and query scope. Jump to an object's definition or find its usages across project files. [SQL editor](docs/SQL_INTELLIGENCE.md)
@@ -33,4 +33,4 @@ yarn start
 
 ## License and security
 
-BirdSQL’s own code uses the MIT License. Dependencies and optional model weights have their own terms. Please report security issues through the private reporting channel. [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Changelog](CHANGELOG.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md) · [Documentation](docs/README.md)
+Taube’s own code uses the MIT License. Dependencies and optional model weights have their own terms. Please report security issues through the private reporting channel. [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Changelog](CHANGELOG.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md) · [Documentation](docs/README.md)

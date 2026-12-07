@@ -39,8 +39,8 @@ test('Supabase quick connect fills routing and asks for a placeholder password s
   await expect(dialog).not.toBeVisible();
   const config = await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { connected: ConnectionConfig[] } }
-    ).__fieldworkTest.connected.at(-1),
+      window as unknown as { __taubeTest: { connected: ConnectionConfig[] } }
+    ).__taubeTest.connected.at(-1),
   );
   expect(config).toMatchObject({
     host: 'aws-0-eu-central-1.pooler.supabase.com',
@@ -70,8 +70,8 @@ test('Neon auto-detection preserves TLS and required channel binding without sav
   await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
   const config = await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { connected: ConnectionConfig[] } }
-    ).__fieldworkTest.connected.at(-1),
+      window as unknown as { __taubeTest: { connected: ConnectionConfig[] } }
+    ).__taubeTest.connected.at(-1),
   );
   expect(config).toMatchObject({
     channelBinding: 'require',
@@ -163,9 +163,7 @@ test('incompatible service endpoints keep the previous configuration and never c
   }
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest
-          .connected,
+      () => (window as unknown as { __taubeTest: { connected: unknown[] } }).__taubeTest.connected,
     ),
   ).toEqual([]);
 });

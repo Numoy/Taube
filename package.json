@@ -1,16 +1,16 @@
 {
-  "name": "birdsql",
-  "productName": "BirdSQL",
+  "name": "taube",
+  "productName": "Taube",
   "version": "0.3.9",
   "description": "A PostgreSQL desktop client with SSH tunnels and schema-aware SQL completion.",
   "author": "Marvin Marz",
-  "homepage": "https://marvinmaerz.com/projects/birdsql/",
+  "homepage": "https://marvinmaerz.com/projects/taube/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Numoy/BirdSQL.git"
+    "url": "https://github.com/Numoy/Taube.git"
   },
   "bugs": {
-    "url": "https://github.com/Numoy/BirdSQL/issues"
+    "url": "https://github.com/Numoy/Taube/issues"
   },
   "keywords": [
     "postgresql",
@@ -50,7 +50,7 @@
     "installer:preview": "node scripts/release/preview-installer.mjs",
     "check:file-sizes": "node scripts/check-file-sizes.mjs",
     "test:coverage:unit": "vitest run --coverage",
-    "test:coverage:ui": "BIRDSQL_COVERAGE=1 playwright test",
+    "test:coverage:ui": "TAUBE_COVERAGE=1 playwright test",
     "coverage:report": "node scripts/coverage-report.mjs",
     "test:coverage": "yarn test:coverage:unit && yarn test:coverage:ui && yarn coverage:report",
     "test:coverage:rust": "node scripts/native-coverage.mjs",

@@ -1,4 +1,4 @@
-name: Verify BirdSQL
+name: Verify Taube
 
 on:
   public:
@@ -41,7 +41,7 @@ jobs:
           rustup toolchain install --no-self-update
           rustup component add llvm-tools-preview
           cargo install cargo-llvm-cov --version 0.9.2 --locked
-          echo "FIELDWORK_POSTGRES_BIN=$(brew --prefix postgresql@17)/bin" >> "$GITHUB_ENV"
+          echo "TAUBE_POSTGRES_BIN=$(brew --prefix postgresql@17)/bin" >> "$GITHUB_ENV"
       - name: Install locked dependencies
         run: yarn install --immutable
       - name: File size, version, type, build and lint gates

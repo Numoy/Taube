@@ -44,17 +44,17 @@ try {
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
   const tauri = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'));
   if (
-    tauri.productName !== 'BirdSQL' ||
+    tauri.productName !== 'Taube' ||
     tauri.identifier !== config.identifier ||
     tauri.version !== pkg.version ||
     !/^\d+\.\d+\.\d+$/.test(pkg.version)
   )
-    throw new Error('BirdSQL name, identifier and versions must agree before distribution.');
+    throw new Error('Taube name, identifier and versions must agree before distribution.');
   const output = resolve('release', `${pkg.version}-macos-arm64`);
-  const app = join(output, 'BirdSQL.app');
-  const builtApp = join(env.CARGO_TARGET_DIR, 'release/bundle/macos/BirdSQL.app');
-  const helper = join(app, 'Contents/Helpers/birdsql-credentials');
-  const dmgName = `BirdSQL-${pkg.version}-macos-arm64.dmg`;
+  const app = join(output, 'Taube.app');
+  const builtApp = join(env.CARGO_TARGET_DIR, 'release/bundle/macos/Taube.app');
+  const helper = join(app, 'Contents/Helpers/taube-credentials');
+  const dmgName = `Taube-${pkg.version}-macos-arm64.dmg`;
   const dmg = join(output, dmgName);
   const manifest = join(output, 'release.json');
   const buildRecord = join(output, 'build.json');
@@ -68,7 +68,7 @@ try {
       path,
     ]);
   const verifyApp = (path = app) => {
-    const packagedHelper = join(path, 'Contents/Helpers/birdsql-credentials');
+    const packagedHelper = join(path, 'Contents/Helpers/taube-credentials');
     if (sha256(packagedHelper) !== config.brokerHash)
       throw new Error('Packaged public helper differs from its frozen pin.');
     verifyDistributionSignature(packagedHelper, config);
@@ -96,13 +96,13 @@ try {
     rmSync(app, { recursive: true, force: true });
     run('/usr/bin/ditto', [builtApp, app]);
     mkdirSync(join(app, 'Contents/Helpers'), { recursive: true });
-    copyFileSync(env.BIRDSQL_CREDENTIAL_BROKER, helper);
+    copyFileSync(env.TAUBE_CREDENTIAL_BROKER, helper);
     writeFileSync(
       join(app, 'Contents/Resources/THIRD-PARTY-NOTICES.txt'),
       thirdPartyNotices(root, env),
     );
     writeFileSync(
-      join(app, 'Contents/Resources/BirdSQL-build.json'),
+      join(app, 'Contents/Resources/Taube-build.json'),
       JSON.stringify(source, null, 2) + '\n',
     );
     sign(app);
@@ -112,7 +112,7 @@ try {
       JSON.stringify(
         {
           ...source,
-          executableSHA256: sha256(join(app, 'Contents/MacOS/fieldwork')),
+          executableSHA256: sha256(join(app, 'Contents/MacOS/taube')),
           helperSHA256: config.brokerHash,
         },
         null,
@@ -131,7 +131,7 @@ try {
     if (build.version !== pkg.version)
       throw new Error('The signed build version does not match the release version.');
     if (
-      build.executableSHA256 !== sha256(join(app, 'Contents/MacOS/fieldwork')) ||
+      build.executableSHA256 !== sha256(join(app, 'Contents/MacOS/taube')) ||
       build.helperSHA256 !== config.brokerHash
     )
       throw new Error('The signed app differs from its build record. Rebuild before notarization.');
@@ -177,7 +177,7 @@ try {
       }
       return id;
     };
-    const archive = join(output, 'BirdSQL-notarization.zip');
+    const archive = join(output, 'Taube-notarization.zip');
     rmSync(archive, { force: true });
     run('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, archive]);
     const appSubmission = notarize(archive, 'app', false);
@@ -213,7 +213,7 @@ try {
       manifest,
       JSON.stringify(
         {
-          product: 'BirdSQL',
+          product: 'Taube',
           version: pkg.version,
           architecture: 'arm64',
           minimumMacOS: tauri.bundle.macOS.minimumSystemVersion,
@@ -252,7 +252,7 @@ try {
       release.sha256 !== sha256(dmg) ||
       release.helperSHA256 !== config.brokerHash ||
       release.teamId !== config.teamId ||
-      release.executableSHA256 !== sha256(join(app, 'Contents/MacOS/fieldwork'))
+      release.executableSHA256 !== sha256(join(app, 'Contents/MacOS/taube'))
     )
       throw new Error(
         'Final release manifest does not match the installer, executable or frozen helper.',
@@ -284,12 +284,12 @@ try {
     try {
       run('/usr/bin/hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mountpoint, dmg]);
       mounted = true;
-      const installedApp = join(mountpoint, 'BirdSQL.app');
+      const installedApp = join(mountpoint, 'Taube.app');
       verifyApp(installedApp);
       verifyBuildInfo(installedApp, release);
       if (release.installerLayout) verifyInstallerLayout(mountpoint, release.installerLayout);
       if (
-        sha256(join(installedApp, 'Contents/MacOS/fieldwork')) !== release.executableSHA256 ||
+        sha256(join(installedApp, 'Contents/MacOS/taube')) !== release.executableSHA256 ||
         sha256(join(installedApp, 'Contents/Resources/THIRD-PARTY-NOTICES.txt')) !==
           sha256(join(output, 'THIRD-PARTY-NOTICES.txt')) ||
         readlinkSync(join(mountpoint, 'Applications')) !== '/Applications'

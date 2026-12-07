@@ -20,7 +20,7 @@ for (const mode of ['Analyze query', 'Compare schemas'] as const) {
     const tabs = page.getByRole('tablist', { name: 'SQL files', exact: true }).getByRole('tab');
     const originalCount = await tabs.count();
     await page.evaluate(() => {
-      const host = window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } };
+      const host = window as unknown as { __taubeTest: { emitMenuAction(id: string): void } };
       for (const id of [
         'run.statement',
         'run.all',
@@ -29,22 +29,20 @@ for (const mode of ['Analyze query', 'Compare schemas'] as const) {
         'file.closeTab',
         'tools.dataSources',
       ])
-        host.__fieldworkTest.emitMenuAction(id);
+        host.__taubeTest.emitMenuAction(id);
     });
     await expect(dialog).toBeVisible();
     await expect(tabs).toHaveCount(originalCount);
     expect(
       await page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed,
+        () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
       ),
     ).toEqual([]);
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await page.evaluate(() =>
       (
-        window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-      ).__fieldworkTest.emitMenuAction('file.newQuery'),
+        window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+      ).__taubeTest.emitMenuAction('file.newQuery'),
     );
     await expect(tabs).toHaveCount(originalCount + 1);
   });

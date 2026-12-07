@@ -21,7 +21,7 @@ import {
 
 let source: string;
 beforeEach(() => {
-  source = mkdtempSync(join(tmpdir(), 'birdsql-native-lines-'));
+  source = mkdtempSync(join(tmpdir(), 'taube-native-lines-'));
 });
 afterEach(() => {
   rmSync(source, { recursive: true, force: true });
@@ -33,14 +33,14 @@ function record(file: string, lines: string) {
 
 it('chooses the binary built by the current run when multiple Cargo targets share a directory', () => {
   const before = new Map([
-    ['debug/fieldwork', 2],
-    ['aarch64-apple-darwin/debug/fieldwork', 3],
+    ['debug/taube', 2],
+    ['aarch64-apple-darwin/debug/taube', 3],
   ]);
   const current = new Map(before);
-  current.set('aarch64-apple-darwin/debug/fieldwork', 7);
-  expect(resolveCoverageBinary(before, current)).toBe('aarch64-apple-darwin/debug/fieldwork');
+  current.set('aarch64-apple-darwin/debug/taube', 7);
+  expect(resolveCoverageBinary(before, current)).toBe('aarch64-apple-darwin/debug/taube');
   expect(() => resolveCoverageBinary(new Map(), before)).toThrow('CARGO_BUILD_TARGET');
-  expect(() => resolveCoverageBinary(before, new Map())).toThrow('instrumented fieldwork binary');
+  expect(() => resolveCoverageBinary(before, new Map())).toThrow('instrumented taube binary');
 });
 
 it('combines observed test hits with actual production line mappings, including zero-hit files', () => {
@@ -115,7 +115,7 @@ it('requests a clean full report in the configured target and refuses stale repo
   writeFileSync(
     join(tools, 'llvm-cov'),
     `#!/usr/bin/env node
-if (!process.argv.at(-1).endsWith('/custom-target/debug/fieldwork')) process.exit(3);
+if (!process.argv.at(-1).endsWith('/custom-target/debug/taube')) process.exit(3);
 process.stdout.write(${JSON.stringify(mapped)});
 `,
     { mode: 0o755 },
@@ -131,7 +131,7 @@ if (args[0] === 'metadata') {
   if (!args.includes('report')) {
     if (!args.includes('--all-targets') || args.includes('--no-report') || args.includes('--no-clean')) process.exit(4);
     fs.mkdirSync(path.join(dir, 'custom-target/debug'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'custom-target/debug/fieldwork'), 'app');
+    fs.writeFileSync(path.join(dir, 'custom-target/debug/taube'), 'app');
     fs.writeFileSync(path.join(dir, 'src-tauri.profdata'), 'profile');
   }
   fs.writeFileSync(args[args.indexOf('--output-path') + 1], ${JSON.stringify(mapped)});
@@ -177,7 +177,7 @@ if (args[0] === 'metadata') {
   expect(existsSync(summary)).toBe(false);
   expect(existsSync(join(source, 'coverage/native.lcov'))).toBe(false);
 
-  const builtBinary = join(source, 'custom output/custom-target/debug/fieldwork');
+  const builtBinary = join(source, 'custom output/custom-target/debug/taube');
   const profdata = join(source, 'custom output/src-tauri.profdata');
   utimesSync(join(crate, 'tauri.conf.json'), past, past);
   expect(() => checkReportFreshness(join(crate, 'src'), builtBinary, profdata)).not.toThrow();

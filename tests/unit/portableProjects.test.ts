@@ -110,7 +110,7 @@ describe('portable projects', () => {
     });
     expect(() =>
       importedProject(
-        { format: 'birdsql-project', version: 1, preferences: {}, project: duplicate },
+        { format: 'taube-project', version: 1, preferences: {}, project: duplicate },
         'Imported',
       ),
     ).toThrow('duplicate');

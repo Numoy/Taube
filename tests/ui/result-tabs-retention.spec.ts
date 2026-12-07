@@ -326,9 +326,9 @@ test('Run with no saved source resumes exactly once after creating its first con
       page.evaluate(() => {
         const state = (
           window as unknown as {
-            __fieldworkTest: { connected: { name: string }[]; executed: string[] };
+            __taubeTest: { connected: { name: string }[]; executed: string[] };
           }
-        ).__fieldworkTest;
+        ).__taubeTest;
         return { names: state.connected.map((config) => config.name), executed: state.executed };
       }),
     )
@@ -366,9 +366,9 @@ test('the source picker transfers queued SQL to Data Sources without canceling i
       page.evaluate(() => {
         const state = (
           window as unknown as {
-            __fieldworkTest: { connected: { name: string }[]; executed: string[] };
+            __taubeTest: { connected: { name: string }[]; executed: string[] };
           }
-        ).__fieldworkTest;
+        ).__taubeTest;
         return { names: state.connected.map((config) => config.name), executed: state.executed };
       }),
     )
@@ -395,17 +395,14 @@ test('canceling first-source setup abandons queued SQL before a later manual con
   await expect(page.getByText('Connected to postgres', { exact: true })).toBeVisible();
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
   await page.keyboard.press('Meta+Enter');
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed,
+        () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
       ),
     )
     .toEqual(['SELECT 63;']);
@@ -469,8 +466,8 @@ test('a freshly created source keeps live pins when native serialization adds nu
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest
-          .connected.length,
+        (window as unknown as { __taubeTest: { connected: unknown[] } }).__taubeTest.connected
+          .length,
     ),
   ).toBe(1);
   await resultTabs(page).first().click();

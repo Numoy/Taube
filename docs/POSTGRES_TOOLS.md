@@ -1,6 +1,6 @@
 # PostgreSQL backup and restore
 
-BirdSQL 0.1.13 supports PostgreSQL's local `pg_dump`, `pg_restore` and `psql` utilities. These are logical, per-database operations. The utilities are detected in Homebrew libpq/versioned PostgreSQL, Postgres.app and PATH, or supplied as absolute executable paths in the dialog. `brew install libpq` installs client tools without upgrading the database server.
+Taube 0.1.13 supports PostgreSQL's local `pg_dump`, `pg_restore` and `psql` utilities. These are logical, per-database operations. The utilities are detected in Homebrew libpq/versioned PostgreSQL, Postgres.app and PATH, or supplied as absolute executable paths in the dialog. `brew install libpq` installs client tools without upgrading the database server.
 
 ## Back up
 
@@ -18,7 +18,7 @@ The **Roles and tablespaces (cluster globals)** scope runs `pg_dumpall --globals
 
 Choose **File → Restore Database…**, or **Restore…** on a source/database context menu. Select a backup file, or **Choose backup folder…** for a directory archive, review the displayed source and database/host/port, choose the options, then confirm that you trust the backup and want to restore it into that target. Nothing runs until **Restore** is clicked. Changing an option clears the confirmation.
 
-The directory preview counts the regular files directly inside the selected folder, including its table of contents, table data and large objects. BirdSQL rechecks the format and byte count before restoring. Same-size changes require a separate checksum to detect.
+The directory preview counts the regular files directly inside the selected folder, including its table of contents, table data and large objects. Taube rechecks the format and byte count before restoring. Same-size changes require a separate checksum to detect.
 
 Custom and tar archives run through `pg_restore --single-transaction --exit-on-error`. You can restore all available contents, schema only or data only. Ownership and grants default off. **Drop matching objects before restoring** explicitly enables `--clean --if-exists`; it replaces objects present in the archive, not unrelated objects. It is unavailable for data-only restore. Restoring data only requires the corresponding structure to exist, and existing constraints can reject duplicate/conflicting rows.
 
@@ -28,13 +28,13 @@ Custom and directory archives accept 2–16 **Parallel jobs**. PostgreSQL cannot
 
 SQL files run through `psql --no-psqlrc --single-transaction --set=ON_ERROR_STOP=1`. Archive-only controls are hidden: SQL runs as written. The transaction wrapper rolls back ordinary dump statements on errors, but scripts with explicit transaction commands, database switching or psql meta-commands can override it. Only restore trusted backups; both scripts and archives can execute code from their source database. Cancellation near completion or a lost connection cannot prove whether the server committed. Verify the destination before retrying. PostgreSQL sequence changes also have their normal nontransactional behavior.
 
-Restore is blocked while this window has pending grid edits or an open transaction. Before starting, BirdSQL checks transaction status, disconnects its current query session and retains fetched rows as read-only snapshots. The native service prevents conflicting session operations during restore. Schema cache for the selected source is invalidated on completion or failure. Expand/refresh the source or reconnect and rerun queries afterward. Other project windows and applications are independent; close or finish their conflicting transactions yourself.
+Restore is blocked while this window has pending grid edits or an open transaction. Before starting, Taube checks transaction status, disconnects its current query session and retains fetched rows as read-only snapshots. The native service prevents conflicting session operations during restore. Schema cache for the selected source is invalidated on completion or failure. Expand/refresh the source or reconnect and rerun queries afterward. Other project windows and applications are independent; close or finish their conflicting transactions yourself.
 
 ## Connections and compatibility
 
 Saved Keychain credentials, external credential providers, SSH passwords/keys/agents, verified SSH host keys, TLS CA/hostname verification and channel binding follow the existing connection settings. Passwords go in the utility's environment, not command-line arguments, and diagnostics redact resolved secrets. SSH forwards to the original database host while retaining its hostname for TLS verification. Utilities use isolated PostgreSQL environment defaults and do not read the user's normal password/service files.
 
-Use `pg_dump` at least as new as the source server. Use restore tools compatible with the archive, and a destination PostgreSQL version compatible with the emitted SQL. Dumping with a newer client does not promise restoration into an older server. Referenced roles, extensions and external dependencies must exist where required. Client paths apply to the current dialog and are not bundled into BirdSQL.
+Use `pg_dump` at least as new as the source server. Use restore tools compatible with the archive, and a destination PostgreSQL version compatible with the emitted SQL. Dumping with a newer client does not promise restoration into an older server. Referenced roles, extensions and external dependencies must exist where required. Client paths apply to the current dialog and are not bundled into Taube.
 
 Complete `pg_dumpall` cluster dumps, database creation, scheduled backups and physical/WAL backups are not exposed. Restore targets an existing database. This feature does not replace a production backup/retention and recovery strategy.
 

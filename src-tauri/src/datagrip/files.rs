@@ -164,7 +164,7 @@ pub fn credential_source_with_home(
     }
     if !crate::credentials::same_target(&source.config, &profile.config) {
         return Err(
-            "The BirdSQL connection differs from the original DataGrip target. Reimport its current settings before copying saved passwords."
+            "The Taube connection differs from the original DataGrip target. Reimport its current settings before copying saved passwords."
                 .into(),
         );
     }

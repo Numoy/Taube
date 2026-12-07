@@ -8,17 +8,17 @@ use tauri_plugin_updater::UpdaterExt;
 #[test]
 #[ignore = "requires explicitly selected, notarized release artifacts; uses only a temporary app"]
 fn notarized_release_installs_in_an_isolated_app_and_rejects_tampering() {
-    let release = PathBuf::from(std::env::var_os("BIRDSQL_TEST_UPDATE_RELEASE").unwrap());
-    let previous = PathBuf::from(std::env::var_os("BIRDSQL_TEST_PREVIOUS_APP").unwrap());
-    let signer = std::env::var("BIRDSQL_TEST_UPDATE_SIGNER").unwrap();
+    let release = PathBuf::from(std::env::var_os("TAUBE_TEST_UPDATE_RELEASE").unwrap());
+    let previous = PathBuf::from(std::env::var_os("TAUBE_TEST_PREVIOUS_APP").unwrap());
+    let signer = std::env::var("TAUBE_TEST_UPDATE_SIGNER").unwrap();
     let manifest: Value =
         serde_json::from_slice(&std::fs::read(release.join("latest.json")).unwrap()).unwrap();
     let record: Value =
         serde_json::from_slice(&std::fs::read(release.join("release.json")).unwrap()).unwrap();
     let bytes = std::fs::read(release.join(record["updateFilename"].as_str().unwrap())).unwrap();
     let expected_helper =
-        std::fs::read(previous.join("Contents/Helpers/birdsql-credentials")).unwrap();
-    fieldwork_lib::updates::verify_archive(
+        std::fs::read(previous.join("Contents/Helpers/taube-credentials")).unwrap();
+    taube_lib::updates::verify_archive(
         &bytes,
         manifest["version"].as_str().unwrap(),
         &signer,
@@ -26,7 +26,7 @@ fn notarized_release_installs_in_an_isolated_app_and_rejects_tampering() {
     )
     .unwrap();
     assert!(
-        fieldwork_lib::updates::verify_archive(
+        taube_lib::updates::verify_archive(
             &bytes,
             manifest["version"].as_str().unwrap(),
             &signer,
@@ -36,7 +36,7 @@ fn notarized_release_installs_in_an_isolated_app_and_rejects_tampering() {
     );
 
     let directory = tempfile::tempdir().unwrap();
-    let app_path = directory.path().join("BirdSQL.app");
+    let app_path = directory.path().join("Taube.app");
     assert!(
         Command::new("/usr/bin/ditto")
             .arg(&previous)
@@ -45,7 +45,7 @@ fn notarized_release_installs_in_an_isolated_app_and_rejects_tampering() {
             .unwrap()
             .success()
     );
-    let executable = app_path.join("Contents/MacOS/fieldwork");
+    let executable = app_path.join("Contents/MacOS/taube");
     let old_executable = std::fs::read(&executable).unwrap();
     let mut context = tauri::test::mock_context(tauri::test::noop_assets());
     context.config_mut().plugins.0.insert(
@@ -90,10 +90,10 @@ fn notarized_release_installs_in_an_isolated_app_and_rejects_tampering() {
     update.install(&bytes).unwrap();
     assert_eq!(
         std::fs::read(&executable).unwrap(),
-        std::fs::read(release.join("BirdSQL.app/Contents/MacOS/fieldwork")).unwrap()
+        std::fs::read(release.join("Taube.app/Contents/MacOS/taube")).unwrap()
     );
     assert_eq!(
-        std::fs::read(app_path.join("Contents/Helpers/birdsql-credentials")).unwrap(),
+        std::fs::read(app_path.join("Contents/Helpers/taube-credentials")).unwrap(),
         expected_helper
     );
     for (command, args) in [

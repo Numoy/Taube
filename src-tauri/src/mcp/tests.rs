@@ -118,7 +118,7 @@ fn database_access_is_granted_only_in_the_application() {
                 &json!({ "project": "Shared", "connection": "Renamed", "sql": "SELECT 1" })
             )
             .unwrap_err()
-            .contains("running BirdSQL application")
+            .contains("running Taube application")
         );
     }
 }
@@ -139,7 +139,7 @@ fn refuses_changes_to_a_project_open_in_a_window() {
         ),
     ] {
         let error = run(directory.path(), &[&id], tool, arguments).unwrap_err();
-        assert!(error.contains("open in a BirdSQL window"));
+        assert!(error.contains("open in a Taube window"));
     }
     let view = run(
         directory.path(),

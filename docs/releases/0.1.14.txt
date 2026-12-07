@@ -1,4 +1,4 @@
-BirdSQL 0.1.14
+Taube 0.1.14
 
 Open a console with its own PostgreSQL session and transaction from File > New or Editor tab options. Switching a console to another server preserves other consoles' live results. Commit, rollback, cancellation, project changes and quit respect every session's pending work.
 

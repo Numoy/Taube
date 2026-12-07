@@ -66,7 +66,7 @@ export const SchemaIcon = createIcon(
       width="4.6"
       height="4.3"
       rx=".7"
-      stroke="var(--birdsql-source-icon, #40b6e0)"
+      stroke="var(--taube-source-icon, #40b6e0)"
     />
     <path d="M4 6.4v4.5h3.4M4 8.1h3.4" />
     <rect x="8" y="6.3" width="6.1" height="3.7" rx=".7" />
@@ -85,8 +85,8 @@ export const ColumnIcon = createIcon(
 export const PrimaryKeyIcon = createIcon(
   'PrimaryKeyIcon',
   <>
-    <circle cx="5.4" cy="5.2" r="3" stroke="var(--birdsql-key-icon, #d4b05c)" />
-    <path d="m7.6 7.3 5.1 5.1h1v-2M10.1 9.8l1.5-1.5" stroke="var(--birdsql-key-icon, #d4b05c)" />
+    <circle cx="5.4" cy="5.2" r="3" stroke="var(--taube-key-icon, #d4b05c)" />
+    <path d="m7.6 7.3 5.1 5.1h1v-2M10.1 9.8l1.5-1.5" stroke="var(--taube-key-icon, #d4b05c)" />
   </>,
 );
 
@@ -115,7 +115,7 @@ export const QueryConsoleIcon = createIcon(
   'QueryConsoleIcon',
   <>
     <path d="M3 1.6h6.5l3.5 3.5v8.3c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1V2.6c0-.6.4-1 1-1ZM9.5 1.9v3.3h3.2" />
-    <path d="m4.3 7.4 2.2 1.9-2.2 1.9M8 11.2h2.4" stroke="var(--birdsql-source-icon, #40b6e0)" />
+    <path d="m4.3 7.4 2.2 1.9-2.2 1.9M8 11.2h2.4" stroke="var(--taube-source-icon, #40b6e0)" />
   </>,
 );
 
@@ -123,8 +123,8 @@ export const RunIcon = createIcon(
   'RunIcon',
   <path
     d="m4 2.3 9 5.7-9 5.7Z"
-    stroke="var(--birdsql-run-icon, #59a869)"
-    fill="var(--birdsql-run-icon, #59a869)"
+    stroke="var(--taube-run-icon, #59a869)"
+    fill="var(--taube-run-icon, #59a869)"
     fillOpacity=".08"
   />,
 );

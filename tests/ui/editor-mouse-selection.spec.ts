@@ -39,15 +39,13 @@ async function drag(
 async function copiedSelection(page: Page, text: string) {
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('edit.copy'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('edit.copy'),
   );
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe(text);
@@ -115,21 +113,20 @@ test('pending grid submission keeps query text selectable while transaction acti
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied,
+        () => (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied,
       ),
     )
     .toEqual(['customer_id', 'customer_id']);
   await page.evaluate(() => {
-    const host = window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } };
-    host.__fieldworkTest.emitMenuAction('edit.selectAll');
+    const host = window as unknown as { __taubeTest: { emitMenuAction(id: string): void } };
+    host.__taubeTest.emitMenuAction('edit.selectAll');
   });
   await copiedSelection(page, 'SELECT customer_id, display_name FROM customers;');
   await page.evaluate(() => {
-    const host = window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } };
-    host.__fieldworkTest.emitMenuAction('run.statement');
-    host.__fieldworkTest.emitMenuAction('grid.commit');
-    host.__fieldworkTest.emitMenuAction('file.closeTab');
+    const host = window as unknown as { __taubeTest: { emitMenuAction(id: string): void } };
+    host.__taubeTest.emitMenuAction('run.statement');
+    host.__taubeTest.emitMenuAction('grid.commit');
+    host.__taubeTest.emitMenuAction('file.closeTab');
   });
   expect((await gridSnapshot(page)).submits).toHaveLength(1);
   expect((await gridSnapshot(page)).finishes).toHaveLength(0);

@@ -1,16 +1,14 @@
 #[allow(dead_code)]
 mod support;
 
-use fieldwork_lib::ai::chat::run;
-use fieldwork_lib::ai::{
-    ChatMessage, ChatRequest, ChatResponse, MessageRole, infer_chat_pass_fixture,
-};
-use fieldwork_lib::assistant::{Cancellation, catalog, verify_model};
-use fieldwork_lib::database::DatabaseService;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use support::PostgresFixture;
+use taube_lib::ai::chat::run;
+use taube_lib::ai::{ChatMessage, ChatRequest, ChatResponse, MessageRole, infer_chat_pass_fixture};
+use taube_lib::assistant::{Cancellation, catalog, verify_model};
+use taube_lib::database::DatabaseService;
 
 const SCHEMA_SQL: &str = r#"
 CREATE TYPE public."TrainingStatus" AS ENUM ('OPEN', 'FINISHED', 'CLOSED');
@@ -76,7 +74,7 @@ struct ModelRuntime;
 
 impl Drop for ModelRuntime {
     fn drop(&mut self) {
-        fieldwork_lib::ai::release_local_model();
+        taube_lib::ai::release_local_model();
     }
 }
 
@@ -170,9 +168,9 @@ async fn assert_names(service: &DatabaseService, response: &ChatResponse, names:
 async fn real_local_chat_compares_profile_rank_with_latest_completed_training() {
     let _runtime = ModelRuntime;
     let path = PathBuf::from(
-        std::env::var_os("BIRDSQL_TEST_LOCAL_MODEL").expect("select a downloaded model explicitly"),
+        std::env::var_os("TAUBE_TEST_LOCAL_MODEL").expect("select a downloaded model explicitly"),
     );
-    let model_id = std::env::var("BIRDSQL_TEST_LOCAL_MODEL_ID")
+    let model_id = std::env::var("TAUBE_TEST_LOCAL_MODEL_ID")
         .expect("select the downloaded model's catalog ID explicitly");
     let model = catalog()
         .into_iter()

@@ -1,4 +1,4 @@
-BirdSQL 0.1.8
+Taube 0.1.8
 
 The on-device query assistant now finds relevant tables and columns automatically. It reads the connected database catalog and uses the local model to choose the schema needed for your request, including relationships for joins. Table rows are never sampled or sent to the model.
 

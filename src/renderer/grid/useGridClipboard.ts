@@ -384,8 +384,8 @@ export function useGridClipboard(input: UseGridClipboardInput) {
 
   useEffect(() => {
     const listener = (event: Event) => commandListenerRef.current(event);
-    window.addEventListener('birdsql-grid-command', listener);
-    return () => window.removeEventListener('birdsql-grid-command', listener);
+    window.addEventListener('taube-grid-command', listener);
+    return () => window.removeEventListener('taube-grid-command', listener);
   }, []);
 
   return {

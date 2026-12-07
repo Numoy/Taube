@@ -66,7 +66,7 @@ fn cleanup_fixture() -> (FailingStore, Vec<(String, String)>) {
         .unwrap();
     store
         .write(
-            "other.app.birdsql.credentials.v1",
+            "other.app.taube.credentials.v1",
             "other-project",
             b"untouched",
         )
@@ -92,7 +92,7 @@ fn project_disk_failure_restores_exact_entries_and_leaves_absent_entries_absent(
             .entries
             .borrow()
             .get(&(
-                "other.app.birdsql.credentials.v1".into(),
+                "other.app.taube.credentials.v1".into(),
                 "other-project".into()
             ))
             .unwrap()
@@ -334,14 +334,14 @@ fn save_recovers_and_overwrites_corrupt_keychain_payload_even_with_linked_source
         ssh_passphrase: None,
     });
     let store = FailingStore::default();
-    let (service, account) = keychain_identity("local.birdsql.test", "proj", "prof").unwrap();
+    let (service, account) = keychain_identity("local.taube.test", "proj", "prof").unwrap();
     store
         .entries
         .borrow_mut()
         .insert((service.clone(), account.clone()), b"not-json".to_vec());
     save_into(
         &store,
-        "local.birdsql.test",
+        "local.taube.test",
         "proj",
         "prof",
         &cfg,
@@ -364,7 +364,7 @@ fn save_recovers_and_overwrites_corrupt_keychain_payload_even_with_linked_source
 #[test]
 #[ignore = "Creates and deletes synthetic entries in the unlocked login Keychain"]
 fn native_keychain_round_trip_upsert_isolation_and_delete() {
-    let app = format!("local.birdsql.keychain.test.{}", std::process::id());
+    let app = format!("local.taube.keychain.test.{}", std::process::id());
     let config = config();
     let result = (|| -> Result<(), String> {
         delete(&app, "project", "profile")?;
@@ -375,13 +375,13 @@ fn native_keychain_round_trip_upsert_isolation_and_delete() {
             "profile",
             &config,
             CredentialSecrets {
-                password: "BirdSQL synthetic Keychain test password ".into(),
+                password: "Taube synthetic Keychain test password ".into(),
                 ..Default::default()
             },
         )?;
         assert!(
             load(&app, "project", "profile", &config)?.password
-                == "BirdSQL synthetic Keychain test password "
+                == "Taube synthetic Keychain test password "
         );
         let failed: Result<(), String> =
             remove_project(&app, "project", &["profile".into()], || {
@@ -390,7 +390,7 @@ fn native_keychain_round_trip_upsert_isolation_and_delete() {
         assert!(failed.err().unwrap() == "Synthetic disk failure.");
         assert!(
             load(&app, "project", "profile", &config)?.password
-                == "BirdSQL synthetic Keychain test password "
+                == "Taube synthetic Keychain test password "
         );
         assert!(load(&app, "other-project", "profile", &config)? == CredentialSecrets::default());
         assert!(load(&app, "project", "other-profile", &config)? == CredentialSecrets::default());

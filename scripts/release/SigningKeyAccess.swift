@@ -23,7 +23,7 @@ func contents(_ acl: SecACL) -> (CFArray?, CFString, SecKeychainPromptSelector) 
     var description: CFString?
     var selector = SecKeychainPromptSelector(rawValue: 0)
     requireSuccess(SecACLCopyContents(acl, &applications, &description, &selector), "Cannot inspect the selected signing key's ACL contents.")
-    return (applications, description ?? "BirdSQL Local Signing" as CFString, selector)
+    return (applications, description ?? "Taube Local Signing" as CFString, selector)
 }
 
 func accessList(_ item: SecKeychainItem) -> (SecAccess, [SecACL]) {
@@ -58,7 +58,7 @@ func signingPolicy(_ entries: [SecACL]) -> (count: Int, hardened: Bool) {
 @main
 enum SigningKeyAccess {
     static func main() throws {
-        guard #available(macOS 12.0, *) else { fail("BirdSQL signing policy requires macOS 12 or newer.") }
+        guard #available(macOS 12.0, *) else { fail("Taube signing policy requires macOS 12 or newer.") }
         let arguments = CommandLine.arguments
         guard arguments.count == 4, ["inspect", "harden"].contains(arguments[1]) else { fail("Usage: signing-key-access inspect|harden CERTIFICATE_SHA1 ABSOLUTE_KEYCHAIN_PATH") }
         let mode = arguments[1]
@@ -66,7 +66,7 @@ enum SigningKeyAccess {
         let path = arguments[3]
         guard fingerprint.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil,
               path.hasPrefix("/"), !path.utf8.contains(0) else { fail("Invalid signing certificate fingerprint or Keychain path.") }
-        #if BIRDSQL_ACL_FIXTURE
+        #if TAUBE_ACL_FIXTURE
         guard path == FixtureConfiguration.keychainPath, fingerprint == FixtureConfiguration.fingerprint else { fail("The fixture utility may access only its owned test identity.") }
         SecKeychainSetUserInteractionAllowed(false)
         #endif
@@ -85,13 +85,13 @@ enum SigningKeyAccess {
         let certificate = matches[0]
         var name: CFString?
         requireSuccess(SecCertificateCopyCommonName(certificate, &name), "Cannot inspect the pinned signing certificate name.")
-        guard (name as String?) == "BirdSQL Local Signing" else { fail("The pinned certificate is not the dedicated BirdSQL Local Signing identity. No policy was changed.") }
+        guard (name as String?) == "Taube Local Signing" else { fail("The pinned certificate is not the dedicated Taube Local Signing identity. No policy was changed.") }
         var identity: SecIdentity?
-        requireSuccess(SecIdentityCreateWithCertificate(keychain, certificate, &identity), "Cannot find the private key paired with the pinned BirdSQL certificate.")
-        guard let identity else { fail("The dedicated BirdSQL signing identity is unavailable.") }
+        requireSuccess(SecIdentityCreateWithCertificate(keychain, certificate, &identity), "Cannot find the private key paired with the pinned Taube certificate.")
+        guard let identity else { fail("The dedicated Taube signing identity is unavailable.") }
         var privateKey: SecKey?
-        requireSuccess(SecIdentityCopyPrivateKey(identity, &privateKey), "Cannot reference the dedicated BirdSQL signing key.")
-        guard let privateKey else { fail("The dedicated BirdSQL signing private key is unavailable.") }
+        requireSuccess(SecIdentityCopyPrivateKey(identity, &privateKey), "Cannot reference the dedicated Taube signing key.")
+        guard let privateKey else { fail("The dedicated Taube signing private key is unavailable.") }
         let item = unsafeBitCast(privateKey, to: SecKeychainItem.self)
         let (access, entries) = accessList(item)
         let before = signingPolicy(entries)
@@ -102,12 +102,12 @@ enum SigningKeyAccess {
                 let (applications, description, selector) = contents(entry)
                 if applications != nil && CFArrayGetCount(applications!) == 0 { continue }
                 let protectedSelector = selector.union(.requirePassphase)
-                requireSuccess(SecACLSetContents(entry, [] as CFArray, description, protectedSelector), "Cannot protect the dedicated BirdSQL signing-key authorization rule.")
+                requireSuccess(SecACLSetContents(entry, [] as CFArray, description, protectedSelector), "Cannot protect the dedicated Taube signing-key authorization rule.")
             }
             let planned = signingPolicy(entries)
             guard planned.hardened else { fail("Cannot prepare the protected signing policy. No stored policy was changed.") }
             let status = SecKeychainItemSetAccess(item, access)
-            requireSuccess(status, "Cannot protect the BirdSQL signing key. Approve the macOS authorization prompt locally and retry; no Mac password is read by this utility.")
+            requireSuccess(status, "Cannot protect the Taube signing key. Approve the macOS authorization prompt locally and retry; no Mac password is read by this utility.")
         }
         let (_, finalEntries) = accessList(item)
         let after = signingPolicy(finalEntries)

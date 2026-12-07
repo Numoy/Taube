@@ -114,7 +114,7 @@ export function ConnectionGeneralTab({
         />
         {selected?.sourceId && !config.password && !config.credentialSources?.databasePassword && (
           <p className="credential-note" role="status">
-            No database password is saved in BirdSQL for this connection. Use Import saved passwords
+            No database password is saved in Taube for this connection. Use Import saved passwords
             from DataGrip below.
           </p>
         )}
@@ -176,7 +176,7 @@ export function ConnectionGeneralTab({
             Read-only connection
           </label>
           <p className="credential-note">
-            Blocks SQL writes, grid changes and restores in BirdSQL. Use a PostgreSQL role with
+            Blocks SQL writes, grid changes and restores in Taube. Use a PostgreSQL role with
             read-only privileges for a database-wide permission boundary.
           </p>
           <label className="checkbox-row">
@@ -188,7 +188,7 @@ export function ConnectionGeneralTab({
             Allow MCP clients to read this database
           </label>
           <p className="credential-note">
-            Off by default. While BirdSQL is running, clients of its MCP server such as Claude can
+            Off by default. While Taube is running, clients of its MCP server such as Claude can
             list tables and run read-only queries here with the saved credentials. Returned rows are
             sent to that client and its model provider.
           </p>

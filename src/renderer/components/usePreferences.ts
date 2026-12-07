@@ -20,7 +20,7 @@ export function usePreferences() {
     document.documentElement.dataset.density = preferences.density;
     try {
       localStorage.setItem(preferencesKey, JSON.stringify(preferences));
-      localStorage.setItem('fieldwork-theme', preferences.theme);
+      localStorage.setItem('taube-theme', preferences.theme);
       setPreferencesError('');
     } catch {
       setPreferencesError(

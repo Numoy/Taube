@@ -156,7 +156,7 @@ fn parse_ssh_record(node: Node<'_, '_>, source_path: Option<&str>, legacy: bool)
     if !password.is_empty() || !passphrase.is_empty() {
         add_warning(
             &mut warnings,
-            "Supplied SSH passwords and passphrases are included in this import. BirdSQL saves credentials separately from connection settings.",
+            "Supplied SSH passwords and passphrases are included in this import. Taube saves credentials separately from connection settings.",
         );
     }
     SshRecord {
@@ -369,7 +369,7 @@ fn apply_openssh_overrides(record: &mut SshRecord, home: Option<&Path>) {
                 {
                     add_warning(
                         &mut record.warnings,
-                        "Blocking: Imported SSH OpenSSH has multiple identity files. BirdSQL uses one private key; select the intended key before connecting.",
+                        "Blocking: Imported SSH OpenSSH has multiple identity files. Taube uses one private key; select the intended key before connecting.",
                     );
                 }
                 values.entry(keyword).or_insert_with(|| value.clone());

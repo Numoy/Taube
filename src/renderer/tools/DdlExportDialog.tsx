@@ -164,9 +164,8 @@ export function DdlExportDialog({
                 />
               </label>
               <p>
-                Requires pg_dump at least as new as your server. BirdSQL checks Homebrew,
-                Postgres.app and PATH. You can install client tools with{' '}
-                <code>brew install libpq</code>.
+                Requires pg_dump at least as new as your server. Taube checks Homebrew, Postgres.app
+                and PATH. You can install client tools with <code>brew install libpq</code>.
               </p>
             </details>
           </fieldset>

@@ -3,10 +3,10 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const pin = resolve('.birdsql-updater.json');
-const privateKey = resolve('.tools/birdsql-updater/updater.key');
+const pin = resolve('.taube-updater.json');
+const privateKey = resolve('.tools/taube-updater/updater.key');
 const publicKey = resolve('src-tauri/updater-public-key.txt');
-const service = 'local.fieldwork.postgres.build.updater-signing';
+const service = 'local.taube.postgres.build.updater-signing';
 const account = 'stable';
 try {
   if (process.platform !== 'darwin' || process.argv.length !== 2)
@@ -41,7 +41,7 @@ try {
       );
     if (previous.status !== 44)
       throw new Error('The updater signing Keychain status could not be checked.');
-    mkdirSync(resolve('.tools/birdsql-updater'), { recursive: true, mode: 0o700 });
+    mkdirSync(resolve('.tools/taube-updater'), { recursive: true, mode: 0o700 });
     const password = randomBytes(48).toString('base64url');
     try {
       execFileSync(

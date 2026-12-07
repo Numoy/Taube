@@ -11,7 +11,7 @@ test('connects through the form, renders metadata and results, and preserves que
   await page.getByRole('button', { name: 'Run query' }).click();
   await expect(page.getByRole('gridcell', { name: 'Ada Lovelace', exact: true })).toBeVisible();
   await expect(page.getByRole('gridcell', { name: 'NULL', exact: true })).toBeVisible();
-  await page.screenshot({ path: 'BirdSQL-preview.png' });
+  await page.screenshot({ path: 'Taube-preview.png' });
   await page.getByRole('button', { name: 'New query', exact: true }).click();
   await expect(page.getByRole('tab', { name: /^Query 2/ })).toBeVisible();
   await page.getByRole('tab', { name: /^Query 1/ }).click();
@@ -73,8 +73,8 @@ test('explains PostgreSQL authentication failures and preserves the entered pass
     await page.evaluate(
       () =>
         (
-          window as unknown as { __fieldworkTest: { connected: { password: string }[] } }
-        ).__fieldworkTest.connected.at(-1)?.password,
+          window as unknown as { __taubeTest: { connected: { password: string }[] } }
+        ).__taubeTest.connected.at(-1)?.password,
     ),
   ).toBe(password);
   expect(await page.evaluate(() => localStorage.getItem('test-workspace'))).not.toContain(password);
@@ -115,7 +115,7 @@ test('imports DataGrip XML, saves a password-free profile, and reuses it after r
     ),
   ).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'Reload from DataGrip' })).toBeVisible();
-  await page.screenshot({ path: 'BirdSQL-import.png' });
+  await page.screenshot({ path: 'Taube-import.png' });
 });
 
 test('runs the cursor statement separately from Run all and opens table data on double-click', async ({
@@ -132,18 +132,14 @@ test('runs the cursor statement separately from Run all and opens table data on 
   await expect(page.getByRole('gridcell', { name: 'Ada Lovelace', exact: true })).toBeVisible();
   expect(
     await page.evaluate(() =>
-      (
-        window as unknown as { __fieldworkTest: { executed: string[] } }
-      ).__fieldworkTest.executed.at(-1),
+      (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed.at(-1),
     ),
   ).toBe("SELECT 'second';");
   await page.getByRole('button', { name: 'Run all statements' }).click();
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (
-          window as unknown as { __fieldworkTest: { executed: string[] } }
-        ).__fieldworkTest.executed.at(-1),
+        (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed.at(-1),
       ),
     )
     .toBe(sql);
@@ -153,7 +149,7 @@ test('runs the cursor statement separately from Run all and opens table data on 
     .poll(() =>
       page.evaluate(
         () =>
-          (window as unknown as { __fieldworkTest: { openedTables: unknown[] } }).__fieldworkTest
+          (window as unknown as { __taubeTest: { openedTables: unknown[] } }).__taubeTest
             .openedTables,
       ),
     )
@@ -193,15 +189,15 @@ test('configures key SSH, requires fingerprint approval, and keeps passphrases o
   await page
     .getByRole('checkbox', { name: 'I verified this fingerprint with the server administrator.' })
     .check();
-  await page.screenshot({ path: 'BirdSQL-ssh.png' });
+  await page.screenshot({ path: 'Taube-ssh.png' });
   await page.getByRole('button', { name: 'Trust fingerprint and connect' }).click();
   await expect(page.getByText('Connected to postgres', { exact: true })).toBeVisible();
   expect(
     await page.evaluate(
       () =>
         (
-          window as unknown as { __fieldworkTest: { connected: { ssh: { passphrase: string } }[] } }
-        ).__fieldworkTest.connected.at(-1)?.ssh.passphrase,
+          window as unknown as { __taubeTest: { connected: { ssh: { passphrase: string } }[] } }
+        ).__taubeTest.connected.at(-1)?.ssh.passphrase,
     ),
   ).toBe('session-key-passphrase');
   const stored = await page.evaluate(() => localStorage.getItem('test-profiles'));
@@ -225,9 +221,7 @@ test('blocks a changed SSH server key and keeps the working database connected',
 }) => {
   await connect(page);
   await page.evaluate(() =>
-    (
-      window as unknown as { __fieldworkTest: { setChangedHost(): void } }
-    ).__fieldworkTest.setChangedHost(),
+    (window as unknown as { __taubeTest: { setChangedHost(): void } }).__taubeTest.setChangedHost(),
   );
   await page.getByRole('button', { name: 'Data source properties' }).click();
   await page.getByRole('button', { name: 'SSH/SSL', exact: true }).click();
@@ -291,9 +285,9 @@ test('saves a custom SSH agent socket and reuses it with agent authentication', 
     () =>
       (
         window as unknown as {
-          __fieldworkTest: { connected: { ssh: { auth: string; agentSocketPath: string } }[] };
+          __taubeTest: { connected: { ssh: { auth: string; agentSocketPath: string } }[] };
         }
-      ).__fieldworkTest.connected.at(-1)?.ssh,
+      ).__taubeTest.connected.at(-1)?.ssh,
   );
   expect(configured).toMatchObject({
     auth: 'agent',
@@ -323,9 +317,9 @@ test('File menus open and save SQL and protect modified tabs from accidental clo
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (
-          window as unknown as { __fieldworkTest: { savedFiles: unknown[] } }
-        ).__fieldworkTest.savedFiles.at(-1),
+        (window as unknown as { __taubeTest: { savedFiles: unknown[] } }).__taubeTest.savedFiles.at(
+          -1,
+        ),
       ),
     )
     .toEqual({
@@ -396,9 +390,7 @@ test('a conflicting file can be saved under a new name while closing modified ta
   await expect(page.getByRole('tab', { name: 'loaded.sql' })).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   const files = await page.evaluate(
-    () =>
-      (window as unknown as { __fieldworkTest: { savedFiles: unknown[] } }).__fieldworkTest
-        .savedFiles,
+    () => (window as unknown as { __taubeTest: { savedFiles: unknown[] } }).__taubeTest.savedFiles,
   );
   expect(files).toEqual([
     { path: null, sql: 'SELECT 8;', baseline: { path: '/fixture/loaded.sql', sql: 'SELECT 7;\n' } },
@@ -421,9 +413,7 @@ test('editor, tab and cell context menus act on their respective targets', async
   await page.getByRole('menuitem', { name: 'Copy', exact: true }).click();
   expect(
     await page.evaluate(() =>
-      (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-        -1,
-      ),
+      (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
     ),
   ).toBe('Ada Lovelace');
   await page.getByRole('tab', { name: /^Query 1/ }).click({ button: 'right' });
@@ -453,8 +443,8 @@ test('View menus, Files and Structure work, and native menu events share the sam
   await page.getByRole('button', { name: 'Hide right tool window' }).click();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('file.newQuery'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('file.newQuery'),
   );
   await expect(page.getByRole('tab', { name: /^Query 2/ })).toBeVisible();
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
@@ -465,10 +455,9 @@ test('View menus, Files and Structure work, and native menu events share the sam
   );
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
-  await page.screenshot({ path: 'BirdSQL-menus.png' });
+  await page.screenshot({ path: 'Taube-menus.png' });
 });

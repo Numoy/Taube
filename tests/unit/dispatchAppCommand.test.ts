@@ -455,13 +455,13 @@ describe('dispatchAppCommand', () => {
     treeNode.closestMap.set('.explorer-tree', treeNode);
     h.setActiveElement(treeNode);
     dispatchAppCommand('edit.copy', false, h.controller);
-    expect(h.windowEvents.some((ev) => ev.type === 'birdsql-explorer-command')).toBe(true);
+    expect(h.windowEvents.some((ev) => ev.type === 'taube-explorer-command')).toBe(true);
 
     h.setActiveElement(h.focusNode);
     const draft = { dirty: true };
     h.raw.workspace.sessions.gridDrafts.current.set('tok-1', draft);
     dispatchAppCommand('grid.submit', false, h.controller);
-    expect(h.windowEvents.some((ev) => ev.type === 'birdsql-grid-command')).toBe(true);
+    expect(h.windowEvents.some((ev) => ev.type === 'taube-grid-command')).toBe(true);
     expect(h.raw.resultActions.submitGridDraft).toHaveBeenCalledWith(
       'tab-1',
       h.raw.workspace.results.statement,

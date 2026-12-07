@@ -29,7 +29,7 @@ impl DatabaseService {
             && connection
                 .query
                 .client
-                .batch_execute("SAVEPOINT birdsql_inspect")
+                .batch_execute("SAVEPOINT taube_inspect")
                 .await
                 .is_err()
         {
@@ -41,13 +41,13 @@ impl DatabaseService {
                 let _ = connection
                     .query
                     .client
-                    .batch_execute("ROLLBACK TO SAVEPOINT birdsql_inspect")
+                    .batch_execute("ROLLBACK TO SAVEPOINT taube_inspect")
                     .await;
             }
             if connection
                 .query
                 .client
-                .batch_execute("RELEASE SAVEPOINT birdsql_inspect")
+                .batch_execute("RELEASE SAVEPOINT taube_inspect")
                 .await
                 .is_err()
             {
@@ -309,9 +309,11 @@ impl DatabaseService {
             let probe = timeout(
                 METADATA_TIMEOUT,
                 connection.query.client.batch_execute(
-                    "SAVEPOINT birdsql_check_transaction; RELEASE SAVEPOINT birdsql_check_transaction",
+                    "SAVEPOINT taube_check_transaction; RELEASE SAVEPOINT taube_check_transaction",
                 ),
-            ).await.map_err(|_| AppError::message("Checking the SQL transaction timed out."))?;
+            )
+            .await
+            .map_err(|_| AppError::message("Checking the SQL transaction timed out."))?;
             match probe {
                 Ok(()) => "transaction".into(),
                 Err(error)
@@ -376,7 +378,7 @@ impl DatabaseService {
         if let Err(error) = connection
             .query
             .client
-            .batch_execute("SAVEPOINT birdsql_grid_submit")
+            .batch_execute("SAVEPOINT taube_grid_submit")
             .await
         {
             if started {
@@ -389,7 +391,7 @@ impl DatabaseService {
             Ok((mut result, refreshed)) => {
                 let capacity = self.lock()?.grid.check_insert(&refreshed);
                 if let Err(error) = capacity {
-                    let _ = connection.query.client.batch_execute("ROLLBACK TO SAVEPOINT birdsql_grid_submit; RELEASE SAVEPOINT birdsql_grid_submit").await;
+                    let _ = connection.query.client.batch_execute("ROLLBACK TO SAVEPOINT taube_grid_submit; RELEASE SAVEPOINT taube_grid_submit").await;
                     if started {
                         let _ = connection.query.client.batch_execute("ROLLBACK").await;
                     }
@@ -398,13 +400,13 @@ impl DatabaseService {
                 if let Err(error) = connection
                     .query
                     .client
-                    .batch_execute("RELEASE SAVEPOINT birdsql_grid_submit")
+                    .batch_execute("RELEASE SAVEPOINT taube_grid_submit")
                     .await
                 {
                     let _ = connection
                         .query
                         .client
-                        .batch_execute("ROLLBACK TO SAVEPOINT birdsql_grid_submit")
+                        .batch_execute("ROLLBACK TO SAVEPOINT taube_grid_submit")
                         .await;
                     if started {
                         let _ = connection.query.client.batch_execute("ROLLBACK").await;
@@ -424,7 +426,7 @@ impl DatabaseService {
                 Ok(result)
             }
             Err(error) => {
-                let rolled_back = connection.query.client.batch_execute("ROLLBACK TO SAVEPOINT birdsql_grid_submit; RELEASE SAVEPOINT birdsql_grid_submit").await;
+                let rolled_back = connection.query.client.batch_execute("ROLLBACK TO SAVEPOINT taube_grid_submit; RELEASE SAVEPOINT taube_grid_submit").await;
                 if started {
                     let outer = connection.query.client.batch_execute("ROLLBACK").await;
                     if outer.is_err() {

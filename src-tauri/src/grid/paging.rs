@@ -294,8 +294,8 @@ fn filter_clause(
             ));
         }
         let column = format!(
-            "birdsql_source.{}",
-            quote(&format!("__birdsql_{}", filter.column))
+            "taube_source.{}",
+            quote(&format!("__taube_{}", filter.column))
         );
         let parameter = values.len() + 1;
         let typed = format!("${parameter}::pg_catalog.text::{}", attribute.sql_type);
@@ -352,8 +352,8 @@ fn page_query(
         .iter()
         .map(|sort| {
             format!(
-                "birdsql_source.{} {} NULLS {}",
-                quote(&format!("__birdsql_{}", sort.column)),
+                "taube_source.{} {} NULLS {}",
+                quote(&format!("__taube_{}", sort.column)),
                 if sort.direction == GridDirection::Asc {
                     "ASC"
                 } else {
@@ -369,11 +369,11 @@ fn page_query(
         .collect::<Vec<_>>()
         .join(", ");
     let names = (0..snapshot.attributes.len())
-        .map(|index| quote(&format!("__birdsql_{index}")))
+        .map(|index| quote(&format!("__taube_{index}")))
         .collect::<Vec<_>>()
         .join(", ");
     let source = format!(
-        "({}\n) AS birdsql_source({names})",
+        "({}\n) AS taube_source({names})",
         snapshot.bound_sql.as_deref().unwrap_or(&snapshot.sql)
     );
     let (predicate, parameters) = filter_clause(snapshot, &page.filters)?;
@@ -390,7 +390,7 @@ fn page_query(
 
 pub(crate) fn text_projection(columns: usize) -> String {
     (0..columns).map(|index| {
-        let column = format!("birdsql_source.{}", quote(&format!("__birdsql_{index}")));
+        let column = format!("taube_source.{}", quote(&format!("__taube_{index}")));
         format!("CASE WHEN {column} IS NOT DISTINCT FROM NULL THEN NULL ELSE pg_catalog.format('%s', {column}) END")
     }).collect::<Vec<_>>().join(", ")
 }

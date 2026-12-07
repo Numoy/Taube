@@ -8,7 +8,7 @@ test('font size supports sequential typing while incomplete and invalid drafts n
   const fontSize = dialog.getByLabel('Editor font size', { exact: true });
   const storedSize = () =>
     page.evaluate(
-      () => JSON.parse(localStorage.getItem('birdsql-preferences')!).editorFontSize as number,
+      () => JSON.parse(localStorage.getItem('taube-preferences')!).editorFontSize as number,
     );
   await fontSize.click();
   await fontSize.press('Meta+A');
@@ -82,9 +82,7 @@ test('explicit SQL selection takes priority over the whole-script preference', a
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (
-          window as unknown as { __fieldworkTest: { executed: string[] } }
-        ).__fieldworkTest.executed.at(-1),
+        (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed.at(-1),
       ),
     )
     .toBe('SELECT 202;');
@@ -93,9 +91,7 @@ test('explicit SQL selection takes priority over the whole-script preference', a
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (
-          window as unknown as { __fieldworkTest: { executed: string[] } }
-        ).__fieldworkTest.executed.at(-1),
+        (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed.at(-1),
       ),
     )
     .toBe('SELECT 101;\nSELECT 202;');
@@ -115,9 +111,9 @@ test('connection policy and environment travel with the connection and remain vi
       page.evaluate(() =>
         (
           window as unknown as {
-            __fieldworkTest: { connected: { environment?: string; readOnly?: boolean }[] };
+            __taubeTest: { connected: { environment?: string; readOnly?: boolean }[] };
           }
-        ).__fieldworkTest.connected.at(-1),
+        ).__taubeTest.connected.at(-1),
       ),
     )
     .toMatchObject({ environment: 'production', readOnly: true });
@@ -150,8 +146,8 @@ test('saved read-only changes do not label an existing writable session as prote
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest
-          .connected.length,
+        (window as unknown as { __taubeTest: { connected: unknown[] } }).__taubeTest.connected
+          .length,
     ),
   ).toBe(1);
 });
@@ -178,8 +174,8 @@ test('MCP database access is off by default and saved only when enabled in Data 
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest
-          .connected.length,
+        (window as unknown as { __taubeTest: { connected: unknown[] } }).__taubeTest.connected
+          .length,
     ),
   ).toBe(1);
 });

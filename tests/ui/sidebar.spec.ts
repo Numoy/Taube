@@ -199,7 +199,7 @@ test('keeps sources in order and navigates the database hierarchy from the keybo
   await page.keyboard.press('ArrowRight');
   await expect(tree.getByRole('treeitem', { name: 'postgres', exact: true })).toBeFocused();
   const unhandled = await page.evaluate(() => {
-    const event = new CustomEvent('birdsql-explorer-command', {
+    const event = new CustomEvent('taube-explorer-command', {
       detail: { command: 'view.refresh', handled: false },
     });
     window.dispatchEvent(event);
@@ -255,5 +255,5 @@ test('view options change grouping, column details, search, and toolbar visibili
   await page.getByRole('menuitemcheckbox', { name: 'Group Schema Objects' }).click();
   await page.getByRole('button', { name: 'Database view options' }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Show Column Types' }).click();
-  await page.screenshot({ path: 'BirdSQL-sidebar.png' });
+  await page.screenshot({ path: 'Taube-sidebar.png' });
 });

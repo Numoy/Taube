@@ -42,7 +42,7 @@ pub(crate) fn validate_config(config: &ConnectionConfig) -> Result<(), AppError>
         && config.port == 6543
     {
         return Err(AppError::message(
-            "Use the Supabase Direct connection or Session pooler URI on port 5432. Transaction pooling does not preserve BirdSQL's database session.",
+            "Use the Supabase Direct connection or Session pooler URI on port 5432. Transaction pooling does not preserve Taube's database session.",
         ));
     }
     if host.ends_with(".neon.tech")
@@ -52,7 +52,7 @@ pub(crate) fn validate_config(config: &ConnectionConfig) -> Result<(), AppError>
             .is_some_and(|name| name.ends_with("-pooler"))
     {
         return Err(AppError::message(
-            "In Neon → Connect, turn Connection pooling off and copy the direct connection string. BirdSQL needs a persistent database session.",
+            "In Neon → Connect, turn Connection pooling off and copy the direct connection string. Taube needs a persistent database session.",
         ));
     }
     if host.ends_with(".railway.internal") && !config.ssh.as_ref().is_some_and(|ssh| ssh.enabled) {
@@ -74,7 +74,7 @@ pub(super) async fn open_connection(
         .dbname(config.database.trim())
         .user(config.user.trim())
         .password(&config.password)
-        .application_name("BirdSQL")
+        .application_name("Taube")
         .connect_timeout(Duration::from_secs(10));
     options.ssl_mode(match config.tls {
         TlsMode::Disable => SslMode::Disable,
@@ -270,7 +270,7 @@ mod tests {
                 "rsa:2048",
                 "-nodes",
                 "-subj",
-                "/CN=BirdSQL-Test-CA",
+                "/CN=Taube-Test-CA",
                 "-days",
                 "1",
                 "-keyout",

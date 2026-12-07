@@ -1,13 +1,13 @@
 fn credential_broker() {
-    println!("cargo:rustc-check-cfg=cfg(birdsql_credential_broker)");
-    println!("cargo:rerun-if-env-changed=BIRDSQL_CREDENTIAL_BROKER");
-    let Some(path) = std::env::var_os("BIRDSQL_CREDENTIAL_BROKER") else {
+    println!("cargo:rustc-check-cfg=cfg(taube_credential_broker)");
+    println!("cargo:rerun-if-env-changed=TAUBE_CREDENTIAL_BROKER");
+    let Some(path) = std::env::var_os("TAUBE_CREDENTIAL_BROKER") else {
         return;
     };
     let source = std::path::PathBuf::from(path);
     assert!(
         source.is_absolute(),
-        "BIRDSQL_CREDENTIAL_BROKER must be absolute"
+        "TAUBE_CREDENTIAL_BROKER must be absolute"
     );
     let bytes = std::fs::read(&source).expect("Cannot read the frozen credential broker");
     assert!(
@@ -33,11 +33,11 @@ fn credential_broker() {
         "Invalid broker code hash"
     );
     let destination =
-        std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("birdsql-credentials");
+        std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("taube-credentials");
     std::fs::write(destination, bytes).expect("Cannot embed the frozen credential broker");
     println!("cargo:rerun-if-changed={}", source.display());
-    println!("cargo:rustc-cfg=birdsql_credential_broker");
-    println!("cargo:rustc-env=BIRDSQL_CREDENTIAL_BROKER_CDHASH={cdhash}");
+    println!("cargo:rustc-cfg=taube_credential_broker");
+    println!("cargo:rustc-env=TAUBE_CREDENTIAL_BROKER_CDHASH={cdhash}");
 }
 
 fn apple_runtime() {
@@ -68,13 +68,13 @@ fn apple_runtime() {
 
 fn main() {
     apple_runtime();
-    println!("cargo:rerun-if-env-changed=BIRDSQL_DISTRIBUTION_SIGNER");
-    if let Ok(signer) = std::env::var("BIRDSQL_DISTRIBUTION_SIGNER") {
+    println!("cargo:rerun-if-env-changed=TAUBE_DISTRIBUTION_SIGNER");
+    if let Ok(signer) = std::env::var("TAUBE_DISTRIBUTION_SIGNER") {
         assert!(
             signer.len() == 40 && signer.bytes().all(|byte| byte.is_ascii_hexdigit()),
             "Invalid public distribution signer"
         );
-        println!("cargo:rustc-env=BIRDSQL_DISTRIBUTION_SIGNER={signer}");
+        println!("cargo:rustc-env=TAUBE_DISTRIBUTION_SIGNER={signer}");
     }
     credential_broker();
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(

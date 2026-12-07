@@ -30,9 +30,7 @@ test('a menu shortcut acts on the grid selection and retains its clipboard value
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe('Ada Lovelace');

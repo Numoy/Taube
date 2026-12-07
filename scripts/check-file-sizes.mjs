@@ -12,7 +12,7 @@ function listSourceFiles(cwd) {
   if (existsSync(join(cwd, '.git')))
     return git(['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
 
-  const indexDirectory = mkdtempSync(join(tmpdir(), 'birdsql-size-check-'));
+  const indexDirectory = mkdtempSync(join(tmpdir(), 'taube-size-check-'));
   try {
     git(['init', '--bare', '--quiet', '--template=', indexDirectory]);
     return git([

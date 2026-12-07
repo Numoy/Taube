@@ -21,17 +21,17 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-website-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-website-'));
   roots.push(root);
   const release: WebsiteRelease = {
     version: '0.2.0',
     architecture: 'arm64',
-    filename: 'BirdSQL-0.2.0-macos-arm64.dmg',
-    updateFilename: 'BirdSQL-0.2.0-macos-arm64.app.tar.gz',
+    filename: 'Taube-0.2.0-macos-arm64.dmg',
+    updateFilename: 'Taube-0.2.0-macos-arm64.app.tar.gz',
     sha256: hash('installer'),
     updateSHA256: hash('archive'),
-    updateURL: 'https://marvinmaerz.com/downloads/birdsql/BirdSQL-0.2.0-macos-arm64.app.tar.gz',
-    updateEndpoint: 'https://marvinmaerz.com/downloads/birdsql/latest.json',
+    updateURL: 'https://marvinmaerz.com/downloads/taube/Taube-0.2.0-macos-arm64.app.tar.gz',
+    updateEndpoint: 'https://marvinmaerz.com/downloads/taube/latest.json',
     minimumMacOS: '12.0',
   };
   const checksums =
@@ -62,7 +62,7 @@ describe('public website bundle', () => {
     const { root, release } = fixture();
     const website = createWebsiteAssets(root, release);
     expect(createWebsiteAssets(root, release)).toBe(website);
-    const directory = join(website, 'downloads/birdsql');
+    const directory = join(website, 'downloads/taube');
     const assets = [
       release.filename,
       release.updateFilename,
@@ -110,7 +110,7 @@ describe('public website bundle', () => {
   });
   it('does not follow a symbolic destination into another directory', () => {
     const { root, release } = fixture();
-    const other = mkdtempSync(join(tmpdir(), 'birdsql-website-outside-'));
+    const other = mkdtempSync(join(tmpdir(), 'taube-website-outside-'));
     roots.push(other);
     symlinkSync(other, join(root, 'website'));
     expect(() => createWebsiteAssets(root, release)).toThrow('real directories');
@@ -119,8 +119,8 @@ describe('public website bundle', () => {
   it('rejects dangling output links before copying assets or writing generated notes', () => {
     for (const name of [
       '_headers',
-      'downloads/birdsql/RELEASE-NOTES.txt',
-      'downloads/birdsql/BirdSQL-0.2.0-macos-arm64.dmg',
+      'downloads/taube/RELEASE-NOTES.txt',
+      'downloads/taube/Taube-0.2.0-macos-arm64.dmg',
     ]) {
       const { root, release } = fixture();
       const website = createWebsiteAssets(root, release);
@@ -134,7 +134,7 @@ describe('public website bundle', () => {
   it('rejects a legacy standalone page with cleanup guidance instead of retaining it in the overlay', () => {
     const { root, release } = fixture();
     const website = createWebsiteAssets(root, release);
-    const page = join(website, 'downloads/birdsql/index.html');
+    const page = join(website, 'downloads/taube/index.html');
     writeFileSync(page, '<h1>Old download page</h1>');
     expect(() => createWebsiteAssets(root, release)).toThrow(
       'Move them out, including any legacy index.html',
@@ -142,7 +142,7 @@ describe('public website bundle', () => {
     expect(readFileSync(page, 'utf8')).toBe('<h1>Old download page</h1>');
   });
   it('refuses to preserve unexpected files in a public upload tree', () => {
-    for (const directory of ['', 'downloads', 'downloads/birdsql']) {
+    for (const directory of ['', 'downloads', 'downloads/taube']) {
       const { root, release } = fixture();
       const website = createWebsiteAssets(root, release);
       const privateFile = join(website, directory, '.private-key');

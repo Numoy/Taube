@@ -90,7 +90,7 @@ fn keychain_identity(app: &str, project: &str, profile: &str) -> Result<(String,
         return Err("The credential identity is invalid.".into());
     }
     Ok((
-        format!("{app}.birdsql.credentials.v1"),
+        format!("{app}.taube.credentials.v1"),
         serde_json::to_string(&[project, profile])
             .map_err(|_| "The credential identity is invalid.".to_string())?,
     ))
@@ -98,11 +98,11 @@ fn keychain_identity(app: &str, project: &str, profile: &str) -> Result<(String,
 
 fn decode(bytes: &[u8], config: &ConnectionConfig) -> Result<CredentialSecrets, String> {
     let stored: StoredCredentials = serde_json::from_slice(bytes).map_err(|_| {
-        "BirdSQL's saved Keychain entry is invalid. Save the credentials again to replace it."
+        "Taube's saved Keychain entry is invalid. Save the credentials again to replace it."
             .to_string()
     })?;
     if stored.version != 1 {
-        return Err("BirdSQL's saved Keychain entry has an unsupported version.".into());
+        return Err("Taube's saved Keychain entry has an unsupported version.".into());
     }
     let mut secrets = CredentialSecrets::default();
     if stored.database == database_target(config) {
@@ -151,7 +151,7 @@ fn encode(config: &ConnectionConfig, mut secrets: CredentialSecrets) -> Result<V
 #[cfg(target_os = "macos")]
 fn keychain_error(error: security_framework::base::Error) -> String {
     format!(
-        "macOS Keychain access failed (status {}). Unlock your login keychain and allow BirdSQL access, then retry.",
+        "macOS Keychain access failed (status {}). Unlock your login keychain and allow Taube access, then retry.",
         error.code()
     )
 }
@@ -235,7 +235,7 @@ fn remove_with_compensation<T>(
                 Err(error)
             } else {
                 Err(format!(
-                    "{error} Credential restoration also failed for {} Keychain entries. Unlock your login keychain and restore those credentials before restarting BirdSQL. {}",
+                    "{error} Credential restoration also failed for {} Keychain entries. Unlock your login keychain and restore those credentials before restarting Taube. {}",
                     failures.len(),
                     failures[0]
                 ))

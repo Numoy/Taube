@@ -1,7 +1,7 @@
 mod support;
 
-use fieldwork_lib::database::{CatalogLoadRequest, CatalogRelation, DatabaseService, TlsMode};
 use support::PostgresFixture;
+use taube_lib::database::{CatalogLoadRequest, CatalogRelation, DatabaseService, TlsMode};
 
 #[tokio::test]
 async fn large_catalog_loads_names_before_selected_columns_and_schema_details() {

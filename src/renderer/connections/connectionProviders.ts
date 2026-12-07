@@ -54,9 +54,9 @@ export function connectionEndpointError(
   const host = config.host.trim().toLowerCase();
   const provider = detectConnectionProvider(host);
   if (provider === 'supabase' && config.port === 6543)
-    return 'This is a Supabase transaction pooler. In Supabase → Connect, copy the Direct connection or Session pooler URI on port 5432. BirdSQL needs a persistent database session.';
+    return 'This is a Supabase transaction pooler. In Supabase → Connect, copy the Direct connection or Session pooler URI on port 5432. Taube needs a persistent database session.';
   if (provider === 'neon' && host.split('.')[0].endsWith('-pooler'))
-    return 'This is a Neon transaction pooler. In Neon → Connect, turn Connection pooling off and copy the direct connection string. BirdSQL needs a persistent database session.';
+    return 'This is a Neon transaction pooler. In Neon → Connect, turn Connection pooling off and copy the direct connection string. Taube needs a persistent database session.';
   if (host.endsWith('.railway.internal') && !config.ssh?.enabled)
     return 'This Railway address is private. Copy DATABASE_PUBLIC_URL from your PostgreSQL service to connect from this Mac, or configure an SSH tunnel into its network.';
   return null;

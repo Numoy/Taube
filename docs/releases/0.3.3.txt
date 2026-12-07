@@ -1,4 +1,4 @@
-BirdSQL 0.3.3
+Taube 0.3.3
 
 AI chat now discovers the selected database’s actual schema when you send, including tables you have not expanded. Disconnected sources use a temporary connection with saved credentials while existing query sessions stay unchanged.
 

@@ -19,7 +19,7 @@ const checkSubprocess = (cwd: string) =>
   spawnSync(process.execPath, [resolve('scripts/check-file-sizes.mjs')], { cwd, encoding: 'utf8' });
 
 it('checks tracked and new source files, including a last line without a newline', () => {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-lines-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-lines-'));
   try {
     execFileSync('git', ['init', '--quiet'], { cwd: root });
     writeFileSync(join(root, 'app.rs'), 'line\r\n'.repeat(1000));
@@ -49,7 +49,7 @@ it('checks tracked and new source files, including a last line without a newline
 it.each(['standalone', 'inside another checkout'])(
   'checks the extracted source archive %s using its own ignore rules',
   (location) => {
-    const parent = mkdtempSync(join(tmpdir(), 'birdsql-archive-'));
+    const parent = mkdtempSync(join(tmpdir(), 'taube-archive-'));
     const archive = join(parent, 'extracted');
     const oversized = 'entry\n'.repeat(1001);
     try {

@@ -8,9 +8,9 @@ import type {
 import type { MockCommandHandler, MockFixtureState } from './fixtureMockApi';
 
 export function installAiMockHandler() {
-  const host = window as unknown as { __BIRDSQL_MOCK_HANDLERS__?: MockCommandHandler[] };
-  host.__BIRDSQL_MOCK_HANDLERS__ ??= [];
-  host.__BIRDSQL_MOCK_HANDLERS__.push(function handleAiCommand(
+  const host = window as unknown as { __TAUBE_MOCK_HANDLERS__?: MockCommandHandler[] };
+  host.__TAUBE_MOCK_HANDLERS__ ??= [];
+  host.__TAUBE_MOCK_HANDLERS__.push(function handleAiCommand(
     command: string,
     args: Record<string, unknown> | undefined,
     state: MockFixtureState,

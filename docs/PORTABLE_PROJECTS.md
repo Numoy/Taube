@@ -1,6 +1,6 @@
 # Portable projects
 
-Use File → Export Project or the project selector’s Export action to save a versioned `.birdsql` package. Import Project previews its name and contents before creating a new project in this window or a separate window. Name conflicts receive a suggested suffix; existing projects are never overwritten.
+Use File → Export Project or the project selector’s Export action to save a versioned `.taube` package. Import Project previews its name and contents before creating a new project in this window or a separate window. Name conflicts receive a suggested suffix; existing projects are never overwritten.
 
 The package contains connection metadata, current SQL drafts, source/schema bindings, shared-session relationships and editor view state. Export captures the current project before opening the dialog. Optional attached SQL files are read from that captured project; unsaved open drafts take precedence over their disk copies. A truncated or partially unreadable file scan must be resolved before including those files.
 

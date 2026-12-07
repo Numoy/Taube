@@ -88,8 +88,8 @@ async function native(page: Page, command: string) {
   await page.evaluate(
     (id) =>
       (
-        window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-      ).__fieldworkTest.emitMenuAction(id),
+        window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+      ).__taubeTest.emitMenuAction(id),
     command,
   );
 }
@@ -98,7 +98,7 @@ async function noDatabaseTraffic(page: Page) {
     await page.evaluate(() => {
       const fixture = (
         window as unknown as {
-          __fieldworkTest: {
+          __taubeTest: {
             connected: unknown[];
             executed: unknown[];
             introspected: unknown[];
@@ -106,7 +106,7 @@ async function noDatabaseTraffic(page: Page) {
             openedTables: unknown[];
           };
         }
-      ).__fieldworkTest;
+      ).__taubeTest;
       return [
         fixture.connected,
         fixture.executed,
@@ -122,9 +122,7 @@ async function copySelection(page: Page, text: string) {
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe(text);
@@ -594,8 +592,7 @@ test('native SQL navigation commands preserve focused result cells without resol
   await gridCell(page, 0, 1).click();
   const before = await page.evaluate(
     () =>
-      (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed
-        .length,
+      (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed.length,
   );
   for (const command of [
     'code.documentation',
@@ -609,8 +606,7 @@ test('native SQL navigation commands preserve focused result cells without resol
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed
-          .length,
+        (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed.length,
     ),
   ).toBe(before);
   await expect(editor(page)).toHaveText(sql);

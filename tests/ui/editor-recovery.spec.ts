@@ -44,15 +44,13 @@ test('restart restores the exact SQL selection and both scroll axes without exec
   await expect.poll(() => scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(170);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('edit.copy'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('edit.copy'),
   );
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe('SELECT 20');
@@ -75,8 +73,7 @@ test('restart restores the exact SQL selection and both scroll axes without exec
   await expect.poll(() => scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(230);
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
 });

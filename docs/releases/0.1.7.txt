@@ -1,4 +1,4 @@
-BirdSQL 0.1.7
+Taube 0.1.7
 
 Generated queries are checked by PostgreSQL for real table and column references before becoming accepted previews. Validation uses the captured connection and schema, without running the generated query or changing active query transactions.
 

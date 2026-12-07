@@ -1,5 +1,5 @@
 use super::*;
-use fieldwork_lib::ai::chat::{ChatMode, run_with_mode};
+use taube_lib::ai::chat::{ChatMode, run_with_mode};
 
 #[tokio::test]
 async fn external_chat_sends_full_schema_ddl_in_one_pass_and_validates() {

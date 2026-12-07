@@ -1,5 +1,5 @@
-BirdSQL 0.3.5
+Taube 0.3.5
 
-Projects can be listed, created and edited through the bundled MCP server; passwords stay in BirdSQL.
+Projects can be listed, created and edited through the bundled MCP server; passwords stay in Taube.
 Production connections default to read-only.
 The Database Explorer groups data sources of the same server under one entry and lists them by database. Each database keeps its own user and saved password. View Options can turn the grouping off per project.

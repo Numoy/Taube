@@ -427,7 +427,7 @@ export function workspaceMenus({
         { id: 'help.shortcuts', label: 'Keyboard Shortcuts' },
         { id: 'help.documentation', label: 'Getting Started' },
         { id: 'help.diagnostics', label: 'Support Diagnostics…' },
-        { id: 'help.about', label: 'About BirdSQL' },
+        { id: 'help.about', label: 'About Taube' },
       ],
     },
   ];

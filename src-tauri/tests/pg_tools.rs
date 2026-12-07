@@ -1,10 +1,10 @@
 mod support;
-use fieldwork_lib::ddl_export::{DdlExportOptions, DdlScope};
-use fieldwork_lib::pg_tools::{
+use support::PostgresFixture;
+use taube_lib::ddl_export::{DdlExportOptions, DdlScope};
+use taube_lib::pg_tools::{
     BackupContent, BackupFormat, BackupOptions, RestoreOptions, backup, inspect_backup,
     list_backup, restore,
 };
-use support::PostgresFixture;
 use tokio::sync::watch;
 
 fn tool(name: &str) -> String {
@@ -48,7 +48,7 @@ async fn full_sql_custom_and_tar_backups_restore_rows_sequences_and_binary_data(
     let (mut source, original) = PostgresFixture::start().await;
     original.disconnect().await.unwrap();
     let ca = source.enable_tls();
-    source.config.tls = fieldwork_lib::database::TlsMode::VerifyCa;
+    source.config.tls = taube_lib::database::TlsMode::VerifyCa;
     source.config.ssl_root_cert = Some(ca.to_string_lossy().into_owned());
     original.connect(source.config.clone()).await.unwrap();
     original.execute("CREATE TABLE public.birds(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL, bytes bytea); INSERT INTO public.birds(name,bytes) VALUES ('雪🦜',decode('00ff10','hex')), ('robin',NULL)".into()).await.unwrap();
@@ -248,7 +248,7 @@ async fn restore_errors_roll_back_and_pending_sessions_are_guarded() {
     service.execute("BEGIN; SELECT 1".into()).await.unwrap();
     let guarded = service
         .run_database_tool(async {
-            Err::<(), _>(fieldwork_lib::database::AppError::message(
+            Err::<(), _>(taube_lib::database::AppError::message(
                 "restore should not run",
             ))
         })
@@ -282,7 +282,7 @@ async fn cancellation_stops_running_tools_and_preserves_existing_backup() {
         .execute("BEGIN; LOCK TABLE birds IN ACCESS EXCLUSIVE MODE".into())
         .await
         .unwrap();
-    let observer = fieldwork_lib::database::DatabaseService::default();
+    let observer = taube_lib::database::DatabaseService::default();
     observer.connect(fixture.config.clone()).await.unwrap();
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("backup.dump");
@@ -345,9 +345,9 @@ async fn cancellation_stops_running_tools_and_preserves_existing_backup() {
     );
 }
 
-async fn wait_for_tool(observer: &fieldwork_lib::database::DatabaseService, present: bool) {
+async fn wait_for_tool(observer: &taube_lib::database::DatabaseService, present: bool) {
     for _ in 0..100 {
-        let count = observer.execute("SELECT count(*) FROM pg_stat_activity WHERE application_name='BirdSQL PostgreSQL Tools'".into()).await.unwrap();
+        let count = observer.execute("SELECT count(*) FROM pg_stat_activity WHERE application_name='Taube PostgreSQL Tools'".into()).await.unwrap();
         let active = count.statements[0].rows[0][0].as_str() != Some("0");
         if active == present {
             return;
@@ -510,7 +510,7 @@ async fn directory_parallel_selected_and_globals_backups_restore_only_what_was_c
     assert!(error.message.contains("backup changed after selection"));
 
     original
-        .execute("CREATE ROLE birdsql_globals_probe NOLOGIN".into())
+        .execute("CREATE ROLE taube_globals_probe NOLOGIN".into())
         .await
         .unwrap();
     let mut globals = options(BackupFormat::Plain, BackupContent::All);
@@ -521,12 +521,12 @@ async fn directory_parallel_selected_and_globals_backups_restore_only_what_was_c
         .await
         .unwrap();
     let text = std::fs::read_to_string(&script).unwrap();
-    assert!(text.contains("birdsql_globals_probe") && !text.contains("CREATE TABLE"));
+    assert!(text.contains("taube_globals_probe") && !text.contains("CREATE TABLE"));
 
     let filtered_script = directory.path().join("globals_filtered.sql");
     let filtered_text: String = text
         .lines()
-        .filter(|line| !line.contains("fieldwork_test"))
+        .filter(|line| !line.contains("taube_test"))
         .map(|line| format!("{line}\n"))
         .collect();
     std::fs::write(&filtered_script, filtered_text).unwrap();
@@ -536,12 +536,12 @@ async fn directory_parallel_selected_and_globals_backups_restore_only_what_was_c
         .await
         .unwrap();
     let roles = restored
-        .execute("SELECT rolname FROM pg_roles WHERE rolname = 'birdsql_globals_probe'".into())
+        .execute("SELECT rolname FROM pg_roles WHERE rolname = 'taube_globals_probe'".into())
         .await
         .unwrap();
     assert_eq!(
         roles.statements[0].rows[0][0].as_str(),
-        Some("birdsql_globals_probe")
+        Some("taube_globals_probe")
     );
 
     let dash_path = directory.path().join("-leading-dash.dump");

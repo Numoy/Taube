@@ -8,12 +8,12 @@ interface LayoutHost {
   __TAURI_INTERNALS__: {
     invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
   };
-  __fieldworkTest: { emitMenuAction(id: string): void };
+  __taubeTest: { emitMenuAction(id: string): void };
 }
 
 async function menuAction(page: Page, id: string) {
   await page.evaluate(
-    (action) => (window as unknown as LayoutHost).__fieldworkTest.emitMenuAction(action),
+    (action) => (window as unknown as LayoutHost).__taubeTest.emitMenuAction(action),
     id,
   );
 }
@@ -126,7 +126,7 @@ for (const width of [900, 1380])
         host.__TAURI_INTERNALS__.invoke = async (command, args) => {
           if (command !== 'support_diagnostics') return invoke(command, args);
           return {
-            format: 'birdsql-diagnostics',
+            format: 'taube-diagnostics',
             version: 1,
             appVersion: '0.3.7',
             revision: 'a'.repeat(40),
@@ -151,7 +151,7 @@ for (const width of [900, 1380])
             ],
           };
         };
-        host.__fieldworkTest.emitMenuAction('help.diagnostics');
+        host.__taubeTest.emitMenuAction('help.diagnostics');
       });
       dialog = page.getByRole('dialog', { name: 'Support diagnostics', exact: true });
       await expect(dialog.getByRole('button', { name: 'Save report…' })).toBeEnabled();
@@ -308,7 +308,7 @@ for (const width of [900, 1380])
                 pid: 41 + index,
                 user: 'application',
                 database: 'postgres',
-                application: 'BirdSQL synthetic session',
+                application: 'Taube synthetic session',
                 client: '127.0.0.1/32',
                 state: index ? 'active' : 'idle in transaction',
                 wait: index ? 'Lock: relation' : '',

@@ -1,6 +1,6 @@
 # Hosted PostgreSQL connections
 
-Open **Data Sources → General → Quick connect**, choose a service, paste its connection string and choose **Use URL**. BirdSQL fills the host, port, database, user, TLS and supported authentication options. Review the fields and choose **Connect**. No driver download or provider API token is needed.
+Open **Data Sources → General → Quick connect**, choose a service, paste its connection string and choose **Use URL**. Taube fills the host, port, database, user, TLS and supported authentication options. Review the fields and choose **Connect**. No driver download or provider API token is needed.
 
 The connection string input is masked and cleared after applying it. Passwords use the existing macOS Keychain flow; saved project settings contain no URL or password. A missing password or Supabase's `[YOUR-PASSWORD]` placeholder leaves the password field empty and focuses it. Choose **Password source → 1Password** or **Environment variable** to use an external credential source instead.
 
@@ -15,15 +15,15 @@ Applying a new URL replaces the database credential source, so a previous databa
 | Railway | PostgreSQL service → Variables → `DATABASE_PUBLIC_URL` | Use the external TCP proxy host and port. The private `DATABASE_URL` is only reachable inside Railway. |
 | Other PostgreSQL | Database provider's PostgreSQL URI | Paste the URI or fill in the ordinary connection fields manually. |
 
-Supabase uses the database password, not a publishable, anon or service-role API key. BirdSQL does not sign into provider accounts or change provider networking. If Railway has no public endpoint, configure the intended access in Railway before using its public URL.
+Supabase uses the database password, not a publishable, anon or service-role API key. Taube does not sign into provider accounts or change provider networking. If Railway has no public endpoint, configure the intended access in Railway before using its public URL.
 
 Private Railway endpoints can also be used through an explicitly configured SSH tunnel into the private network. Quick connect retains that tunnel and accepts the private URI when SSH is enabled.
 
-BirdSQL uses persistent query and control sessions, prepared statements and session settings. Known Supabase transaction endpoints on port 6543 and Neon `-pooler` endpoints are rejected with instructions for selecting a compatible connection. Supabase session-pooler usernames such as `postgres.project-ref` are preserved exactly.
+Taube uses persistent query and control sessions, prepared statements and session settings. Known Supabase transaction endpoints on port 6543 and Neon `-pooler` endpoints are rejected with instructions for selecting a compatible connection. Supabase session-pooler usernames such as `postgres.project-ref` are preserved exactly.
 
 ## TLS and connection options
 
-Remote URIs without an explicit SSL mode default to certificate and hostname verification. Explicit `sslmode` values retain their meaning. If a Supabase direct endpoint requires its project CA certificate, download the certificate from the dashboard and set **Advanced connection settings → Root CA certificate**. BirdSQL does not disable verification automatically.
+Remote URIs without an explicit SSL mode default to certificate and hostname verification. Explicit `sslmode` values retain their meaning. If a Supabase direct endpoint requires its project CA certificate, download the certificate from the dashboard and set **Advanced connection settings → Root CA certificate**. Taube does not disable verification automatically.
 
 Supported URI options are `sslmode`, `sslrootcert`, `currentSchema` and `channel_binding`. Other options are rejected rather than silently discarded. Neon examples using `channel_binding=require` retain that requirement on both native PostgreSQL sessions; it can be reviewed under **Advanced connection settings → Channel binding**. Existing saved connections retain the driver's default of preferring channel binding.
 

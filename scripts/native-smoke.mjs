@@ -16,10 +16,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 const output = resolve('verification/native-smoke');
 const record = join(output, 'fixture.json');
-const workspace = join(
-  homedir(),
-  'Library/Application Support/local.fieldwork.postgres/projects.json',
-);
+const workspace = join(homedir(), 'Library/Application Support/local.taube.postgres/projects.json');
 const [mode] = process.argv.slice(2);
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const write = (path, value) => {
@@ -28,10 +25,10 @@ const write = (path, value) => {
   renameSync(temporary, path);
 };
 const stoppedApp = () => {
-  const result = spawnSync('/usr/bin/pgrep', ['-x', 'fieldwork']);
+  const result = spawnSync('/usr/bin/pgrep', ['-x', 'taube']);
   if (result.status !== 1)
     throw new Error(
-      'Quit BirdSQL normally after finishing transactions before attaching or cleaning up a fixture.',
+      'Quit Taube normally after finishing transactions before attaching or cleaning up a fixture.',
     );
 };
 const run = (bin, name, args) =>
@@ -48,7 +45,7 @@ const sql = (fixture, query) =>
     '-p',
     String(fixture.port),
     '-U',
-    'birdsql_smoke',
+    'taube_smoke',
     '-d',
     'postgres',
     '-v',
@@ -70,7 +67,7 @@ try {
     if (existsSync(record))
       throw new Error('A native fixture already exists. Finish and clean it up first.');
     const bin =
-      process.env.FIELDWORK_POSTGRES_BIN ||
+      process.env.TAUBE_POSTGRES_BIN ||
       [
         '/opt/homebrew/opt/postgresql@17/bin',
         '/usr/local/opt/postgresql@17/bin',
@@ -78,7 +75,7 @@ try {
       ].find((directory) => directory && existsSync(join(directory, 'initdb')));
     if (!bin)
       throw new Error(
-        'Install PostgreSQL 17 or set FIELDWORK_POSTGRES_BIN before preparing the native fixture.',
+        'Install PostgreSQL 17 or set TAUBE_POSTGRES_BIN before preparing the native fixture.',
       );
     const server = createServer();
     await new Promise((resolve, reject) => {
@@ -89,7 +86,7 @@ try {
     await new Promise((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
     );
-    const directory = mkdtempSync(join(tmpdir(), 'birdsql-native-'));
+    const directory = mkdtempSync(join(tmpdir(), 'taube-native-'));
     const fixture = {
       version: 1,
       directory,
@@ -105,7 +102,7 @@ try {
       '-D',
       join(directory, 'data'),
       '-U',
-      'birdsql_smoke',
+      'taube_smoke',
       '--auth=trust',
       '--no-locale',
       '--encoding=UTF8',
@@ -162,7 +159,7 @@ try {
     });
     write(join(output, 'project.json'), {
       id: fixture.projectId,
-      name: 'BirdSQL Native Smoke',
+      name: 'Taube Native Smoke',
       profiles: [
         {
           id: profileId,
@@ -171,7 +168,7 @@ try {
             host: '127.0.0.1',
             port,
             database: 'postgres',
-            user: 'birdsql_smoke',
+            user: 'taube_smoke',
             password: '',
             tls: 'disable',
             environment: 'development',
@@ -188,7 +185,7 @@ try {
             host: '127.0.0.1',
             port,
             database: 'postgres',
-            user: 'birdsql_smoke',
+            user: 'taube_smoke',
             password: '',
             tls: 'disable',
             environment: 'production',
@@ -206,13 +203,13 @@ try {
       sidebarWidth: 300,
     });
     console.log(
-      `Synthetic PostgreSQL ready on 127.0.0.1:${port}. Finish transactions and quit BirdSQL normally, then run yarn test:native attach. Follow docs/NATIVE_SMOKE.md.`,
+      `Synthetic PostgreSQL ready on 127.0.0.1:${port}. Finish transactions and quit Taube normally, then run yarn test:native attach. Follow docs/NATIVE_SMOKE.md.`,
     );
   } else {
     const fixture = json(record);
     if (
       fixture.version !== 1 ||
-      !basename(fixture.directory).startsWith('birdsql-native-') ||
+      !basename(fixture.directory).startsWith('taube-native-') ||
       !resolve(fixture.directory).startsWith(resolve(tmpdir()) + '/')
     )
       throw new Error('Invalid native fixture ownership record.');
@@ -232,7 +229,7 @@ try {
         projects: [...saved.projects, json(join(output, 'project.json'))],
         activeProjectId: fixture.projectId,
       });
-      execFileSync('/usr/bin/open', ['-a', '/Applications/BirdSQL.app']);
+      execFileSync('/usr/bin/open', ['-a', '/Applications/Taube.app']);
       console.log(
         'Opened the temporary native smoke project. Original projects are retained. Follow docs/NATIVE_SMOKE.md.',
       );

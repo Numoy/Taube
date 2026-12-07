@@ -28,13 +28,11 @@ test('model downloads are explicit, cancelable and must verify before generation
   await expect(dialog.getByRole('button', { name: 'Generate SQL', exact: true })).toBeDisabled();
   expect(
     await page.evaluate(() =>
-      (
-        window as unknown as { __fieldworkTest: AssistantFixture }
-      ).__fieldworkTest.getAssistantDownloads(),
+      (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.getAssistantDownloads(),
     ),
   ).toBe(0);
   await page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.holdAssistant(),
+    (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.holdAssistant(),
   );
   await dialog.getByRole('button', { name: 'Download Model' }).click();
   await expect(dialog.getByRole('progressbar', { name: 'Model download progress' })).toBeVisible();
@@ -43,7 +41,7 @@ test('model downloads are explicit, cancelable and must verify before generation
   await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeEnabled();
   await expect(dialog.getByRole('button', { name: 'Generate SQL', exact: true })).toBeDisabled();
   await page.evaluate(() => {
-    const fixture = (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest;
+    const fixture = (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest;
     fixture.releaseAssistant();
     fixture.setFailAssistantDownload(true);
   });
@@ -51,9 +49,9 @@ test('model downloads are explicit, cancelable and must verify before generation
   await expect(dialog.getByRole('alert')).toContainText('checksum verification');
   await expect(dialog.getByRole('button', { name: 'Generate SQL', exact: true })).toBeDisabled();
   await page.evaluate(() =>
-    (
-      window as unknown as { __fieldworkTest: AssistantFixture }
-    ).__fieldworkTest.setFailAssistantDownload(false),
+    (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.setFailAssistantDownload(
+      false,
+    ),
   );
   await dialog.getByRole('button', { name: 'Download Model' }).click();
   await expect(dialog).toContainText('Available offline');
@@ -66,9 +64,7 @@ test('schema-aware suggestions preview without execution and open in a separate 
   await connect(page);
   await editorText(page, "SELECT 'keep this draft';");
   await page.evaluate(() =>
-    (
-      window as unknown as { __fieldworkTest: AssistantFixture }
-    ).__fieldworkTest.setAssistantReady(),
+    (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.setAssistantReady(),
   );
   await page.getByRole('button', { name: 'Build query with local AI' }).click();
   const dialog = page.getByRole('dialog', { name: 'Build Query with Local AI' });
@@ -81,9 +77,7 @@ test('schema-aware suggestions preview without execution and open in a separate 
     'Syntax and references checked by PostgreSQL. Query logic is not verified.',
   );
   const request = await page.evaluate(
-    () =>
-      (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest
-        .assistantRequests[0],
+    () => (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.assistantRequests[0],
   );
   expect(request.request.automatic).toBe(true);
   expect(request.request.tables).toEqual([]);
@@ -102,7 +96,7 @@ test('schema-aware suggestions preview without execution and open in a separate 
   ]);
   expect(
     await page.evaluate(
-      () => (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.executed,
     ),
   ).toEqual([]);
   await dialog.getByRole('button', { name: 'Open in New Console' }).click();
@@ -120,7 +114,7 @@ test('schema-aware suggestions preview without execution and open in a separate 
   );
   expect(
     await page.evaluate(
-      () => (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.executed,
     ),
   ).toEqual([]);
 });
@@ -130,7 +124,7 @@ test('a model clarification preserves the request and cannot be accepted as SQL'
 }) => {
   await connect(page);
   await page.evaluate(() => {
-    const fixture = (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest;
+    const fixture = (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest;
     fixture.setAssistantReady();
     fixture.setAssistantValidationError({
       code: '',
@@ -149,8 +143,8 @@ test('a model clarification preserves the request and cannot be accepted as SQL'
   await expect(dialog.getByRole('button', { name: 'Open in New Console' })).toHaveCount(0);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: AssistantFixture }
-    ).__fieldworkTest.setAssistantValidationError(null),
+      window as unknown as { __taubeTest: AssistantFixture }
+    ).__taubeTest.setAssistantValidationError(null),
   );
   await dialog.getByLabel('Query request').fill('List customer names.');
   await dialog.getByRole('button', { name: 'Generate SQL', exact: true }).click();
@@ -159,7 +153,7 @@ test('a model clarification preserves the request and cannot be accepted as SQL'
   );
   expect(
     await page.evaluate(
-      () => (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.executed,
     ),
   ).toEqual([]);
 });
@@ -169,7 +163,7 @@ test('large schemas discover context automatically and allow an explicit manual 
 }) => {
   await connect(page);
   await page.evaluate(() => {
-    const fixture = (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest;
+    const fixture = (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest;
     fixture.setAssistantReady();
     fixture.setAssistantTableCount(30);
   });
@@ -198,9 +192,7 @@ test('large schemas discover context automatically and allow an explicit manual 
   await dialog.getByRole('button', { name: 'Generate SQL', exact: true }).click();
   await expect(dialog.getByLabel('Generated SQL')).toBeVisible();
   const requests = await page.evaluate(
-    () =>
-      (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest
-        .assistantRequests,
+    () => (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.assistantRequests,
   );
   expect(requests).toHaveLength(2);
   expect(requests[0].request.automatic).toBe(true);
@@ -214,7 +206,7 @@ test('a PostgreSQL validation failure blocks accepting a fabricated column and s
 }) => {
   await connect(page);
   await page.evaluate(() => {
-    const fixture = (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest;
+    const fixture = (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest;
     fixture.setAssistantReady();
     fixture.setAssistantValidationError({
       code: '42703',
@@ -231,13 +223,13 @@ test('a PostgreSQL validation failure blocks accepting a fabricated column and s
   await expect(dialog.getByRole('button', { name: 'Open in New Console' })).toHaveCount(0);
   expect(
     await page.evaluate(
-      () => (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.executed,
     ),
   ).toEqual([]);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: AssistantFixture }
-    ).__fieldworkTest.setAssistantValidationError(null),
+      window as unknown as { __taubeTest: AssistantFixture }
+    ).__taubeTest.setAssistantValidationError(null),
   );
   await dialog.getByRole('button', { name: 'Generate SQL', exact: true }).click();
   await expect(dialog.getByLabel('Generated SQL')).toBeVisible();
@@ -248,9 +240,7 @@ test('cached tables require their source connection and general offline SQL is e
   page,
 }) => {
   await page.evaluate(() =>
-    (
-      window as unknown as { __fieldworkTest: AssistantFixture }
-    ).__fieldworkTest.setAssistantReady(),
+    (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.setAssistantReady(),
   );
   await page.getByRole('button', { name: 'Build query with local AI' }).click();
   const dialog = page.getByRole('dialog', { name: 'Build Query with Local AI' });
@@ -270,23 +260,19 @@ test('cached tables require their source connection and general offline SQL is e
   await expect(dialog.getByRole('button', { name: 'Generate SQL', exact: true })).toBeEnabled();
   await expect(dialog.getByLabel('Query request')).toHaveValue('Show customer names.');
   const requests = await page.evaluate(
-    () =>
-      (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest
-        .assistantRequests,
+    () => (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.assistantRequests,
   );
   expect(requests).toHaveLength(1);
   expect(requests[0].request.connectionId).toBeNull();
   expect(
     await page.evaluate(
-      () => (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.executed,
     ),
   ).toEqual([]);
   await dialog.getByRole('button', { name: 'Generate SQL', exact: true }).click();
   await expect(dialog.getByLabel('Generated SQL')).toBeVisible();
   const connectedRequest = await page.evaluate(() =>
-    (
-      window as unknown as { __fieldworkTest: AssistantFixture }
-    ).__fieldworkTest.assistantRequests.at(-1)!,
+    (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.assistantRequests.at(-1)!,
   );
   expect(connectedRequest.request.connectionId).toBe('2');
 });
@@ -303,13 +289,13 @@ test('connecting inside the assistant retains its prompt and waits for an explic
     .click();
   await page.evaluate(() => {
     const target = window as unknown as {
-      __fieldworkTest: AssistantFixture;
+      __taubeTest: AssistantFixture;
       __TAURI_INTERNALS__: {
         invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
       };
       releaseAssistantConnection?: () => void;
     };
-    target.__fieldworkTest.setAssistantReady();
+    target.__taubeTest.setAssistantReady();
     const original = target.__TAURI_INTERNALS__.invoke;
     target.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === 'connect_database')
@@ -333,7 +319,7 @@ test('connecting inside the assistant retains its prompt and waits for an explic
   await expect(dialog.getByRole('button', { name: 'Generate SQL', exact: true })).toBeEnabled();
   await expect(dialog.getByLabel('Query request')).toHaveValue('List customer names.');
   const state = await page.evaluate(() => {
-    const fixture = (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest;
+    const fixture = (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest;
     return {
       connections: fixture.connected.length,
       requests: fixture.assistantRequests.length,
@@ -344,17 +330,16 @@ test('connecting inside the assistant retains its prompt and waits for an explic
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.connected.at(
-          -1,
-        )?.searchPath,
+        (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.connected.at(-1)
+          ?.searchPath,
     ),
   ).toBe('"public"');
   await dialog.getByRole('button', { name: 'Generate SQL', exact: true }).click();
   await expect(dialog.getByLabel('Generated SQL')).toBeVisible();
   const request = await page.evaluate(
     () =>
-      (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest
-        .assistantRequests[0].request,
+      (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.assistantRequests[0]
+        .request,
   );
   expect(request.searchPath).toEqual(['public']);
   expect(request.connectionId).toBe('2');
@@ -375,7 +360,7 @@ test('Keychain failures remain retryable inside the assistant without losing the
   await page.reload();
   await expect(page.getByRole('button', { name: 'Projects', exact: true })).toBeEnabled();
   await page.evaluate(() => {
-    const fixture = (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest;
+    const fixture = (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest;
     fixture.setAssistantReady();
     fixture.setFailCredentials(true);
   });
@@ -389,17 +374,13 @@ test('Keychain failures remain retryable inside the assistant without losing the
     dialog.getByRole('button', { name: 'Connect data source', exact: true }),
   ).toBeEnabled();
   await page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.setFailCredentials(
-      false,
-    ),
+    (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.setFailCredentials(false),
   );
   await dialog.getByRole('button', { name: 'Connect data source', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Generate SQL', exact: true })).toBeEnabled();
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest
-          .assistantRequests,
+      () => (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.assistantRequests,
     ),
   ).toEqual([]);
 });
@@ -411,13 +392,13 @@ test('a schema-read failure retries without reconnecting or discarding the promp
   await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
   await page.evaluate(() => {
     const target = window as unknown as {
-      __fieldworkTest: AssistantFixture;
+      __taubeTest: AssistantFixture;
       __TAURI_INTERNALS__: {
         invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
       };
       allowAssistantSchema?: boolean;
     };
-    target.__fieldworkTest.setAssistantReady();
+    target.__taubeTest.setAssistantReady();
     const original = target.__TAURI_INTERNALS__.invoke;
     target.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === 'get_schema' && !target.allowAssistantSchema)
@@ -438,9 +419,7 @@ test('a schema-read failure retries without reconnecting or discarding the promp
   await expect(dialog.getByRole('button', { name: 'Generate SQL', exact: true })).toBeEnabled();
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.connected
-          .length,
+      () => (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.connected.length,
     ),
   ).toBe(2);
 });
@@ -452,12 +431,12 @@ test('a password prompt can connect the captured source without closing the assi
   await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
   await page.evaluate(() => {
     const target = window as unknown as {
-      __fieldworkTest: AssistantFixture;
+      __taubeTest: AssistantFixture;
       __TAURI_INTERNALS__: {
         invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
       };
     };
-    target.__fieldworkTest.setAssistantReady();
+    target.__taubeTest.setAssistantReady();
     const original = target.__TAURI_INTERNALS__.invoke;
     target.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === 'connect_database' && !(args?.config as { password?: string })?.password)
@@ -484,7 +463,7 @@ test('a password prompt can connect the captured source without closing the assi
   await expect(dialog.getByLabel('Query request')).toHaveValue('List customer names.');
   expect(
     await page.evaluate(
-      () => (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.executed,
     ),
   ).toEqual([]);
 });
@@ -507,9 +486,7 @@ test('SSH fingerprint approval retains the assistant request and requires genera
   await settings.getByRole('button', { name: 'Apply', exact: true }).click();
   await settings.getByRole('button', { name: 'Close connection dialog', exact: true }).click();
   await page.evaluate(() =>
-    (
-      window as unknown as { __fieldworkTest: AssistantFixture }
-    ).__fieldworkTest.setAssistantReady(),
+    (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.setAssistantReady(),
   );
   await page.getByRole('button', { name: 'Build query with local AI' }).click();
   const dialog = page.getByRole('dialog', { name: 'Build Query with Local AI' });
@@ -527,7 +504,7 @@ test('SSH fingerprint approval retains the assistant request and requires genera
   await expect(dialog.getByRole('button', { name: 'Generate SQL', exact: true })).toBeEnabled();
   await expect(dialog.getByLabel('Query request')).toHaveValue('List customer names.');
   const state = await page.evaluate(() => {
-    const fixture = (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest;
+    const fixture = (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest;
     return { requests: fixture.assistantRequests.length, executed: fixture.executed };
   });
   expect(state).toEqual({ requests: 0, executed: [] });
@@ -537,7 +514,7 @@ test('cancellation discards a late model response and a pending assistant blocks
   page,
 }) => {
   await page.evaluate(() => {
-    const fixture = (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest;
+    const fixture = (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest;
     fixture.setAssistantReady();
     fixture.holdAssistant();
     fixture.setLateAssistantCancel(true);
@@ -548,19 +525,19 @@ test('cancellation discards a late model response and a pending assistant blocks
   await dialog.getByRole('button', { name: 'Generate SQL', exact: true }).click();
   await expect(dialog.getByText('Generating SQL on this Mac…', { exact: true })).toBeVisible();
   await page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.emitMenuAction(
+    (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.emitMenuAction(
       'file.quit',
     ),
   );
   expect(
     await page.evaluate(() =>
-      (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.getDestroyed(),
+      (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.getDestroyed(),
     ),
   ).toBe(0);
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Canceling…', exact: true })).toBeDisabled();
   await page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.releaseAssistant(
+    (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.releaseAssistant(
       'DROP TABLE public.customers;',
     ),
   );
@@ -576,9 +553,7 @@ test('table and draft context are chosen explicitly and model selection persists
   await connect(page);
   await editorText(page, 'SELECT id FROM public.orders;');
   await page.evaluate(() =>
-    (
-      window as unknown as { __fieldworkTest: AssistantFixture }
-    ).__fieldworkTest.setAssistantReady(),
+    (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.setAssistantReady(),
   );
   await page.getByRole('button', { name: 'Build query with local AI' }).click();
   const dialog = page.getByRole('dialog', { name: 'Build Query with Local AI' });
@@ -590,9 +565,7 @@ test('table and draft context are chosen explicitly and model selection persists
   await dialog.getByRole('button', { name: 'Generate SQL', exact: true }).click();
   await expect(dialog.getByLabel('Generated SQL')).toBeVisible();
   const request = await page.evaluate(
-    () =>
-      (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest
-        .assistantRequests[0],
+    () => (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.assistantRequests[0],
   );
   expect(request.modelId).toBe('qwen-coder-compact');
   expect(request.request.tables.map((table) => table.name)).toEqual(['orders']);
@@ -608,7 +581,7 @@ test('the assistant fits the minimum window and supports Escape with restored ed
   await page.setViewportSize({ width: 900, height: 650 });
   await page.getByRole('textbox', { name: 'SQL editor' }).click();
   await page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest.emitMenuAction(
+    (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.emitMenuAction(
       'query.assistant',
     ),
   );
@@ -630,9 +603,7 @@ test('expanded query context stays readable and preview actions remain visible a
   await connect(page);
   await editorText(page, 'SELECT id FROM public.orders;');
   await page.evaluate(() =>
-    (
-      window as unknown as { __fieldworkTest: AssistantFixture }
-    ).__fieldworkTest.setAssistantReady(),
+    (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.setAssistantReady(),
   );
   for (const theme of ['dark', 'light']) {
     if (theme === 'light')
@@ -672,9 +643,7 @@ test('expanded query context stays readable and preview actions remain visible a
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   }
   const requests = await page.evaluate(
-    () =>
-      (window as unknown as { __fieldworkTest: AssistantFixture }).__fieldworkTest
-        .assistantRequests,
+    () => (window as unknown as { __taubeTest: AssistantFixture }).__taubeTest.assistantRequests,
   );
   expect(requests).toHaveLength(2);
   for (const { request } of requests) {

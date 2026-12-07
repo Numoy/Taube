@@ -6,7 +6,7 @@ interface ActivityHost {
   __TAURI_INTERNALS__: {
     invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
   };
-  __fieldworkTest: {
+  __taubeTest: {
     emitClose(): void;
     getDestroyed(): number;
     emitEvent(event: string, payload: unknown): void;
@@ -51,11 +51,9 @@ test('a background backup keeps its source and quit guard until native cancellat
   const activity = page.getByRole('list', { name: 'Background activity', exact: true });
   await expect(activity).toContainText('Verification workspace');
   await expect(page.getByRole('button', { name: 'Projects', exact: true })).toBeDisabled();
-  await page.evaluate(() => (window as unknown as ActivityHost).__fieldworkTest.emitClose());
+  await page.evaluate(() => (window as unknown as ActivityHost).__taubeTest.emitClose());
   await expect
-    .poll(() =>
-      page.evaluate(() => (window as unknown as ActivityHost).__fieldworkTest.getDestroyed()),
-    )
+    .poll(() => page.evaluate(() => (window as unknown as ActivityHost).__taubeTest.getDestroyed()))
     .toBe(0);
   await expect(
     page.getByText(
@@ -114,7 +112,7 @@ test('streaming grid exports keep their owner after backgrounding and stay cance
       if (command === 'export_result') {
         host.activityCalls.push(command);
         const request = args?.request as ResultExportRequest;
-        host.__fieldworkTest.emitEvent('result-export-progress', {
+        host.__taubeTest.emitEvent('result-export-progress', {
           exportId: request.exportId,
           rows: 800,
           bytes: 2048,

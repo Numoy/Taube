@@ -1,6 +1,6 @@
-# BirdSQL architecture
+# Taube architecture
 
-BirdSQL uses a Rust/Tauri backend and a React/CodeMirror interface. On macOS, each project window owns its SQL documents and database sessions. For the development toolchain, see [macOS setup](NEW_MAC.md).
+Taube uses a Rust/Tauri backend and a React/CodeMirror interface. On macOS, each project window owns its SQL documents and database sessions. For the development toolchain, see [macOS setup](NEW_MAC.md).
 
 When a user runs a query, the renderer captures the SQL, source and session before an asynchronous connection or credential prompt can change focus. The Rust backend executes the request for that window and session. The renderer attaches returned rows and edit capabilities to the originating result. These identities also govern cancellation, paging and transaction controls. [Interface layout](INTERFACE_DESIGN.md) · [Data workflows](DATA_WORKFLOWS.md)
 
@@ -22,7 +22,7 @@ When a user runs a query, the renderer captures the SQL, source and session befo
 | SSH | `ssh.rs`: forwarded connections, authentication and host-key verification. |
 | Projects | renderer `useWorkspace.ts`; Rust `projects.rs`, `windows.rs`: atomic project storage, multiwindow ownership, merged saves and all-session transition guards. Project creation returns the saved workspace and an optional window warning so opening can be retried independently. |
 | External credentials | `secret_sources.rs`, renderer `SecretInput.tsx`: typed secret references, signed 1Password CLI calls, bounded metadata/secret resolution and environment sources. |
-| Credentials | `credentials.rs`, `credential_broker.rs`, `broker/BirdSQLCredentials.swift`: target-bound Keychain entries and verified helper IPC. |
+| Credentials | `credentials.rs`, `credential_broker.rs`, `broker/TaubeCredentials.swift`: target-bound Keychain entries and verified helper IPC. |
 | Updates | renderer `useUpdates.ts`, `UpdateDialog.tsx`; Rust `updates.rs`, `shutdown.rs`: signed packages, exact helper/signature checks and coordinated save/restart; `scripts/release/updater.mjs`: post-stapling archive/feed generation. |
 | AI workspace | `AssistantPanel.tsx`, `inlineCompletion.ts`, `aiContext.ts`, `AiSettings.tsx`, `useAiWorkspace.ts`; Rust `ai.rs`, `ai/cloud.rs`, `assistant.rs`, `local_inference.rs`: automatic completion, captured contextual chat, provider consent, warm local inference and scoped cancellation. `QueryAssistant.tsx` retains the explicit Build Query workflow. |
 | Installed assistants | `ai/grants.rs` stores per-provider consent. `ai/installed.rs` routes SQL chat to Claude Code, OpenAI Codex or Google Antigravity. `ai/chat/external.rs` supplies bounded schema context and validates proposed SQL. |
@@ -46,7 +46,7 @@ When a user runs a query, the renderer captures the SQL, source and session befo
 - PostgreSQL error positions count Unicode characters; CodeMirror positions count UTF-16 code units. The conversion also checks that the executed source slice is unchanged before moving the caret.
 - `ProjectTab.editorView` stores UTF-16 selection ranges, their primary index and both scroll axes. Optional malformed view metadata is discarded without losing SQL; offsets and sizes are bounded. In-memory `EditorSession` state takes precedence on tab switches so undo history survives, and its retained callback reference must follow current props.
 - `ProjectTab.recoveredEdits` contains unsent changes and affected original row values for review/copy only. It has no reusable database edit token and must never be automatically submitted. `transactionInterrupted` records that server-side transaction state was lost, not that an uncertain commit is known to have rolled back. Keep these private workspace files out of Git.
-- Keep `local.fieldwork.postgres`, the `fieldwork` executable/crate and existing application storage names unless implementing an explicit data/credential migration.
+- Keep `local.taube.postgres`, the `taube` executable/crate and existing application storage names unless implementing an explicit data/credential migration.
 
 ## Verification
 

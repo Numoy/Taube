@@ -35,12 +35,12 @@ for (const [width, height, theme] of [
     await page.evaluate((sql) => {
       const fixture = (
         window as unknown as {
-          __fieldworkTest: {
+          __taubeTest: {
             setAssistantReady(): void;
             setAiChatResponse(answer: Partial<AiChatResponse>): void;
           };
         }
-      ).__fieldworkTest;
+      ).__taubeTest;
       fixture.setAssistantReady();
       fixture.setAiChatResponse({
         text: 'The customer name is stored in `public.customers.display_name`. This query also returns the ID and email.',

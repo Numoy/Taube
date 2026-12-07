@@ -18,7 +18,7 @@ Navigation derives relation and column identities from PostgreSQL's verified res
 
 A composite key containing SQL NULL has no usable reference. Missing key columns, unsubmitted changes to relationship keys, new unsent rows, deleted rows and unrepresentable key values disable the affected action with a reason. Commit or roll back an open transaction before browsing related rows. Native session/result guards still apply if the connection changes while navigation is pending.
 
-Incoming and outgoing links reflect the foreign keys in the loaded catalog. With incremental schema loading, the inspector explicitly says that the relationship list is partial. Refresh schema structure to discover additional links. BirdSQL does not infer undeclared relationships from column names or sample database rows.
+Incoming and outgoing links reflect the foreign keys in the loaded catalog. With incremental schema loading, the inspector explicitly says that the relationship list is partial. Refresh schema structure to discover additional links. Taube does not infer undeclared relationships from column names or sample database rows.
 
 ## Verification
 

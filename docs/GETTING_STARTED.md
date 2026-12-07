@@ -20,6 +20,6 @@ You can open the Getting Started window again from **Help → Getting Started**.
 
 ## Report a problem
 
-Include the BirdSQL version from **About BirdSQL** and a minimal example using invented data. **Help → Support Diagnostics** previews the report before you save it. It includes build and platform details, the credential-storage mode and local model status. You choose where to save the report and whether to share it.
+Include the Taube version from **About Taube** and a minimal example using invented data. **Help → Support Diagnostics** previews the report before you save it. It includes build and platform details, the credential-storage mode and local model status. You choose where to save the report and whether to share it.
 
 Use the private reporting channel for security issues. [Contributing](../CONTRIBUTING.md) · [Security policy](../SECURITY.md)

@@ -37,29 +37,29 @@ const roots: string[] = [];
 const options = { version: '0.3.7', minimumMacOS: '12.0' };
 
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-installer-test-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-installer-test-'));
   roots.push(root);
-  const app = join(root, 'BirdSQL.app');
+  const app = join(root, 'Taube.app');
   mkdirSync(join(app, 'Contents/MacOS'), { recursive: true });
   mkdirSync(join(app, 'Contents/Helpers'), { recursive: true });
-  writeFileSync(join(app, 'Contents/MacOS/fieldwork'), 'signed executable fixture', {
+  writeFileSync(join(app, 'Contents/MacOS/taube'), 'signed executable fixture', {
     mode: 0o755,
   });
-  writeFileSync(join(app, 'Contents/Helpers/birdsql-credentials'), 'frozen helper fixture', {
+  writeFileSync(join(app, 'Contents/Helpers/taube-credentials'), 'frozen helper fixture', {
     mode: 0o755,
   });
-  symlinkSync('MacOS/fieldwork', join(app, 'Contents/executable-link'));
+  symlinkSync('MacOS/taube', join(app, 'Contents/executable-link'));
   mkdirSync(join(root, 'branding/installer'), { recursive: true });
   for (const name of ['background.png', 'background@2x.png'])
     copyFileSync(resolve('branding/installer', name), join(root, 'branding/installer', name));
   mkdirSync(join(root, 'src-tauri/icons'), { recursive: true });
   writeFileSync(join(root, 'src-tauri/icons/icon.icns'), 'volume icon fixture');
-  return { root, app, target: join(root, 'BirdSQL-preview.dmg') };
+  return { root, app, target: join(root, 'Taube-preview.dmg') };
 }
 
 function layout(root: string, app: string) {
   mkdirSync(root, { recursive: true });
-  cpSync(app, join(root, 'BirdSQL.app'), { recursive: true, verbatimSymlinks: true });
+  cpSync(app, join(root, 'Taube.app'), { recursive: true, verbatimSymlinks: true });
   symlinkSync('/Applications', join(root, 'Applications'));
   mkdirSync(join(root, '.background'));
   writeFileSync(join(root, '.background/background.tiff'), 'retina background fixture');
@@ -88,11 +88,11 @@ afterEach(() => {
 
 describe('branded installer integrity', () => {
   it('places exactly the app and Applications link on the matching Retina layout without signing overrides', () => {
-    const spec = installerSpecification('/project', '/signed/BirdSQL.app');
+    const spec = installerSpecification('/project', '/signed/Taube.app');
     expect(spec.window.size).toEqual({ width: 720, height: 480 });
     expect(spec['icon-size']).toBe(104);
     expect(spec.contents).toEqual([
-      { x: 210, y: 250, type: 'file', path: '/signed/BirdSQL.app', name: 'BirdSQL.app' },
+      { x: 210, y: 250, type: 'file', path: '/signed/Taube.app', name: 'Taube.app' },
       { x: 510, y: 250, type: 'link', path: '/Applications', name: 'Applications' },
     ]);
     expect(spec).not.toHaveProperty('code-sign');
@@ -131,8 +131,8 @@ describe('branded installer integrity', () => {
 
   it('cleans private staging after a builder error and preserves the signed source and helper', async () => {
     const { root, app, target } = fixture();
-    const executable = join(app, 'Contents/MacOS/fieldwork');
-    const helper = join(app, 'Contents/Helpers/birdsql-credentials');
+    const executable = join(app, 'Contents/MacOS/taube');
+    const helper = join(app, 'Contents/Helpers/taube-credentials');
     const before = [sha256(executable), sha256(helper)];
     mockCopy();
     vi.mocked(appdmg).mockImplementation(() => {
@@ -190,7 +190,7 @@ describe('branded installer integrity', () => {
     expect(() => verifyInstallerLayout(mounted, record)).toThrow('differs from its release record');
     writeFileSync(background, 'retina background fixture');
     writeFileSync(join(mounted, 'Unexpected.txt'), 'extra payload');
-    expect(() => verifyInstallerLayout(mounted, record)).toThrow('only BirdSQL');
+    expect(() => verifyInstallerLayout(mounted, record)).toThrow('only Taube');
     rmSync(join(mounted, 'Unexpected.txt'));
     unlinkSync(join(mounted, 'Applications'));
     symlinkSync('/tmp', join(mounted, 'Applications'));
@@ -268,7 +268,7 @@ describe('final installer publication', () => {
       }),
     ).rejects.toThrow('not a regular disk image');
     await expect(createBrandedDmg(root, join(root, 'Wrong.app'), target, options)).rejects.toThrow(
-      'existing BirdSQL.app',
+      'existing Taube.app',
     );
   });
 });

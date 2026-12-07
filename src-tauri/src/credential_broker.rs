@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
-#[cfg(any(birdsql_credential_broker, test))]
+#[cfg(any(taube_credential_broker, test))]
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -26,20 +26,20 @@ struct Response {
 }
 
 pub(super) fn required() -> bool {
-    !cfg!(debug_assertions) || cfg!(birdsql_credential_broker)
+    !cfg!(debug_assertions) || cfg!(taube_credential_broker)
 }
 
-#[cfg(any(birdsql_credential_broker, test))]
+#[cfg(any(taube_credential_broker, test))]
 fn verified_path(executable: &Path, expected: &[u8]) -> Result<PathBuf, String> {
     let directory = executable
         .parent()
         .filter(|path| path.file_name().is_some_and(|name| name == "MacOS"))
         .and_then(Path::parent)
         .filter(|path| path.file_name().is_some_and(|name| name == "Contents"))
-        .ok_or("The credential broker requires the installed BirdSQL application bundle.")?;
-    let path = directory.join("Helpers/birdsql-credentials");
+        .ok_or("The credential broker requires the installed Taube application bundle.")?;
+    let path = directory.join("Helpers/taube-credentials");
     let metadata = std::fs::symlink_metadata(&path)
-        .map_err(|_| "The signed BirdSQL credential broker is missing. Reinstall BirdSQL.")?;
+        .map_err(|_| "The signed Taube credential broker is missing. Reinstall Taube.")?;
     let mut actual = Vec::new();
     if metadata.is_file() && metadata.len() == expected.len() as u64 && !expected.is_empty() {
         std::fs::File::open(&path)
@@ -47,33 +47,32 @@ fn verified_path(executable: &Path, expected: &[u8]) -> Result<PathBuf, String> 
                 file.take(expected.len() as u64 + 1)
                     .read_to_end(&mut actual)
             })
-            .map_err(|_| "Cannot verify the signed BirdSQL credential broker.")?;
+            .map_err(|_| "Cannot verify the signed Taube credential broker.")?;
     }
     if expected.is_empty() || actual != expected {
         return Err(
-            "The BirdSQL credential broker does not match this signed build. Reinstall BirdSQL."
-                .into(),
+            "The Taube credential broker does not match this signed build. Reinstall Taube.".into(),
         );
     }
     Ok(path)
 }
 
-#[cfg(birdsql_credential_broker)]
+#[cfg(taube_credential_broker)]
 fn broker_path() -> Result<PathBuf, String> {
     let executable =
-        std::env::current_exe().map_err(|_| "Cannot locate the installed BirdSQL application.")?;
+        std::env::current_exe().map_err(|_| "Cannot locate the installed Taube application.")?;
     verified_path(
         &executable,
-        include_bytes!(concat!(env!("OUT_DIR"), "/birdsql-credentials")),
+        include_bytes!(concat!(env!("OUT_DIR"), "/taube-credentials")),
     )
 }
 
-#[cfg(not(birdsql_credential_broker))]
+#[cfg(not(taube_credential_broker))]
 fn broker_path() -> Result<PathBuf, String> {
-    Err("This release does not include the signed BirdSQL credential broker. Reinstall a correctly packaged build.".into())
+    Err("This release does not include the signed Taube credential broker. Reinstall a correctly packaged build.".into())
 }
 
-#[cfg(birdsql_credential_broker)]
+#[cfg(taube_credential_broker)]
 fn verify_child(pid: u32) -> Result<(), String> {
     use security_framework::os::macos::code_signing::{
         Flags, GuestAttributes, SecCode, SecRequirement,
@@ -81,25 +80,23 @@ fn verify_child(pid: u32) -> Result<(), String> {
     let mut attributes = GuestAttributes::new();
     attributes.set_pid(i32::try_from(pid).map_err(|_| "Invalid credential broker process.")?);
     let code = SecCode::copy_guest_with_attribues(None, &attributes, Flags::NONE)
-        .map_err(|_| "Cannot authenticate the running BirdSQL credential broker.")?;
+        .map_err(|_| "Cannot authenticate the running Taube credential broker.")?;
     let requirement: SecRequirement =
-        format!("cdhash H\"{}\"", env!("BIRDSQL_CREDENTIAL_BROKER_CDHASH"))
+        format!("cdhash H\"{}\"", env!("TAUBE_CREDENTIAL_BROKER_CDHASH"))
             .parse()
             .map_err(|_| "Invalid embedded credential broker identity.")?;
     code.check_validity(Flags::STRICT_VALIDATE, &requirement)
-        .map_err(|_| {
-            "The running BirdSQL credential broker failed code signature validation.".into()
-        })
+        .map_err(|_| "The running Taube credential broker failed code signature validation.".into())
 }
 
-#[cfg(not(birdsql_credential_broker))]
+#[cfg(not(taube_credential_broker))]
 fn verify_child(_pid: u32) -> Result<(), String> {
     Err("The credential broker identity is unavailable in this build.".into())
 }
 
 fn decode_response(bytes: &[u8], operation: &str) -> Result<Option<Vec<u8>>, String> {
     let response: Response = serde_json::from_slice(bytes)
-        .map_err(|_| "The BirdSQL credential broker returned an invalid response.")?;
+        .map_err(|_| "The Taube credential broker returned an invalid response.")?;
     if response
         .data
         .as_ref()
@@ -107,16 +104,16 @@ fn decode_response(bytes: &[u8], operation: &str) -> Result<Option<Vec<u8>>, Str
         || (operation != "read" && response.data.is_some())
         || (response.status != 0 && response.data.is_some())
     {
-        return Err("The BirdSQL credential broker returned an invalid response.".into());
+        return Err("The Taube credential broker returned an invalid response.".into());
     }
     match response.status {
         0 if operation == "read" && response.data.is_none() => {
-            Err("The BirdSQL credential broker returned no credential data.".into())
+            Err("The Taube credential broker returned no credential data.".into())
         }
         0 => Ok(response.data),
         -25300 if operation == "read" => Ok(None),
         status => Err(format!(
-            "macOS Keychain access failed (status {status}). Unlock your login keychain and allow BirdSQL Credentials access, then retry."
+            "macOS Keychain access failed (status {status}). Unlock your login keychain and allow Taube Credentials access, then retry."
         )),
     }
 }
@@ -147,7 +144,7 @@ pub(super) fn request(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "Cannot start the signed BirdSQL credential broker.")?;
+        .map_err(|_| "Cannot start the signed Taube credential broker.")?;
     if let Err(error) = verify_child(child.id()) {
         let _ = child.kill();
         let _ = child.wait();
@@ -156,11 +153,11 @@ pub(super) fn request(
     let mut input_pipe = child
         .stdin
         .take()
-        .ok_or("Cannot communicate with the signed BirdSQL credential broker.")?;
+        .ok_or("Cannot communicate with the signed Taube credential broker.")?;
     let output_pipe = child
         .stdout
         .take()
-        .ok_or("Cannot communicate with the signed BirdSQL credential broker.")?;
+        .ok_or("Cannot communicate with the signed Taube credential broker.")?;
     let writer = std::thread::spawn(move || input_pipe.write_all(&input));
     let reader = std::thread::spawn(move || {
         let mut output = Vec::new();
@@ -181,7 +178,7 @@ pub(super) fn request(
                     .to_string(),
             ),
             Err(_) => {
-                break Err("Cannot wait for the signed BirdSQL credential broker.".to_string());
+                break Err("Cannot wait for the signed Taube credential broker.".to_string());
             }
         }
     };
@@ -203,7 +200,7 @@ pub(super) fn request(
     }
     let result = decode_response(&bytes, operation)?;
     if !status.success() {
-        return Err("The signed BirdSQL credential broker exited unexpectedly.".into());
+        return Err("The signed Taube credential broker exited unexpectedly.".into());
     }
     Ok(result)
 }
@@ -215,18 +212,18 @@ mod tests {
     #[test]
     fn helper_requires_exact_regular_frozen_bytes_in_bundle() {
         let directory = tempfile::tempdir().unwrap();
-        let contents = directory.path().join("BirdSQL.app/Contents");
+        let contents = directory.path().join("Taube.app/Contents");
         std::fs::create_dir_all(contents.join("MacOS")).unwrap();
         std::fs::create_dir_all(contents.join("Helpers")).unwrap();
-        let executable = contents.join("MacOS/fieldwork");
-        let helper = contents.join("Helpers/birdsql-credentials");
+        let executable = contents.join("MacOS/taube");
+        let helper = contents.join("Helpers/taube-credentials");
         assert!(verified_path(&executable, b"frozen").is_err());
         std::fs::write(&helper, b"frozen").unwrap();
         assert_eq!(verified_path(&executable, b"frozen").unwrap(), helper);
         std::fs::write(&helper, b"forged").unwrap();
         assert!(verified_path(&executable, b"frozen").is_err());
         assert!(verified_path(&executable, b"").is_err());
-        assert!(verified_path(&directory.path().join("fieldwork"), b"frozen").is_err());
+        assert!(verified_path(&directory.path().join("taube"), b"frozen").is_err());
         std::fs::remove_file(&helper).unwrap();
         let target = directory.path().join("external");
         std::fs::write(&target, b"frozen").unwrap();
@@ -234,7 +231,7 @@ mod tests {
         assert!(verified_path(&executable, b"frozen").is_err());
     }
 
-    #[cfg(birdsql_credential_broker)]
+    #[cfg(taube_credential_broker)]
     #[test]
     fn live_untrusted_child_is_rejected_before_credential_input() {
         let mut child = Command::new("/bin/cat")
@@ -288,7 +285,7 @@ mod tests {
                 .unwrap_err()
                 .contains("storage limit")
         );
-        if !cfg!(birdsql_credential_broker) {
+        if !cfg!(taube_credential_broker) {
             assert!(
                 request("read", "svc", "acct", None)
                     .unwrap_err()

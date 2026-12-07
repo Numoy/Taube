@@ -218,7 +218,7 @@ fn tls_mode(value: Option<&str>, ssl: Option<&str>, warnings: &mut Vec<String>) 
         "allow" => {
             add_warning(
                 warnings,
-                "Blocking: DataGrip allows plaintext first with TLS fallback. BirdSQL cannot reproduce this mode; review the TLS setting before connecting.",
+                "Blocking: DataGrip allows plaintext first with TLS fallback. Taube cannot reproduce this mode; review the TLS setting before connecting.",
             );
             TlsMode::Require
         }
@@ -258,14 +258,14 @@ fn inspect_options(
             "sslcert" | "sslkey" | "sslpassword" | "sslfactory" | "sslhostnameverifier" => {
                 add_warning(
                     warnings,
-                    "Blocking: Custom certificate, client key, or SSL verification settings are present. BirdSQL uses the system certificate store and cannot reproduce these settings.",
+                    "Blocking: Custom certificate, client key, or SSL verification settings are present. Taube uses the system certificate store and cannot reproduce these settings.",
                 );
             }
             "readonly" | "read-only" | "readonlymode" => {}
             _ => {
                 add_warning(
                     warnings,
-                    "Blocking: Additional JDBC driver options are present and are not applied by BirdSQL. Review the original data source's Advanced settings before connecting.",
+                    "Blocking: Additional JDBC driver options are present and are not applied by Taube. Review the original data source's Advanced settings before connecting.",
                 );
             }
         }
@@ -286,7 +286,7 @@ fn inspect_options(
             {
                 add_warning(
                     warnings,
-                    "Blocking: Custom client key or IDE/Java trust store settings are present. BirdSQL cannot reproduce these settings.",
+                    "Blocking: Custom client key or IDE/Java trust store settings are present. Taube cannot reproduce these settings.",
                 );
             }
         }
@@ -298,7 +298,7 @@ fn inspect_options(
     {
         add_warning(
             warnings,
-            "Blocking: DataGrip connection initialization scripts are present and will not run in BirdSQL. Review those scripts before connecting.",
+            "Blocking: DataGrip connection initialization scripts are present and will not run in Taube. Review those scripts before connecting.",
         );
     }
     if child_text(node, "auth-provider")
@@ -306,13 +306,13 @@ fn inspect_options(
     {
         add_warning(
             warnings,
-            "Blocking: This data source uses a specialized authentication provider. BirdSQL supports a directly supplied PostgreSQL username and password.",
+            "Blocking: This data source uses a specialized authentication provider. Taube supports a directly supplied PostgreSQL username and password.",
         );
     }
     if child_text(node, "domain-auth").is_some() {
         add_warning(
             warnings,
-            "Blocking: Domain authentication is present and is not supported by BirdSQL.",
+            "Blocking: Domain authentication is present and is not supported by Taube.",
         );
     }
     if node.descendants().any(|entry| {
@@ -320,7 +320,7 @@ fn inspect_options(
     }) {
         add_warning(
             warnings,
-            "Blocking: DataGrip session templates are present and are not applied by BirdSQL. Review their URL and read-only overrides before connecting.",
+            "Blocking: DataGrip session templates are present and are not applied by Taube. Review their URL and read-only overrides before connecting.",
         );
     }
 }
@@ -405,7 +405,7 @@ fn parse_source(
     if driver != "postgresql" {
         add_warning(
             &mut warnings,
-            "Blocking: This data source uses a specialized PostgreSQL driver. BirdSQL uses a direct PostgreSQL connection and does not implement that driver's authentication or proxy behavior.",
+            "Blocking: This data source uses a specialized PostgreSQL driver. Taube uses a direct PostgreSQL connection and does not implement that driver's authentication or proxy behavior.",
         );
     }
     let normalized = if rest.starts_with("//") {
@@ -421,7 +421,7 @@ fn parse_source(
     let url_text = if multihost {
         add_warning(
             &mut warnings,
-            "Blocking: This JDBC URL has multiple PostgreSQL hosts. BirdSQL supports one host; select the intended endpoint before connecting.",
+            "Blocking: This JDBC URL has multiple PostgreSQL hosts. Taube supports one host; select the intended endpoint before connecting.",
         );
         let (_, suffix) = normalized.split_once("postgresql://").unwrap_or_default();
         let boundary = suffix.find(['/', '?', '#']).unwrap_or(suffix.len());
@@ -490,7 +490,7 @@ fn parse_source(
     if !password.is_empty() {
         add_warning(
             &mut warnings,
-            "A supplied password is included in this import. BirdSQL saves credentials separately from connection settings.",
+            "A supplied password is included in this import. Taube saves credentials separately from connection settings.",
         );
     }
     let config = ConnectionConfig {
@@ -591,7 +591,7 @@ fn merge_local(result: &mut ImportResult, text: &str) -> Result<(), String> {
             source.requires_password = false;
             add_warning(
                 &mut source.warnings,
-                "A supplied password is included in this import. BirdSQL saves credentials separately from connection settings.",
+                "A supplied password is included in this import. Taube saves credentials separately from connection settings.",
             );
         }
         let mut values = property_pairs(node);

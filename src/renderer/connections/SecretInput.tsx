@@ -143,15 +143,14 @@ export function SecretInput({
               aria-label={`${label} environment variable`}
               autoComplete="off"
               spellCheck={false}
-              placeholder="BIRDSQL_DB_PASSWORD"
+              placeholder="TAUBE_DB_PASSWORD"
               value={source.variable}
               onChange={(event) => onChange('', { ...source, variable: event.target.value })}
             />
           </label>
           <p className="credential-note">
-            Resolved from BirdSQL’s process environment when connecting. Other managers can supply
-            it through their launcher. Starting from the Dock does not inherit a terminal’s
-            variables.
+            Resolved from Taube’s process environment when connecting. Other managers can supply it
+            through their launcher. Starting from the Dock does not inherit a terminal’s variables.
           </p>
         </>
       ) : (
@@ -182,7 +181,7 @@ export function SecretInput({
           </label>
           <p className="credential-note">
             The reference is saved; the password is read from 1Password when connecting and is never
-            copied into BirdSQL’s Keychain. {status?.message}
+            copied into Taube’s Keychain. {status?.message}
           </p>
           <div className="secret-actions">
             <button
@@ -306,7 +305,7 @@ export function secretSourceError(source?: SecretSource | null): string | null {
   if (source.provider === 'environment')
     return /^[A-Za-z_][A-Za-z0-9_]{0,255}$/.test(source.variable)
       ? null
-      : 'Enter an environment variable name such as BIRDSQL_DB_PASSWORD.';
+      : 'Enter an environment variable name such as TAUBE_DB_PASSWORD.';
   const parts = source.reference.startsWith('op://') ? source.reference.slice(5).split('/') : [];
   return parts.length >= 3 &&
     parts.length <= 4 &&

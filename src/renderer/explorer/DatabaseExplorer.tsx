@@ -239,8 +239,8 @@ export function DatabaseExplorer(props: DatabaseExplorerProps) {
 
   useEffect(() => {
     const listener = (event: Event) => commandHandler.current(event);
-    window.addEventListener('birdsql-explorer-command', listener);
-    return () => window.removeEventListener('birdsql-explorer-command', listener);
+    window.addEventListener('taube-explorer-command', listener);
+    return () => window.removeEventListener('taube-explorer-command', listener);
   }, []);
 
   const viewEntries = [

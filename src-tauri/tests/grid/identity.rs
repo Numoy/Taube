@@ -1,8 +1,8 @@
 use super::support::PostgresFixture;
 use super::{token, value};
-use fieldwork_lib::database::DatabaseService;
-use fieldwork_lib::grid::GridChange;
 use serde_json::json;
+use taube_lib::database::DatabaseService;
+use taube_lib::grid::GridChange;
 
 #[tokio::test]
 async fn pinned_results_restore_ordinal_order_and_follow_the_current_read_only_setting() {
@@ -244,7 +244,7 @@ async fn relation_swap_during_streaming_never_assigns_the_replacement_to_origina
     let replacing = async {
         let mut observed = false;
         for _ in 0..200 {
-            let activity = other.execute("SELECT count(*) FROM pg_stat_activity WHERE query LIKE 'SELECT count(*) FROM (%' AND query LIKE '%race_edits%' AND query LIKE '%birdsql_source%' AND state = 'active'".into()).await.unwrap();
+            let activity = other.execute("SELECT count(*) FROM pg_stat_activity WHERE query LIKE 'SELECT count(*) FROM (%' AND query LIKE '%race_edits%' AND query LIKE '%taube_source%' AND state = 'active'".into()).await.unwrap();
             if activity.statements[0].rows[0][0] != json!("0") {
                 observed = true;
                 break;

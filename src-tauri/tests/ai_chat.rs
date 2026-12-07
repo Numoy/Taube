@@ -8,14 +8,14 @@ mod review;
 #[allow(dead_code)]
 mod support;
 
-use fieldwork_lib::ai::chat::{ChatPass, ChatPhase, run};
-use fieldwork_lib::ai::{ChatMessage, ChatRequest, MessageRole};
-use fieldwork_lib::assistant::Cancellation;
-use fieldwork_lib::database::{CatalogRelation, ColumnInfo, TableInfo};
 use serde_json::{Value, json};
 use std::future::ready;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use support::PostgresFixture;
+use taube_lib::ai::chat::{ChatPass, ChatPhase, run};
+use taube_lib::ai::{ChatMessage, ChatRequest, MessageRole};
+use taube_lib::assistant::Cancellation;
+use taube_lib::database::{CatalogRelation, ColumnInfo, TableInfo};
 
 fn request(connection: &str) -> ChatRequest {
     ChatRequest {

@@ -115,7 +115,7 @@ pub fn listen(
 
 fn request(socket: &Path, tool: &str, arguments: &Value) -> Option<Result<Value, String>> {
     let mut stream = UnixStream::connect(socket).ok()?;
-    let unanswered = |_| "BirdSQL did not answer. Retry.".to_string();
+    let unanswered = |_| "Taube did not answer. Retry.".to_string();
     Some((|| {
         stream
             .set_read_timeout(Some(Duration::from_secs(180)))
@@ -132,14 +132,14 @@ fn request(socket: &Path, tool: &str, arguments: &Value) -> Option<Result<Value,
         let mut reader = BufReader::new(&stream);
         let line = read_bounded_line(&mut reader, REQUEST_LIMIT)
             .map_err(unanswered)?
-            .ok_or_else(|| "BirdSQL did not answer. Retry.".to_string())?;
+            .ok_or_else(|| "Taube did not answer. Retry.".to_string())?;
         let reply: Value =
-            serde_json::from_str(&line).map_err(|_| "BirdSQL did not answer. Retry.")?;
+            serde_json::from_str(&line).map_err(|_| "Taube did not answer. Retry.")?;
         match reply.get("ok") {
             Some(value) => Ok(value.clone()),
             None => Err(reply["error"]
                 .as_str()
-                .unwrap_or("BirdSQL did not answer. Retry.")
+                .unwrap_or("Taube did not answer. Retry.")
                 .to_string()),
         }
     })())
@@ -154,10 +154,9 @@ pub(super) fn dispatch(directory: &Path, tool: &str, arguments: &Value) -> Resul
     }
     let lock = fs::create_dir_all(directory)
         .and_then(|()| File::create(directory.join(LOCK)))
-        .map_err(|_| "The BirdSQL data directory is unavailable.".to_string())?;
+        .map_err(|_| "The Taube data directory is unavailable.".to_string())?;
     lock.try_lock().map_err(|_| {
-        "BirdSQL is running but its project service is unreachable. Quit BirdSQL and retry."
-            .to_string()
+        "Taube is running but its project service is unreachable. Quit Taube and retry.".to_string()
     })?;
     execute(directory, &BTreeSet::new(), tool, arguments).map(|(result, _)| result)
 }
@@ -174,7 +173,7 @@ pub(super) fn respond(directory: &Path, line: &str) -> Option<Value> {
         "initialize" => json!({
             "protocolVersion": parameters["protocolVersion"].as_str().unwrap_or("2025-06-18"),
             "capabilities": { "tools": {} },
-            "serverInfo": { "name": "birdsql", "version": env!("CARGO_PKG_VERSION") }
+            "serverInfo": { "name": "taube", "version": env!("CARGO_PKG_VERSION") }
         }),
         "ping" => json!({}),
         "tools/list" => json!({ "tools": tools() }),

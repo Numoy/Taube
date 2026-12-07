@@ -11,7 +11,7 @@ interface AiSettingsHost {
   __TAURI_INTERNALS__: {
     invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
   };
-  __fieldworkTest: {
+  __taubeTest: {
     emitMenuAction(action: string): void;
     setAssistantReady(): void;
     setAiCloudStatus(value: AiCloudStatus): void;
@@ -45,7 +45,7 @@ test('unavailable AI status stays recoverable without an unhandled error', async
       host.unavailableAiStatus && ['assistant_status', 'ai_cloud_status'].includes(command)
         ? undefined
         : original(command, args);
-    host.__fieldworkTest.emitMenuAction('ai.settings');
+    host.__taubeTest.emitMenuAction('ai.settings');
   });
   const settings = page.getByRole('dialog', { name: 'AI settings' });
   await settings.getByRole('button', { name: 'Refresh status' }).click();
@@ -54,7 +54,7 @@ test('unavailable AI status stays recoverable without an unhandled error', async
   await page.evaluate(() => {
     const host = window as unknown as AiSettingsHost;
     host.unavailableAiStatus = false;
-    host.__fieldworkTest.setAssistantReady();
+    host.__taubeTest.setAssistantReady();
   });
   await settings.getByRole('button', { name: 'Refresh status' }).click();
   await expect(settings.getByRole('alert')).toHaveCount(0);
@@ -68,7 +68,7 @@ test('AI settings explain database validation limits without changing automatic 
   page,
 }) => {
   await page.evaluate(() =>
-    (window as unknown as AiSettingsHost).__fieldworkTest.emitMenuAction('ai.settings'),
+    (window as unknown as AiSettingsHost).__taubeTest.emitMenuAction('ai.settings'),
   );
   const settings = page.getByRole('dialog', { name: 'AI settings' });
   await expect(settings.getByLabel('Suggest SQL automatically while typing')).toBeChecked();
@@ -101,7 +101,7 @@ test('local defaults and model choice survive cloud configuration without status
   page,
 }) => {
   await page.evaluate(() =>
-    (window as unknown as AiSettingsHost).__fieldworkTest.emitMenuAction('ai.settings'),
+    (window as unknown as AiSettingsHost).__taubeTest.emitMenuAction('ai.settings'),
   );
   const settings = page.getByRole('dialog', { name: 'AI settings' });
   await expect(providerTab(settings, 'Local')).toHaveAttribute('aria-selected', 'true');
@@ -150,7 +150,7 @@ test('local defaults and model choice survive cloud configuration without status
     .toEqual(['assistant_status', 'ai_cloud_status']);
   await page.evaluate(() => {
     const host = window as unknown as AiSettingsHost;
-    host.__fieldworkTest.setAssistantReady();
+    host.__taubeTest.setAssistantReady();
     host.aiStatusCalls = [];
   });
   await editorText(page, 'SELECT 1');
@@ -161,8 +161,8 @@ test('local defaults and model choice survive cloud configuration without status
   expect(await page.evaluate(() => (window as unknown as AiSettingsHost).aiStatusCalls)).toEqual(
     [],
   );
-  expect(await page.evaluate(() => localStorage.getItem('birdsql-ai-provider'))).toBe('local');
-  expect(await page.evaluate(() => localStorage.getItem('birdsql-local-model'))).toBe(
+  expect(await page.evaluate(() => localStorage.getItem('taube-ai-provider'))).toBe('local');
+  expect(await page.evaluate(() => localStorage.getItem('taube-local-model'))).toBe(
     'qwen-coder-7b',
   );
 });
@@ -171,12 +171,12 @@ test('fresh cloud status hydrates untouched settings while preserving unsaved ed
   page,
 }) => {
   await page.evaluate(() =>
-    (window as unknown as AiSettingsHost).__fieldworkTest.emitMenuAction('ai.settings'),
+    (window as unknown as AiSettingsHost).__taubeTest.emitMenuAction('ai.settings'),
   );
   const settings = page.getByRole('dialog', { name: 'AI settings' });
   await providerTab(settings, 'Cloud API').click();
   await page.evaluate(
-    (value) => (window as unknown as AiSettingsHost).__fieldworkTest.setAiCloudStatus(value),
+    (value) => (window as unknown as AiSettingsHost).__taubeTest.setAiCloudStatus(value),
     fixtureCloud,
   );
   await settings.getByRole('button', { name: 'Refresh status' }).click();
@@ -185,7 +185,7 @@ test('fresh cloud status hydrates untouched settings while preserving unsaved ed
   await settings.getByLabel('AI chat model').fill('my-unsaved-model');
   await page.evaluate(
     (value) =>
-      (window as unknown as AiSettingsHost).__fieldworkTest.setAiCloudStatus({
+      (window as unknown as AiSettingsHost).__taubeTest.setAiCloudStatus({
         ...value,
         revision: value.revision + 1,
         config: { ...value.config, model: 'new-external-model' },
@@ -201,7 +201,7 @@ test('a stale settings dialog can reload and keep consent revoked in another win
   page,
 }) => {
   await page.evaluate((value) => {
-    const fixture = (window as unknown as AiSettingsHost).__fieldworkTest;
+    const fixture = (window as unknown as AiSettingsHost).__taubeTest;
     fixture.setAiCloudStatus(value);
     fixture.emitMenuAction('ai.settings');
   }, fixtureCloud);
@@ -214,7 +214,7 @@ test('a stale settings dialog can reload and keep consent revoked in another win
   await model.fill('unsaved-model');
   await page.evaluate(
     (value) =>
-      (window as unknown as AiSettingsHost).__fieldworkTest.setAiCloudStatus({
+      (window as unknown as AiSettingsHost).__taubeTest.setAiCloudStatus({
         ...value,
         revision: value.revision + 1,
         config: { ...value.config, enabled: false, approvedForSqlSchema: false },
@@ -253,7 +253,7 @@ test('a late refresh cannot overwrite saved cloud settings or newer local model 
   page,
 }) => {
   await page.evaluate(() =>
-    (window as unknown as AiSettingsHost).__fieldworkTest.emitMenuAction('ai.settings'),
+    (window as unknown as AiSettingsHost).__taubeTest.emitMenuAction('ai.settings'),
   );
   const settings = page.getByRole('dialog', { name: 'AI settings' });
   await providerTab(settings, 'Cloud API').click();
@@ -276,9 +276,7 @@ test('a late refresh cannot overwrite saved cloud settings or newer local model 
   await expect
     .poll(() => page.evaluate(() => !!(window as unknown as AiSettingsHost).heldCloudStatus))
     .toBe(true);
-  await page.evaluate(() =>
-    (window as unknown as AiSettingsHost).__fieldworkTest.setAssistantReady(),
-  );
+  await page.evaluate(() => (window as unknown as AiSettingsHost).__taubeTest.setAssistantReady());
   await settings.getByLabel('AI base URL').fill('http://localhost:11434/v1');
   await settings.getByLabel('AI chat model').fill('newly-saved-model');
   await settings
@@ -306,7 +304,7 @@ test('1Password settings use an empty account string and failed saves retain the
       if (command === 'configure_ai_cloud') host.savedCloudArguments = args;
       return original(command, args);
     };
-    host.__fieldworkTest.emitMenuAction('ai.settings');
+    host.__taubeTest.emitMenuAction('ai.settings');
   });
   const settings = page.getByRole('dialog', { name: 'AI settings' });
   await providerTab(settings, 'Cloud API').click();
@@ -340,7 +338,7 @@ for (const source of [
   }) => {
     await page.evaluate(
       (value) => {
-        const fixture = (window as unknown as AiSettingsHost).__fieldworkTest;
+        const fixture = (window as unknown as AiSettingsHost).__taubeTest;
         fixture.setAiCloudStatus(value);
         fixture.emitMenuAction('ai.settings');
       },
@@ -391,7 +389,7 @@ test('a session API key survives an unrelated save and can be removed from the s
 }) => {
   await page.evaluate(
     (value) => {
-      const fixture = (window as unknown as AiSettingsHost).__fieldworkTest;
+      const fixture = (window as unknown as AiSettingsHost).__taubeTest;
       fixture.setAiCloudStatus(value);
       fixture.emitMenuAction('ai.settings');
     },
@@ -430,7 +428,7 @@ test('cloud endpoint presets, completion model edits, and automatic suggestion t
   page,
 }) => {
   await page.evaluate(() => {
-    (window as unknown as AiSettingsHost).__fieldworkTest.emitMenuAction('ai.settings');
+    (window as unknown as AiSettingsHost).__taubeTest.emitMenuAction('ai.settings');
   });
   const settings = page.getByRole('dialog', { name: 'AI settings' });
   await providerTab(settings, 'Cloud API').click();

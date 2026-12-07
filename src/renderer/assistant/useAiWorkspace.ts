@@ -25,7 +25,7 @@ export const installedLabels = {
   claude: 'Claude Code',
 } satisfies Record<InstalledAssistantId, string>;
 function preferredProvider(): AiProviderChoice {
-  const value = stored('birdsql-ai-provider');
+  const value = stored('taube-ai-provider');
   return value === 'cloud' || value === 'codex' || value === 'gemini' || value === 'claude'
     ? value
     : 'local';
@@ -84,8 +84,8 @@ export function useAiWorkspace() {
   const [choice, setChoice] = useState<AiProviderChoice>(preferredProvider);
   const installed = useInstalledAssistants();
   const refreshInstalled = installed.refresh;
-  const [modelId, setModelId] = useState(() => stored('birdsql-local-model') ?? '');
-  const [inlineEnabled, setInlineEnabled] = useState(() => stored('birdsql-ai-inline') !== 'false');
+  const [modelId, setModelId] = useState(() => stored('taube-local-model') ?? '');
+  const [inlineEnabled, setInlineEnabled] = useState(() => stored('taube-ai-inline') !== 'false');
   const [error, setError] = useState('');
   const alive = useRef(true);
   const revision = useRef({ refresh: 0, local: 0, cloud: 0 });
@@ -105,7 +105,7 @@ export function useAiWorkspace() {
       return false;
     }
     setStatus(value);
-    setModelId(preferredAiModel(value, stored('birdsql-local-model')));
+    setModelId(preferredAiModel(value, stored('taube-local-model')));
     return true;
   }, []);
   const refresh = useCallback(async () => {
@@ -140,7 +140,7 @@ export function useAiWorkspace() {
     (value: AiCloudStatus) => {
       revision.current.cloud++;
       updateCloud(value);
-      remember('birdsql-ai-cloud-revision', crypto.randomUUID());
+      remember('taube-ai-cloud-revision', crypto.randomUUID());
     },
     [remember],
   );
@@ -173,15 +173,15 @@ export function useAiWorkspace() {
     };
     const onStorage = (event: StorageEvent) => {
       if (event.storageArea && event.storageArea !== localStorage) return;
-      if (event.key === null || event.key === 'birdsql-local-model')
+      if (event.key === null || event.key === 'taube-local-model')
         setModelId(
           localStatus.current
-            ? preferredAiModel(localStatus.current, stored('birdsql-local-model'))
-            : (stored('birdsql-local-model') ?? ''),
+            ? preferredAiModel(localStatus.current, stored('taube-local-model'))
+            : (stored('taube-local-model') ?? ''),
         );
-      if (event.key === null || event.key === 'birdsql-ai-inline')
-        setInlineEnabled(stored('birdsql-ai-inline') !== 'false');
-      if (event.key === null || event.key === 'birdsql-ai-cloud-revision') {
+      if (event.key === null || event.key === 'taube-ai-inline')
+        setInlineEnabled(stored('taube-ai-inline') !== 'false');
+      if (event.key === null || event.key === 'taube-ai-cloud-revision') {
         revision.current.cloud++;
         void refresh();
       }
@@ -375,15 +375,15 @@ export function useAiWorkspace() {
     setCloud,
     unavailableReason,
     setProvider: (value: AiProviderChoice) => {
-      remember('birdsql-ai-provider', value);
+      remember('taube-ai-provider', value);
       setChoice(value);
     },
     setModel: (value: string) => {
-      remember('birdsql-local-model', value);
+      remember('taube-local-model', value);
       setModelId(value);
     },
     setInlineEnabled: (value: boolean) => {
-      remember('birdsql-ai-inline', String(value));
+      remember('taube-ai-inline', String(value));
       setInlineEnabled(value);
     },
   };

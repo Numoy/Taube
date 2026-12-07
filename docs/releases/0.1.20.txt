@@ -1,4 +1,4 @@
-BirdSQL 0.1.20
+Taube 0.1.20
 
 A more unified desktop workspace with neutral light/graphite surfaces, flatter SQL and result tabs, quieter project navigation, and clearer independent tool-window toggles.
 

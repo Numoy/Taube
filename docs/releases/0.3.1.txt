@@ -1,4 +1,4 @@
-BirdSQL 0.3.1
+Taube 0.3.1
 
 - Suppress automatic SQL suggestions that introduce numeric or string literals unsupported by the captured SQL or comments.
 - Preserve recognized comparison thresholds such as “greater than one”; reject a suggestion that changes the value or comparison operator.

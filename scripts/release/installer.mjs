@@ -23,7 +23,7 @@ const layoutFiles = {
 
 export function installerSpecification(root, app) {
   return {
-    title: 'BirdSQL',
+    title: 'Taube',
     icon: resolve(root, 'src-tauri/icons/icon.icns'),
     background: resolve(root, 'branding/installer/background.png'),
     'icon-size': 104,
@@ -31,7 +31,7 @@ export function installerSpecification(root, app) {
     format: 'UDZO',
     filesystem: 'HFS+',
     contents: [
-      { x: 210, y: 250, type: 'file', path: resolve(app), name: 'BirdSQL.app' },
+      { x: 210, y: 250, type: 'file', path: resolve(app), name: 'Taube.app' },
       { x: 510, y: 250, type: 'link', path: '/Applications', name: 'Applications' },
     ],
   };
@@ -59,10 +59,10 @@ function inspectLayout(mountpoint) {
     .filter((name) => !name.startsWith('.'))
     .sort();
   if (
-    JSON.stringify(visible) !== JSON.stringify(['Applications', 'BirdSQL.app']) ||
+    JSON.stringify(visible) !== JSON.stringify(['Applications', 'Taube.app']) ||
     readlinkSync(join(mountpoint, 'Applications')) !== '/Applications'
   )
-    throw new Error('The installer must contain only BirdSQL and the Applications shortcut.');
+    throw new Error('The installer must contain only Taube and the Applications shortcut.');
   const record = { version: 1 };
   for (const [key, file] of Object.entries(layoutFiles)) {
     const path = join(mountpoint, file);
@@ -125,21 +125,21 @@ export async function createBrandedDmg(root, app, target, options) {
   root = resolve(root);
   app = resolve(app);
   target = resolve(target);
-  if (process.platform !== 'darwin') throw new Error('BirdSQL installer creation requires macOS.');
+  if (process.platform !== 'darwin') throw new Error('Taube installer creation requires macOS.');
   if (
     !/^\d+\.\d+\.\d+$/.test(options?.version ?? '') ||
     !/^\d+\.\d+(?:\.\d+)?$/.test(options?.minimumMacOS ?? '')
   )
     throw new Error(
-      'Set a valid BirdSQL version and minimum macOS version before creating an installer.',
+      'Set a valid Taube version and minimum macOS version before creating an installer.',
     );
   if (
-    basename(app) !== 'BirdSQL.app' ||
+    basename(app) !== 'Taube.app' ||
     !lstatSync(app).isDirectory() ||
     !target.endsWith('.dmg') ||
     target.startsWith(app + '/')
   )
-    throw new Error('Set an existing BirdSQL.app and a separate DMG destination.');
+    throw new Error('Set an existing Taube.app and a separate DMG destination.');
   try {
     lstatSync(target);
     throw new Error(
@@ -164,8 +164,8 @@ export async function createBrandedDmg(root, app, target, options) {
   const original = bundleHash(app);
   mkdirSync(dirname(target), { recursive: true });
   const staging = mkdtempSync(join(dirname(target), '.installer-build-'));
-  const stagedApp = join(staging, 'BirdSQL.app'),
-    stagedDmg = join(staging, 'BirdSQL.dmg'),
+  const stagedApp = join(staging, 'Taube.app'),
+    stagedDmg = join(staging, 'Taube.dmg'),
     mountpoint = join(staging, 'mounted');
   let mounted = false;
   try {
@@ -203,9 +203,9 @@ export async function createBrandedDmg(root, app, target, options) {
     ]);
     mounted = true;
     const record = inspectLayout(mountpoint);
-    if (bundleHash(join(mountpoint, 'BirdSQL.app')) !== original)
+    if (bundleHash(join(mountpoint, 'Taube.app')) !== original)
       throw new Error('The mounted installer differs from the signed application.');
-    run('/usr/bin/codesign', ['--verify', '--deep', '--strict', join(mountpoint, 'BirdSQL.app')]);
+    run('/usr/bin/codesign', ['--verify', '--deep', '--strict', join(mountpoint, 'Taube.app')]);
     run('/usr/bin/hdiutil', ['detach', mountpoint]);
     mounted = false;
     if (bundleHash(app) !== original)

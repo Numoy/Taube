@@ -1,6 +1,6 @@
 mod support;
-use fieldwork_lib::database::{DatabaseService, TlsMode};
 use support::PostgresFixture;
+use taube_lib::database::{DatabaseService, TlsMode};
 
 #[tokio::test]
 async fn generated_table_design_sql_roundtrips_fresh_catalog_without_touching_query_transactions() {

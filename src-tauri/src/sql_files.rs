@@ -230,7 +230,7 @@ fn replace_sql_file(
         }
     }
     let mut staging = tempfile::Builder::new();
-    staging.prefix(".birdsql-save-");
+    staging.prefix(".taube-save-");
     #[cfg(unix)]
     if original.is_none() {
         use std::os::unix::fs::PermissionsExt;

@@ -1,7 +1,7 @@
 use super::support::PostgresFixture;
-use fieldwork_lib::database::DatabaseService;
 use serde_json::json;
 use std::time::Duration;
+use taube_lib::database::DatabaseService;
 
 #[tokio::test]
 async fn preserves_duplicate_columns_and_multistatement_boundaries() {

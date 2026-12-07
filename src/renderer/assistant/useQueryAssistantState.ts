@@ -74,7 +74,7 @@ export function useQueryAssistantState({
   const [status, setStatus] = useState<AssistantStatus | null>(null);
   const [modelId, setModelId] = useState(() => {
     try {
-      return localStorage.getItem('birdsql-local-model') ?? '';
+      return localStorage.getItem('taube-local-model') ?? '';
     } catch {
       return '';
     }
@@ -342,7 +342,7 @@ export function useQueryAssistantState({
   }
   function changeModel(value: string) {
     setModelId(value);
-    writeStorage('birdsql-local-model', value);
+    writeStorage('taube-local-model', value);
     setSuggestion(null);
     setError('');
   }

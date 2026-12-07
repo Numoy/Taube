@@ -34,7 +34,7 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the project maintainers using the contact link on the [BirdSQL project page](https://marvinmaerz.com/projects/birdsql/). All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the project maintainers using the contact link on the [Taube project page](https://marvinmaerz.com/projects/taube/). All complaints will be reviewed and investigated promptly and fairly.
 
 ## Attribution
 

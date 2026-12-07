@@ -17,9 +17,7 @@ test('Services follows query output automatically and remembers an explicit proj
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (
-          window as unknown as { __fieldworkTest: { executed: string[] } }
-        ).__fieldworkTest.executed.at(-1),
+        (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed.at(-1),
       ),
     )
     .toBe('SELECT 2;');

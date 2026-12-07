@@ -6,7 +6,7 @@ interface ExportHost {
   __TAURI_INTERNALS__: {
     invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
   };
-  __fieldworkTest: { emitMenuAction(id: string): void; executed: string[]; connected: unknown[] };
+  __taubeTest: { emitMenuAction(id: string): void; executed: string[]; connected: unknown[] };
   ddlRequests: { options: DdlExportOptions; config: { name: string; database: string } }[];
   ddlMode: 'success' | 'cancel' | 'error' | 'hold';
   releaseDdl(): void;
@@ -63,11 +63,11 @@ test('File export writes only the captured database structure and never executes
       },
     },
   ]);
+  expect(await page.evaluate(() => (window as unknown as ExportHost).__taubeTest.executed)).toEqual(
+    [],
+  );
   expect(
-    await page.evaluate(() => (window as unknown as ExportHost).__fieldworkTest.executed),
-  ).toEqual([]);
-  expect(
-    await page.evaluate(() => (window as unknown as ExportHost).__fieldworkTest.connected.length),
+    await page.evaluate(() => (window as unknown as ExportHost).__taubeTest.connected.length),
   ).toBe(1);
   await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
   await expect(dialog(page)).toHaveCount(0);
@@ -154,12 +154,12 @@ test('pending exports prevent duplicate submissions and native execution or tab 
   await page.evaluate(() => {
     const host = window as unknown as ExportHost;
     for (const action of ['file.exportDdl', 'run.statement', 'file.newQuery', 'navigate.nextTab'])
-      host.__fieldworkTest.emitMenuAction(action);
+      host.__taubeTest.emitMenuAction(action);
   });
   await expect(dialog(page)).toBeVisible();
-  expect(
-    await page.evaluate(() => (window as unknown as ExportHost).__fieldworkTest.executed),
-  ).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as ExportHost).__taubeTest.executed)).toEqual(
+    [],
+  );
   expect(await requests(page)).toHaveLength(1);
   await page.evaluate(() => (window as unknown as ExportHost).releaseDdl());
   await expect(dialog(page).getByRole('status')).toContainText('DDL exported');

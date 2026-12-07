@@ -2,9 +2,9 @@
 
 ## Report a vulnerability
 
-Use **Security → Report a vulnerability** on GitHub when that option is available. You can also email the maintainer using the **Email** link on the [BirdSQL project page](https://marvinmaerz.com/projects/birdsql/). Please send vulnerability reports privately.
+Use **Security → Report a vulnerability** on GitHub when that option is available. You can also email the maintainer using the **Email** link on the [Taube project page](https://marvinmaerz.com/projects/taube/). Please send vulnerability reports privately.
 
-Include the BirdSQL version, macOS version, affected feature and a minimal example using a disposable database. Describe what you expected, what happened and whether the issue requires a particular connection mode. Remove credentials, tokens, private keys, live connection strings, SQL from production and customer data.
+Include the Taube version, macOS version, affected feature and a minimal example using a disposable database. Describe what you expected, what happened and whether the issue requires a particular connection mode. Remove credentials, tokens, private keys, live connection strings, SQL from production and customer data.
 
 ## Dependency alerts
 
@@ -24,7 +24,7 @@ osv-scanner scan source --offline --download-offline-databases --lockfile=yarn.l
 
 ### Known lockfile findings
 
-On 2 December 2026, OSV-Scanner checked the Yarn and Cargo lockfiles prior to BirdSQL 0.3.8 (see `SECURITY.md` history and CI runs). After BirdSQL pinned the `tar` dependency used by `node-gyp` to `8.0.4`, no Yarn advisories remained.
+On 2 December 2026, OSV-Scanner checked the Yarn and Cargo lockfiles prior to Taube 0.3.8 (see `SECURITY.md` history and CI runs). After Taube pinned the `tar` dependency used by `node-gyp` to `8.0.4`, no Yarn advisories remained.
 
 The only Cargo finding was an unmaintained dependency, `chrono 0.4.45`. It enters the WebAssembly dependency tree through `russh-util`. The Apple Silicon macOS dependency tree excludes it. To compare the two targets, run `cargo tree --locked --manifest-path src-tauri/Cargo.toml --target TARGET -i chrono@0.4.45` for `wasm32-unknown-unknown` and `aarch64-apple-darwin`. [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)
 

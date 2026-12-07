@@ -32,9 +32,7 @@ test('right-clicking selected SQL preserves the selection for copy and Execute',
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe('SELECT 2;');
@@ -46,9 +44,7 @@ test('right-clicking selected SQL preserves the selection for copy and Execute',
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed,
+        () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
       ),
     )
     .toEqual(['SELECT 2;']);
@@ -65,9 +61,7 @@ test('toolbar execution keeps an exact SQL fragment selected after editor focus 
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed,
+        () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
       ),
     )
     .toEqual(['\nSELECT 2;']);
@@ -76,9 +70,7 @@ test('toolbar execution keeps an exact SQL fragment selected after editor focus 
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed,
+        () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
       ),
     )
     .toEqual(['\nSELECT 2;', '\nSELECT 2;']);
@@ -126,14 +118,13 @@ test('native focus restores a partial SQL selection while pointer focus still mo
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('SELECT 2;');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('edit.copy'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('edit.copy'),
   );
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied,
+        () => (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied,
       ),
     )
     .toEqual(['SELECT 2;']);
@@ -184,15 +175,13 @@ test('SQL selections stay visible on the caret line in both themes', async ({ pa
       .toBe('rgba(0, 0, 0, 0)');
     await page.evaluate(() =>
       (
-        window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-      ).__fieldworkTest.emitMenuAction('edit.copy'),
+        window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+      ).__taubeTest.emitMenuAction('edit.copy'),
     );
     await expect
       .poll(() =>
         page.evaluate(() =>
-          (
-            window as unknown as { __fieldworkTest: { copied: string[] } }
-          ).__fieldworkTest.copied.at(-1),
+          (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
         ),
       )
       .toBe('SELECT 1;\nSELECT 2;');
@@ -223,7 +212,7 @@ test('failed clipboard writes leave selected SQL intact and expose the actual er
   await expect(page.getByRole('button', { name: /^Run selection/ })).toBeVisible();
   expect(
     await page.evaluate(
-      () => (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied,
+      () => (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied,
     ),
   ).toEqual([]);
 });
@@ -238,8 +227,7 @@ test('successful Cut writes exact selection then removes it as one undoable edit
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied,
+        () => (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied,
       ),
     )
     .toEqual(['SELECT 2;']);
@@ -284,8 +272,7 @@ test('changing consoles during a held clipboard write does not cut either consol
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied,
+        () => (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied,
       ),
     )
     .toEqual(['SELECT 2;']);
@@ -307,8 +294,7 @@ test('Copy without a selection copies the caret line with its line break', async
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied,
+        () => (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied,
       ),
     )
     .toEqual(['SELECT 2;\n']);

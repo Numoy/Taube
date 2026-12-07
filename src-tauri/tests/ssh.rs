@@ -2,13 +2,13 @@
 mod ssh_fixture;
 mod support;
 
-use fieldwork_lib::database::{DatabaseService, TlsMode};
-use fieldwork_lib::ssh::SshAuth;
 use serde_json::json;
 use ssh_fixture::SshFixture;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use support::PostgresFixture;
+use taube_lib::database::{DatabaseService, TlsMode};
+use taube_lib::ssh::SshAuth;
 
 #[tokio::test]
 async fn ssh_private_key_connects_two_channels_and_cancels_postgres_queries() {
@@ -184,7 +184,7 @@ async fn isolated_ssh_agent_authenticates_without_changing_the_parent_environmen
     setup.disconnect().await.unwrap();
     let ssh = SshFixture::start(postgres.config.port).await;
     let directory = tempfile::Builder::new()
-        .prefix("fieldwork-agent-")
+        .prefix("taube-agent-")
         .tempdir_in("/private/tmp")
         .unwrap();
     let socket = directory.path().join("agent.sock");
@@ -239,7 +239,7 @@ async fn isolated_ssh_agent_authenticates_without_changing_the_parent_environmen
     let worker = tokio::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "agent_worker", "--nocapture"])
         .env("SSH_AUTH_SOCK", &socket)
-        .env("FIELDWORK_AGENT_TEST_CONFIG", &config_path)
+        .env("TAUBE_AGENT_TEST_CONFIG", &config_path)
         .output()
         .await
         .unwrap();
@@ -300,7 +300,7 @@ async fn isolated_ssh_agent_authenticates_without_changing_the_parent_environmen
 
 #[tokio::test]
 async fn agent_worker() {
-    let Some(path) = std::env::var_os("FIELDWORK_AGENT_TEST_CONFIG") else {
+    let Some(path) = std::env::var_os("TAUBE_AGENT_TEST_CONFIG") else {
         return;
     };
     let config = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
@@ -330,7 +330,7 @@ async fn ssh_handshake_timeout_closes_socket_and_preserves_working_database() {
         stream.read_to_end(&mut received).await.unwrap();
     });
     let mut config = postgres.config.clone();
-    config.ssh = Some(fieldwork_lib::ssh::SshConfig {
+    config.ssh = Some(taube_lib::ssh::SshConfig {
         enabled: true,
         host: "127.0.0.1".to_owned(),
         port,
@@ -415,7 +415,7 @@ async fn postgres_tls_verifies_original_database_hostname_through_ssh() {
     let ca = postgres.enable_tls();
     let ssh = SshFixture::start(postgres.config.port).await;
     let mut config = postgres.config.clone();
-    config.host = "fieldwork-fixture.invalid".to_owned();
+    config.host = "taube-fixture.invalid".to_owned();
     config.tls = TlsMode::Verify;
     config.ssl_root_cert = Some(ca.to_string_lossy().into_owned());
     config.ssh = Some(ssh.config.clone());
@@ -438,7 +438,7 @@ async fn postgres_tls_verifies_original_database_hostname_through_ssh() {
 
 #[tokio::test]
 async fn ssh_tls_export_preserves_host_verification_and_cleans_up_its_channels() {
-    use fieldwork_lib::ddl_export::{DdlExportOptions, DdlScope, export};
+    use taube_lib::ddl_export::{DdlExportOptions, DdlScope, export};
     let export_options = || DdlExportOptions {
         scope: DdlScope::Database,
         include_owner: false,
@@ -474,11 +474,11 @@ async fn ssh_tls_export_preserves_host_verification_and_cleans_up_its_channels()
             .contains("CREATE TABLE public.tunneled")
     );
     ssh.wait_clean().await;
-    use fieldwork_lib::pg_tools::{
+    use taube_lib::pg_tools::{
         BackupContent, BackupFormat, BackupOptions, RestoreOptions, backup, inspect_backup, restore,
     };
     let archive = directory.path().join("tunnel.dump");
-    config.host = "fieldwork-fixture.invalid".into();
+    config.host = "taube-fixture.invalid".into();
     config.tls = TlsMode::Verify;
     let (_sender, cancelled) = tokio::sync::watch::channel(false);
     backup(

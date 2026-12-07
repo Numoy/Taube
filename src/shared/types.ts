@@ -320,7 +320,7 @@ export interface ProjectWorkspace {
   schemaCache?: Record<string, ProjectSchemaCache>;
 }
 export interface PortableProject {
-  format: 'birdsql-project';
+  format: 'taube-project';
   version: 1;
   project: ProjectWorkspace;
   preferences: Record<string, unknown>;
@@ -458,7 +458,7 @@ export interface QuerySuggestion {
   mode?: AssistantMode;
   explanation?: string | null;
 }
-export interface BirdSQLApi {
+export interface TaubeApi {
   supportDiagnostics(): Promise<Reply<import('./diagnostics').SupportDiagnostics>>;
   exportSupportDiagnostics(): Promise<Reply<boolean>>;
   aiInline(

@@ -1,6 +1,6 @@
 # Table designer and schema comparison
 
-BirdSQL builds reviewable PostgreSQL DDL from fresh catalog snapshots. Neither workflow executes the generated SQL. Opening a proposal creates a new console bound to the captured target source and schema; execution remains an explicit action in that console.
+Taube builds reviewable PostgreSQL DDL from fresh catalog snapshots. Neither workflow executes the generated SQL. Opening a proposal creates a new console bound to the captured target source and schema; execution remains an explicit action in that console.
 
 ## Fresh catalogs and session isolation
 
@@ -40,7 +40,7 @@ Ordinary permanent tables, standard primary/unique/check/foreign-key constraints
 
 Advanced indexes with expressions, predicates, INCLUDE columns, custom ordering/operator classes/collations/storage, invalid state or NULLS NOT DISTINCT are inspectable but not automatically migrated. Partitioned/inherited/temporary/unlogged relations, views, materialized views, foreign tables and unsupported constraints are not silently reconstructed as ordinary tables.
 
-When source and target schema names differ, raw type/expression fragments can refer back to the source. BirdSQL conservatively permits built-in column types with constant defaults and explicit foreign-key target mapping. Custom types, collations, generated expressions, nonconstant defaults and CHECK expressions that need namespace/dependency translation are marked unsupported. Their SQL is not rewritten with string replacement. Even when schema names match, extensions, functions, sequences and other external dependencies must already exist on the target or be handled manually.
+When source and target schema names differ, raw type/expression fragments can refer back to the source. Taube conservatively permits built-in column types with constant defaults and explicit foreign-key target mapping. Custom types, collations, generated expressions, nonconstant defaults and CHECK expressions that need namespace/dependency translation are marked unsupported. Their SQL is not rewritten with string replacement. Even when schema names match, extensions, functions, sequences and other external dependencies must already exist on the target or be handled manually.
 
 This is structural comparison, not a full database clone. Rows, standalone sequences, privileges, owners, comments, routines, triggers, policies, row-level-security settings and storage configuration are outside automatic migration. Catalog warnings identify known table features such as triggers or row-level security. Use DDL export or the PostgreSQL backup/restore tools when a complete server-generated definition or backup is needed.
 

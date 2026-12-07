@@ -1,8 +1,8 @@
-# BirdSQL Documentation
+# Taube Documentation
 
 Guides are organized by user workflow and contributor engineering area.
 
-## Using BirdSQL
+## Using Taube
 
 - [Getting started](GETTING_STARTED.md): First connection, query execution, and project basics
 - [Connections and SSH](CONNECTORS.md): Direct TCP, TLS certificates, SSH tunnels, and DataGrip import
@@ -17,7 +17,7 @@ Guides are organized by user workflow and contributor engineering area.
 - [Backup and restore tools](POSTGRES_TOOLS.md): `pg_dump` / `pg_restore` directory backups and selective restores
 - [Server activity](SERVER_ACTIVITY.md): Monitoring active PostgreSQL sessions and canceling or terminating backends
 - [Activity and diagnostics](ACTIVITY.md): Application diagnostics and support reports
-- [Portable projects](PORTABLE_PROJECTS.md): Exporting and importing sanitized `.birdsql` packages
+- [Portable projects](PORTABLE_PROJECTS.md): Exporting and importing sanitized `.taube` packages
 - [Preferences](PREFERENCES.md): Workspace appearance, font sizing, row density, and execution settings
 
 ## AI & Automation

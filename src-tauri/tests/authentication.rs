@@ -1,11 +1,11 @@
 mod support;
 
-use fieldwork_lib::database::{ChannelBindingMode, DatabaseService, TlsMode};
 use serde_json::json;
 use std::path::PathBuf;
 use support::PostgresFixture;
+use taube_lib::database::{ChannelBindingMode, DatabaseService, TlsMode};
 
-const EXACT_PASSWORD: &str = " \tBirdSQL café 日本語 🔒 ' \\ $&=;% \t ";
+const EXACT_PASSWORD: &str = " \tTaube café 日本語 🔒 ' \\ $&=;% \t ";
 
 fn sql_literal(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
@@ -14,11 +14,7 @@ fn sql_literal(value: &str) -> String {
 async fn require_password_authentication(owner: &DatabaseService, method: &str, user: &str) {
     let directory = owner.execute("SHOW data_directory".into()).await.unwrap();
     let directory = PathBuf::from(directory.statements[0].rows[0][0].as_str().unwrap());
-    assert!(
-        directory
-            .to_string_lossy()
-            .contains("fieldwork-rust-postgres-")
-    );
+    assert!(directory.to_string_lossy().contains("taube-rust-postgres-"));
     let hba = directory.join("pg_hba.conf");
     let existing = std::fs::read_to_string(&hba).unwrap();
     std::fs::write(
@@ -209,7 +205,7 @@ async fn incompatible_hosted_endpoints_fail_before_resolving_credentials_or_conn
         let config = serde_json::from_value(json!({
             "name": "Synthetic hosted endpoint", "host": host, "port": port,
             "database": "postgres", "user": "owned", "password": "", "tls": "verify",
-            "credentialSources": { "databasePassword": { "provider": "environment", "variable": "BIRDSQL_MISSING_CONNECTOR_FIXTURE_SECRET" } }
+            "credentialSources": { "databasePassword": { "provider": "environment", "variable": "TAUBE_MISSING_CONNECTOR_FIXTURE_SECRET" } }
         })).unwrap();
         let error = DatabaseService::test_connection(config).await.unwrap_err();
         assert!(error.message.contains(guidance), "{}", error.message);
@@ -348,7 +344,7 @@ async fn source_introspection_authentication_failures_preserve_the_active_sessio
 
 #[tokio::test]
 async fn credential_sources_resolve_natively_for_both_sessions_and_never_fall_back() {
-    use fieldwork_lib::secret_sources::{CredentialSources, SecretSource};
+    use taube_lib::secret_sources::{CredentialSources, SecretSource};
     let (fixture, owner) = PostgresFixture::start().await;
     require_password_authentication(&owner, "scram-sha-256", "credential_provider").await;
     let expected = std::env::var("PATH").unwrap();
@@ -390,7 +386,7 @@ async fn credential_sources_resolve_natively_for_both_sessions_and_never_fall_ba
         .as_mut()
         .unwrap()
         .database_password = Some(SecretSource::Environment {
-        variable: format!("BIRDSQL_OWNED_MISSING_PASSWORD_{}", std::process::id()),
+        variable: format!("TAUBE_OWNED_MISSING_PASSWORD_{}", std::process::id()),
     });
     let error = DatabaseService::test_connection(config).await.unwrap_err();
     assert_eq!(error.code.as_deref(), Some("CREDENTIAL_PROVIDER"));
@@ -400,7 +396,7 @@ async fn credential_sources_resolve_natively_for_both_sessions_and_never_fall_ba
 #[tokio::test]
 async fn ddl_export_uses_exact_scram_password_and_preserves_destination_on_authentication_failure()
 {
-    use fieldwork_lib::ddl_export::{DdlExportOptions, DdlScope, export};
+    use taube_lib::ddl_export::{DdlExportOptions, DdlScope, export};
     let (fixture, owner) = PostgresFixture::start().await;
     require_password_authentication(&owner, "scram-sha-256", "credential_export").await;
     owner.execute("CREATE TABLE public.export_auth(id integer); GRANT SELECT ON public.export_auth TO credential_export".into()).await.unwrap();
@@ -426,7 +422,7 @@ async fn ddl_export_uses_exact_scram_password_and_preserves_destination_on_authe
     let ddl = std::fs::read_to_string(&path).unwrap();
     assert!(ddl.contains("CREATE TABLE public.export_auth"));
     assert!(!ddl.contains(EXACT_PASSWORD));
-    use fieldwork_lib::pg_tools::{
+    use taube_lib::pg_tools::{
         BackupContent, BackupFormat, BackupOptions, RestoreOptions, backup, inspect_backup, restore,
     };
     let archive = directory.path().join("auth.dump");

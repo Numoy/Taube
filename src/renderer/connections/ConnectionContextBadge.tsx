@@ -24,7 +24,7 @@ export function ConnectionContextBadge({
         </span>
       )}
       {config.readOnly && (
-        <span className="readonly-badge" title="BirdSQL read-only connection">
+        <span className="readonly-badge" title="Taube read-only connection">
           <LockKeyhole size={11} />
           {!compact && 'Read only'}
         </span>

@@ -1,4 +1,4 @@
-BirdSQL 0.1.17
+Taube 0.1.17
 
 Modernize the workspace with coordinated graphite and soft-white themes, a restrained teal accent, clearer tabs, and more legible toolbars.
 Make Run and wide-layout transaction actions explicit while preserving compact grid density and keyboard workflows.

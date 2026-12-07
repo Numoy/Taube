@@ -632,8 +632,8 @@ export async function menuAction(page: Page, id: string) {
   await page.evaluate(
     (id) =>
       (
-        window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-      ).__fieldworkTest.emitMenuAction(id),
+        window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+      ).__taubeTest.emitMenuAction(id),
     id,
   );
 }

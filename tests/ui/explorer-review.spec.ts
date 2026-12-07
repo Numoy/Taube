@@ -207,8 +207,8 @@ test('editing a connected source target cannot route old session table metadata 
     .poll(async () =>
       page.evaluate(
         () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed.length,
+          (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed
+            .length,
       ),
     )
     .toBe(1);
@@ -230,8 +230,8 @@ test('editing a connected source target cannot route old session table metadata 
   expect(
     await page.evaluate(() =>
       (
-        window as unknown as { __fieldworkTest: { connected: { host: string }[] } }
-      ).__fieldworkTest.connected.map((item) => item.host),
+        window as unknown as { __taubeTest: { connected: { host: string }[] } }
+      ).__taubeTest.connected.map((item) => item.host),
     ),
   ).toEqual(['old.example.test']);
 });

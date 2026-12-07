@@ -118,8 +118,8 @@ test('mouse selection leaves focus on the tree row so arrows and Enter activate 
     .poll(async () =>
       page.evaluate(
         () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed.length,
+          (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed
+            .length,
       ),
     )
     .toBe(1);
@@ -153,8 +153,8 @@ test('column speed search exposes matching cached paths and Escape restores the 
   await expect(table(page)).toHaveCount(0);
   const traffic = await page.evaluate(() => {
     const test = (
-      window as unknown as { __fieldworkTest: { connected: unknown[]; introspected: unknown[] } }
-    ).__fieldworkTest;
+      window as unknown as { __taubeTest: { connected: unknown[]; introspected: unknown[] } }
+    ).__taubeTest;
     return { connected: test.connected.length, introspected: test.introspected.length };
   });
   expect(traffic).toEqual({ connected: 0, introspected: 0 });
@@ -240,7 +240,7 @@ test('Copy Reference uses the selected source, database, schema, table, column, 
   );
   expect(
     await page.evaluate(
-      () => (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied,
+      () => (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied,
     ),
   ).toEqual([
     'Alpha',
@@ -266,22 +266,20 @@ test('native Edit commands copy and find the focused explorer object while leavi
   const sql = await page.getByRole('textbox', { name: 'SQL editor' }).textContent();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(command: string): void } }
-    ).__fieldworkTest.emitMenuAction('edit.copy'),
+      window as unknown as { __taubeTest: { emitMenuAction(command: string): void } }
+    ).__taubeTest.emitMenuAction('edit.copy'),
   );
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe('"public"."customers"."display_name"');
   await page.evaluate(() => {
     const fixture = (
-      window as unknown as { __fieldworkTest: { emitMenuAction(command: string): void } }
-    ).__fieldworkTest;
+      window as unknown as { __taubeTest: { emitMenuAction(command: string): void } }
+    ).__taubeTest;
     fixture.emitMenuAction('edit.cut');
     fixture.emitMenuAction('edit.paste');
     fixture.emitMenuAction('edit.selectAll');
@@ -299,8 +297,8 @@ test('native Find focuses the committed explorer search even when animation fram
   await source(page).click();
   await page.evaluate(() => {
     const fixture = (
-      window as unknown as { __fieldworkTest: { emitMenuAction(command: string): void } }
-    ).__fieldworkTest;
+      window as unknown as { __taubeTest: { emitMenuAction(command: string): void } }
+    ).__taubeTest;
     const requestFrame = window.requestAnimationFrame;
     const frames: FrameRequestCallback[] = [];
     window.requestAnimationFrame = (callback) => {
@@ -320,8 +318,8 @@ test('native Find focuses the committed explorer search even when animation fram
   await table(page).click();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(command: string): void } }
-    ).__fieldworkTest.emitMenuAction('edit.find'),
+      window as unknown as { __taubeTest: { emitMenuAction(command: string): void } }
+    ).__taubeTest.emitMenuAction('edit.find'),
   );
   await expect(search).toBeFocused();
   await expect
@@ -355,8 +353,7 @@ test('schema folder New Table targets that folder schema instead of the source s
   );
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
 });
@@ -383,7 +380,7 @@ test('view settings survive reload and remain separate for different project IDs
   await expect(page.getByRole('toolbar', { name: 'Database Explorer toolbar' })).toHaveCount(0);
   expect(
     await page.evaluate(() =>
-      JSON.parse(localStorage.getItem('birdsql.explorer.view.v1:refinement') ?? '{}'),
+      JSON.parse(localStorage.getItem('taube.explorer.view.v1:refinement') ?? '{}'),
     ),
   ).toEqual({ groups: false, columnTypes: true, toolbar: false, servers: true });
 });
@@ -393,7 +390,7 @@ test('invalid persisted explorer options recover defaults without blocking the w
 }) => {
   await setup(page);
   await page.evaluate(() =>
-    localStorage.setItem('birdsql.explorer.view.v1:refinement', '{broken json'),
+    localStorage.setItem('taube.explorer.view.v1:refinement', '{broken json'),
   );
   await page.reload();
   await expect(source(page)).toBeVisible();

@@ -60,17 +60,17 @@ test('projects isolate data sources, preserve SQL drafts and history, and restor
   await expect(page.getByRole('complementary', { name: 'Files tool window' })).toContainText(
     'Analytics',
   );
-  await page.screenshot({ path: 'BirdSQL-projects.png' });
+  await page.screenshot({ path: 'Taube-projects.png' });
   await switchProject(page, 'Default');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('view.database'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('view.database'),
   );
   await page.getByRole('button', { name: 'Properties for Verification workspace' }).click();
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await page.screenshot({ path: 'BirdSQL-sidebar-projects.png' });
+  await page.screenshot({ path: 'Taube-sidebar-projects.png' });
 });
 
 test('failed save or disconnect keeps the current project and its SQL recoverable', async ({
@@ -82,8 +82,8 @@ test('failed save or disconnect keeps the current project and its SQL recoverabl
   await editorText(page, "SELECT 'keep this draft';");
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailWorkspaceSave(value: boolean): void } }
-    ).__fieldworkTest.setFailWorkspaceSave(true),
+      window as unknown as { __taubeTest: { setFailWorkspaceSave(value: boolean): void } }
+    ).__taubeTest.setFailWorkspaceSave(true),
   );
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Open project Staging', exact: true }).click();
@@ -96,12 +96,12 @@ test('failed save or disconnect keeps the current project and its SQL recoverabl
   await page.evaluate(() => {
     const fixture = (
       window as unknown as {
-        __fieldworkTest: {
+        __taubeTest: {
           setFailWorkspaceSave(value: boolean): void;
           setFailDisconnect(value: boolean): void;
         };
       }
-    ).__fieldworkTest;
+    ).__taubeTest;
     fixture.setFailWorkspaceSave(false);
     fixture.setFailDisconnect(true);
   });
@@ -116,8 +116,8 @@ test('failed save or disconnect keeps the current project and its SQL recoverabl
   await expect(page.getByRole('textbox', { name: 'SQL editor' })).toContainText('keep this draft');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailDisconnect(value: boolean): void } }
-    ).__fieldworkTest.setFailDisconnect(false),
+      window as unknown as { __taubeTest: { setFailDisconnect(value: boolean): void } }
+    ).__taubeTest.setFailDisconnect(false),
   );
   await switchProject(page, 'Staging');
   await switchProject(page, 'Default');
@@ -129,8 +129,8 @@ test('project naming and removal work through the picker and native File actions
 }) => {
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('file.newProject'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('file.newProject'),
   );
   await expect(page.getByRole('dialog', { name: 'New Project', exact: true })).toBeVisible();
   await page.getByLabel('Project name', { exact: true }).fill('Default');
@@ -143,8 +143,8 @@ test('project naming and removal work through the picker and native File actions
   );
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('file.renameProject'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('file.renameProject'),
   );
   await page.getByLabel('Project name', { exact: true }).fill('Reporting');
   await page.getByRole('button', { name: 'Rename', exact: true }).click();
@@ -183,8 +183,8 @@ test('project switches are blocked while SQL executes even when the picker is al
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('run.statement'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('run.statement'),
   );
   await expect(page.getByText('Running your query…', { exact: true })).toBeVisible();
   await expect(
@@ -203,8 +203,8 @@ test('delayed project saves freeze editing and keep the outgoing SQL intact', as
   await editorText(page, "SELECT 'latest outgoing SQL';");
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { holdWorkspaceSaves(): void } }
-    ).__fieldworkTest.holdWorkspaceSaves(),
+      window as unknown as { __taubeTest: { holdWorkspaceSaves(): void } }
+    ).__taubeTest.holdWorkspaceSaves(),
   );
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Open project Other', exact: true }).click();
@@ -213,8 +213,8 @@ test('delayed project saves freeze editing and keep the outgoing SQL intact', as
     .poll(() =>
       page.evaluate(() =>
         (
-          window as unknown as { __fieldworkTest: { pendingSaves(): number } }
-        ).__fieldworkTest.pendingSaves(),
+          window as unknown as { __taubeTest: { pendingSaves(): number } }
+        ).__taubeTest.pendingSaves(),
       ),
     )
     .toBeGreaterThan(0);
@@ -223,8 +223,8 @@ test('delayed project saves freeze editing and keep the outgoing SQL intact', as
   await expect(page.locator('.query-tab')).toHaveCount(1);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { releaseWorkspaceSaves(): void } }
-    ).__fieldworkTest.releaseWorkspaceSaves(),
+      window as unknown as { __taubeTest: { releaseWorkspaceSaves(): void } }
+    ).__taubeTest.releaseWorkspaceSaves(),
   );
   await expect(page.getByRole('button', { name: 'Projects', exact: true })).toContainText('Other');
   await switchProject(page, 'Default');
@@ -240,18 +240,16 @@ test('native close and Quit flush drafts before destruction and failed saves kee
   await page.evaluate(() => {
     const fixture = (
       window as unknown as {
-        __fieldworkTest: { setFailWorkspaceSave(value: boolean): void; emitClose(): void };
+        __taubeTest: { setFailWorkspaceSave(value: boolean): void; emitClose(): void };
       }
-    ).__fieldworkTest;
+    ).__taubeTest;
     fixture.setFailWorkspaceSave(true);
     fixture.emitClose();
   });
   await expect(page.getByRole('alert')).toContainText('Disk is full');
   expect(
     await page.evaluate(() =>
-      (
-        window as unknown as { __fieldworkTest: { getDestroyed(): number } }
-      ).__fieldworkTest.getDestroyed(),
+      (window as unknown as { __taubeTest: { getDestroyed(): number } }).__taubeTest.getDestroyed(),
     ),
   ).toBe(0);
   await expect(page.locator('.workspace-body')).not.toHaveAttribute('inert', '');
@@ -259,13 +257,13 @@ test('native close and Quit flush drafts before destruction and failed saves kee
   await page.evaluate(() => {
     const fixture = (
       window as unknown as {
-        __fieldworkTest: {
+        __taubeTest: {
           setFailWorkspaceSave(value: boolean): void;
           holdWorkspaceSaves(): void;
           emitMenuAction(id: string): void;
         };
       }
-    ).__fieldworkTest;
+    ).__taubeTest;
     fixture.setFailWorkspaceSave(false);
     fixture.holdWorkspaceSaves();
     fixture.emitMenuAction('file.quit');
@@ -275,8 +273,8 @@ test('native close and Quit flush drafts before destruction and failed saves kee
     .poll(() =>
       page.evaluate(() =>
         (
-          window as unknown as { __fieldworkTest: { pendingSaves(): number } }
-        ).__fieldworkTest.pendingSaves(),
+          window as unknown as { __taubeTest: { pendingSaves(): number } }
+        ).__taubeTest.pendingSaves(),
       ),
     )
     .toBeGreaterThan(0);
@@ -284,22 +282,20 @@ test('native close and Quit flush drafts before destruction and failed saves kee
   await expect(page.locator('.query-tab')).toHaveCount(1);
   expect(
     await page.evaluate(() =>
-      (
-        window as unknown as { __fieldworkTest: { getDestroyed(): number } }
-      ).__fieldworkTest.getDestroyed(),
+      (window as unknown as { __taubeTest: { getDestroyed(): number } }).__taubeTest.getDestroyed(),
     ),
   ).toBe(0);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { releaseWorkspaceSaves(): void } }
-    ).__fieldworkTest.releaseWorkspaceSaves(),
+      window as unknown as { __taubeTest: { releaseWorkspaceSaves(): void } }
+    ).__taubeTest.releaseWorkspaceSaves(),
   );
   await expect
     .poll(() =>
       page.evaluate(() =>
         (
-          window as unknown as { __fieldworkTest: { getDestroyed(): number } }
-        ).__fieldworkTest.getDestroyed(),
+          window as unknown as { __taubeTest: { getDestroyed(): number } }
+        ).__taubeTest.getDestroyed(),
       ),
     )
     .toBe(1);
@@ -340,7 +336,7 @@ test('closing the last query leaves an empty workspace through restart and can b
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(page.locator('.query-tab')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'No open query files' })).toBeVisible();
-  await page.screenshot({ path: 'BirdSQL-empty-workspace.png' });
+  await page.screenshot({ path: 'Taube-empty-workspace.png' });
 });
 
 test('project windows preserve separate connections, menus, and simultaneous draft saves', async ({
@@ -386,8 +382,8 @@ test('project windows preserve separate connections, menus, and simultaneous dra
     .toEqual(["SELECT 'latest first window';", "SELECT 'second window';"]);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('file.newQuery'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('file.newQuery'),
   );
   await expect(page.locator('.query-tab')).toHaveCount(2);
   await expect(second.locator('.query-tab')).toHaveCount(1);
@@ -399,22 +395,20 @@ test('project windows preserve separate connections, menus, and simultaneous dra
   await expect(second.getByText('Connected to postgres', { exact: true })).toBeVisible();
   await expect(page.getByText('Connected to postgres', { exact: true })).toBeVisible();
   await second.evaluate(() =>
-    (window as unknown as { __fieldworkTest: { emitClose(): void } }).__fieldworkTest.emitClose(),
+    (window as unknown as { __taubeTest: { emitClose(): void } }).__taubeTest.emitClose(),
   );
   await expect
     .poll(() =>
       second.evaluate(() =>
         (
-          window as unknown as { __fieldworkTest: { getDestroyed(): number } }
-        ).__fieldworkTest.getDestroyed(),
+          window as unknown as { __taubeTest: { getDestroyed(): number } }
+        ).__taubeTest.getDestroyed(),
       ),
     )
     .toBe(1);
   expect(
     await page.evaluate(() =>
-      (
-        window as unknown as { __fieldworkTest: { getDestroyed(): number } }
-      ).__fieldworkTest.getDestroyed(),
+      (window as unknown as { __taubeTest: { getDestroyed(): number } }).__taubeTest.getDestroyed(),
     ),
   ).toBe(0);
   await expect(page.getByText('Connected to postgres', { exact: true })).toBeVisible();
@@ -450,13 +444,13 @@ test('new-project window choice leaves the current project open and Quit waits f
   await editorText(second, "SELECT 'reporting draft';");
   await second.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { holdWorkspaceSaves(): void } }
-    ).__fieldworkTest.holdWorkspaceSaves(),
+      window as unknown as { __taubeTest: { holdWorkspaceSaves(): void } }
+    ).__taubeTest.holdWorkspaceSaves(),
   );
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('file.quit'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('file.quit'),
   );
   await expect(page.locator('.workspace-body')).toHaveAttribute('inert', '');
   await expect(second.locator('.workspace-body')).toHaveAttribute('inert', '');
@@ -464,29 +458,27 @@ test('new-project window choice leaves the current project open and Quit waits f
     .poll(() =>
       second.evaluate(() =>
         (
-          window as unknown as { __fieldworkTest: { pendingSaves(): number } }
-        ).__fieldworkTest.pendingSaves(),
+          window as unknown as { __taubeTest: { pendingSaves(): number } }
+        ).__taubeTest.pendingSaves(),
       ),
     )
     .toBeGreaterThan(0);
   expect(
     await page.evaluate(() =>
-      (
-        window as unknown as { __fieldworkTest: { getDestroyed(): number } }
-      ).__fieldworkTest.getDestroyed(),
+      (window as unknown as { __taubeTest: { getDestroyed(): number } }).__taubeTest.getDestroyed(),
     ),
   ).toBe(0);
   await second.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { releaseWorkspaceSaves(): void } }
-    ).__fieldworkTest.releaseWorkspaceSaves(),
+      window as unknown as { __taubeTest: { releaseWorkspaceSaves(): void } }
+    ).__taubeTest.releaseWorkspaceSaves(),
   );
   await expect
     .poll(() =>
       page.evaluate(() =>
         (
-          window as unknown as { __fieldworkTest: { getDestroyed(): number } }
-        ).__fieldworkTest.getDestroyed(),
+          window as unknown as { __taubeTest: { getDestroyed(): number } }
+        ).__taubeTest.getDestroyed(),
       ),
     )
     .toBe(1);

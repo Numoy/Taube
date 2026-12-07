@@ -1,4 +1,4 @@
-import type { BirdSQLApi } from '../../shared/types';
+import type { TaubeApi } from '../../shared/types';
 
 type DatabaseOperation =
   | 'connect'
@@ -20,5 +20,5 @@ type DatabaseOperation =
   | 'exportResult'
   | 'cancelResultExport';
 
-export type DatabaseSessionApi = Pick<BirdSQLApi, DatabaseOperation>;
-export type ProjectApi = Omit<BirdSQLApi, DatabaseOperation>;
+export type DatabaseSessionApi = Pick<TaubeApi, DatabaseOperation>;
+export type ProjectApi = Omit<TaubeApi, DatabaseOperation>;

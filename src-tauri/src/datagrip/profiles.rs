@@ -39,9 +39,9 @@ pub(crate) fn strip_profiles(sources: Vec<ImportedSource>) -> Result<Vec<Importe
             .is_none_or(|sources| sources.database_password.is_none());
         source.warnings.retain(|warning| {
             warning
-                != "A supplied password is included in this import. BirdSQL saves credentials separately from connection settings."
+                != "A supplied password is included in this import. Taube saves credentials separately from connection settings."
                 && warning != "A supplied password is available for this session only and will not be saved."
-                && warning != "Supplied SSH passwords and passphrases are included in this import. BirdSQL saves credentials separately from connection settings."
+                && warning != "Supplied SSH passwords and passphrases are included in this import. Taube saves credentials separately from connection settings."
                 && warning != "Supplied SSH passwords and passphrases are available for this session only and will not be saved."
         });
         if let Some(position) = positions.get(&source.id) {

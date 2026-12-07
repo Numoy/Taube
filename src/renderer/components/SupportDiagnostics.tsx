@@ -104,7 +104,7 @@ export function SupportDiagnostics({ onClose }: { onClose: () => void }) {
             <>
               <dl>
                 <div>
-                  <dt>BirdSQL</dt>
+                  <dt>Taube</dt>
                   <dd>
                     {report.appVersion} ·{' '}
                     {report.revision?.slice(0, 7) ?? 'Build identity unavailable'}

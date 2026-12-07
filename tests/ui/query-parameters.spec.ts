@@ -4,8 +4,7 @@ import { menuAction } from './gridSupport';
 
 const executed = (page: Page) =>
   page.evaluate(
-    () =>
-      (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+    () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
   );
 const parameters = (page: Page) =>
   page.getByRole('dialog', { name: 'Query parameters', exact: true });

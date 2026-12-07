@@ -1360,40 +1360,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fieldwork"
-version = "0.3.9"
-dependencies = [
- "flate2",
- "futures-util",
- "hmac",
- "llama-cpp-2",
- "native-tls",
- "nix 0.32.0",
- "objc2",
- "objc2-app-kit",
- "postgres-native-tls",
- "reqwest",
- "roxmltree",
- "russh",
- "security-framework",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "tar",
- "tauri",
- "tauri-build",
- "tauri-plugin-clipboard-manager",
- "tauri-plugin-dialog",
- "tauri-plugin-updater",
- "tempfile",
- "tokio",
- "tokio-postgres",
- "url",
- "zip",
-]
-
-[[package]]
 name = "filetime"
 version = "0.2.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4842,6 +4808,40 @@ name = "target-lexicon"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
+
+[[package]]
+name = "taube"
+version = "0.3.9"
+dependencies = [
+ "flate2",
+ "futures-util",
+ "hmac",
+ "llama-cpp-2",
+ "native-tls",
+ "nix 0.32.0",
+ "objc2",
+ "objc2-app-kit",
+ "postgres-native-tls",
+ "reqwest",
+ "roxmltree",
+ "russh",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "tar",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-clipboard-manager",
+ "tauri-plugin-dialog",
+ "tauri-plugin-updater",
+ "tempfile",
+ "tokio",
+ "tokio-postgres",
+ "url",
+ "zip",
+]
 
 [[package]]
 name = "tauri"

@@ -1,6 +1,6 @@
 mod support;
-use fieldwork_lib::ddl_export::{DdlExportOptions, DdlScope, export};
 use support::PostgresFixture;
+use taube_lib::ddl_export::{DdlExportOptions, DdlScope, export};
 
 fn options(scope: DdlScope) -> DdlExportOptions {
     DdlExportOptions {
@@ -21,7 +21,7 @@ async fn database_ddl_restores_dependencies_and_structure_without_data_or_pendin
     let (mut source, service) = PostgresFixture::start().await;
     service.disconnect().await.unwrap();
     let ca = source.enable_tls();
-    source.config.tls = fieldwork_lib::database::TlsMode::VerifyCa;
+    source.config.tls = taube_lib::database::TlsMode::VerifyCa;
     source.config.ssl_root_cert = Some(ca.to_string_lossy().into_owned());
     service.connect(source.config.clone()).await.unwrap();
     service.execute("CREATE SCHEMA birds; CREATE TYPE birds.mood AS ENUM ('happy','sad'); CREATE TABLE birds.parents(id integer PRIMARY KEY); CREATE TABLE birds.children(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, parent_id integer REFERENCES birds.parents(id), mood birds.mood DEFAULT 'happy', title text NOT NULL, CONSTRAINT positive CHECK(id>0)); CREATE INDEX child_title ON birds.children(title); CREATE VIEW birds.names AS SELECT title FROM birds.children; CREATE FUNCTION birds.touch() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN NEW.title=upper(NEW.title); RETURN NEW; END'; CREATE TRIGGER child_touch BEFORE INSERT ON birds.children FOR EACH ROW EXECUTE FUNCTION birds.touch(); ALTER TABLE birds.children ENABLE ROW LEVEL SECURITY; CREATE POLICY read_birds ON birds.children FOR SELECT USING (true); COMMENT ON TABLE birds.children IS 'bird definitions'; GRANT SELECT ON birds.children TO PUBLIC; INSERT INTO birds.children(title) VALUES ('secret row')".into()).await.unwrap();
@@ -113,7 +113,7 @@ async fn database_ddl_restores_dependencies_and_structure_without_data_or_pendin
         .await
         .unwrap();
     let ddl = std::fs::read_to_string(&destination).unwrap();
-    assert!(ddl.contains("OWNER TO fieldwork_test"));
+    assert!(ddl.contains("OWNER TO taube_test"));
     assert!(ddl.contains("GRANT SELECT ON TABLE birds.children TO PUBLIC"));
 }
 

@@ -8,7 +8,7 @@ export default defineConfig({
   base: './',
   plugins: [
     react(),
-    ...(process.env.BIRDSQL_COVERAGE === '1'
+    ...(process.env.TAUBE_COVERAGE === '1'
       ? [
           istanbul({
             cwd: process.cwd(),
@@ -19,7 +19,7 @@ export default defineConfig({
       : []),
   ],
   define: {
-    __BIRDSQL_BUILD__: JSON.stringify(readBuildInfo(process.cwd(), { allowSourceArchive: true })),
+    __TAUBE_BUILD__: JSON.stringify(readBuildInfo(process.cwd(), { allowSourceArchive: true })),
   },
   build: {
     outDir: resolve('dist/renderer'),

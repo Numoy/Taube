@@ -5,7 +5,7 @@ interface AssistantHost {
   __TAURI_INTERNALS__: {
     invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
   };
-  __fieldworkTest: {
+  __taubeTest: {
     assistantRequests: { request: QueryAssistantRequest }[];
     executed: string[];
     setAssistantReady(): void;
@@ -18,7 +18,7 @@ interface AssistantHost {
 async function openAction(page: Parameters<typeof editorText>[0], mode: AssistantMode) {
   await page.evaluate(
     (mode) =>
-      (window as unknown as AssistantHost).__fieldworkTest.emitMenuAction(
+      (window as unknown as AssistantHost).__taubeTest.emitMenuAction(
         mode === 'generate' ? 'query.assistant' : `query.${mode}`,
       ),
     mode,
@@ -35,7 +35,7 @@ test('modify a captured SQL selection with independent changes and no execution'
   await editorText(page, full, full.indexOf(sql) + sql.length);
   for (let i = 0; i < sql.length; i++) await page.keyboard.press('Shift+ArrowLeft');
   await page.evaluate(() => {
-    const test = (window as unknown as AssistantHost).__fieldworkTest;
+    const test = (window as unknown as AssistantHost).__taubeTest;
     test.setAssistantReady();
     test.holdAssistant();
   });
@@ -45,17 +45,17 @@ test('modify a captured SQL selection with independent changes and no execution'
   await expect
     .poll(() =>
       page.evaluate(
-        () => (window as unknown as AssistantHost).__fieldworkTest.assistantRequests.length,
+        () => (window as unknown as AssistantHost).__taubeTest.assistantRequests.length,
       ),
     )
     .toBe(1);
   expect(
     await page.evaluate(
-      () => (window as unknown as AssistantHost).__fieldworkTest.assistantRequests[0].request,
+      () => (window as unknown as AssistantHost).__taubeTest.assistantRequests[0].request,
     ),
   ).toMatchObject({ mode: 'modify', currentSql: sql });
   await page.evaluate(() =>
-    (window as unknown as AssistantHost).__fieldworkTest.releaseAssistant(
+    (window as unknown as AssistantHost).__taubeTest.releaseAssistant(
       'SELECT display_name\nFROM public.customers\nORDER BY display_name;',
     ),
   );
@@ -78,7 +78,7 @@ test('modify a captured SQL selection with independent changes and no execution'
     '-- keep suffix',
   ]);
   expect(
-    await page.evaluate(() => (window as unknown as AssistantHost).__fieldworkTest.executed),
+    await page.evaluate(() => (window as unknown as AssistantHost).__taubeTest.executed),
   ).toEqual([]);
 });
 
@@ -87,9 +87,7 @@ test('an assistant replacement refuses a changed document and keeps a new-consol
 }) => {
   await connect(page);
   await editorText(page, 'SELECT id FROM public.customers;');
-  await page.evaluate(() =>
-    (window as unknown as AssistantHost).__fieldworkTest.setAssistantReady(),
-  );
+  await page.evaluate(() => (window as unknown as AssistantHost).__taubeTest.setAssistantReady());
   const dialog = await openAction(page, 'modify');
   await dialog.getByLabel('Query request').fill('Select display names instead.');
   await dialog.getByRole('button', { name: 'Suggest Changes', exact: true }).click();
@@ -123,7 +121,7 @@ test('explanations render as text with no SQL preview, replacement, or execution
   await editorText(page, 'SELECT 1;');
   await page.evaluate(() => {
     const host = window as unknown as AssistantHost;
-    host.__fieldworkTest.setAssistantReady();
+    host.__taubeTest.setAssistantReady();
     const original = host.__TAURI_INTERNALS__.invoke;
     host.__TAURI_INTERNALS__.invoke = async (command, args) => {
       const response = await original(command, args);
@@ -149,7 +147,7 @@ test('explanations render as text with no SQL preview, replacement, or execution
   await expect(dialog.getByRole('button', { name: 'Open in New Console' })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Apply Selected Changes' })).toHaveCount(0);
   expect(
-    await page.evaluate(() => (window as unknown as AssistantHost).__fieldworkTest.executed),
+    await page.evaluate(() => (window as unknown as AssistantHost).__taubeTest.executed),
   ).toEqual([]);
 });
 
@@ -159,7 +157,7 @@ test('fixing a database error includes only the captured redacted diagnostic and
   await connect(page);
   await page.evaluate(() => {
     const host = window as unknown as AssistantHost;
-    host.__fieldworkTest.setAssistantReady();
+    host.__taubeTest.setAssistantReady();
     const original = host.__TAURI_INTERNALS__.invoke;
     host.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === 'execute_query')
@@ -186,7 +184,7 @@ test('fixing a database error includes only the captured redacted diagnostic and
     'SELECT display_name FROM public.customers;',
   );
   const request = await page.evaluate(
-    () => (window as unknown as AssistantHost).__fieldworkTest.assistantRequests.at(-1)!.request,
+    () => (window as unknown as AssistantHost).__taubeTest.assistantRequests.at(-1)!.request,
   );
   expect(request).toMatchObject({
     mode: 'fix',
@@ -205,14 +203,14 @@ test('fixing a database error includes only the captured redacted diagnostic and
     'SELECT display_name FROM public.customers;',
   );
   expect(
-    await page.evaluate(() => (window as unknown as AssistantHost).__fieldworkTest.executed),
+    await page.evaluate(() => (window as unknown as AssistantHost).__taubeTest.executed),
   ).toEqual([]);
 });
 
 test('model downloads continue in Services after the assistant closes and remain cancellable', async ({
   page,
 }) => {
-  await page.evaluate(() => (window as unknown as AssistantHost).__fieldworkTest.holdAssistant());
+  await page.evaluate(() => (window as unknown as AssistantHost).__taubeTest.holdAssistant());
   const dialog = await openAction(page, 'generate');
   await dialog.getByRole('button', { name: 'Download Model', exact: true }).click();
   await expect(dialog.getByRole('progressbar', { name: 'Model download progress' })).toBeVisible();
@@ -222,14 +220,14 @@ test('model downloads continue in Services after the assistant closes and remain
   await expect(activity.getByRole('listitem')).toHaveAttribute('aria-label', /Download.*running$/);
   expect(
     await page.evaluate(() =>
-      (window as unknown as AssistantHost).__fieldworkTest.getAssistantCancels(),
+      (window as unknown as AssistantHost).__taubeTest.getAssistantCancels(),
     ),
   ).toBe(0);
   await activity.getByRole('button', { name: /Cancel Download/ }).click();
   await expect(activity.getByRole('listitem')).toHaveAttribute('aria-label', /canceled$/);
   expect(
     await page.evaluate(() =>
-      (window as unknown as AssistantHost).__fieldworkTest.getAssistantCancels(),
+      (window as unknown as AssistantHost).__taubeTest.getAssistantCancels(),
     ),
   ).toBe(1);
 });
@@ -237,13 +235,11 @@ test('model downloads continue in Services after the assistant closes and remain
 test('a completed background model download retains verification outcome and enables reopening the model', async ({
   page,
 }) => {
-  await page.evaluate(() => (window as unknown as AssistantHost).__fieldworkTest.holdAssistant());
+  await page.evaluate(() => (window as unknown as AssistantHost).__taubeTest.holdAssistant());
   const dialog = await openAction(page, 'generate');
   await dialog.getByRole('button', { name: 'Download Model', exact: true }).click();
   await dialog.getByRole('button', { name: 'Run in background', exact: true }).click();
-  await page.evaluate(() =>
-    (window as unknown as AssistantHost).__fieldworkTest.releaseAssistant(),
-  );
+  await page.evaluate(() => (window as unknown as AssistantHost).__taubeTest.releaseAssistant());
   const activity = page.getByRole('list', { name: 'Background activity', exact: true });
   await expect(activity.getByRole('listitem')).toHaveAttribute('aria-label', /completed$/);
   await expect(activity).toContainText('Model downloaded and verified. Available offline.');
@@ -251,7 +247,7 @@ test('a completed background model download retains verification outcome and ena
   await expect(dialog).toContainText('Available offline');
   expect(
     await page.evaluate(() =>
-      (window as unknown as AssistantHost).__fieldworkTest.getAssistantCancels(),
+      (window as unknown as AssistantHost).__taubeTest.getAssistantCancels(),
     ),
   ).toBe(0);
 });

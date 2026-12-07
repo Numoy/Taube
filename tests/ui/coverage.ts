@@ -7,8 +7,8 @@ type Counts = Pick<FileCoverageData, 'path' | 's' | 'f' | 'b'>;
 type Snapshot = Record<string, FileCoverageData | Counts>;
 type CoverageWindow = Window & {
   __coverage__?: Record<string, FileCoverageData>;
-  collectBirdSqlCoverage(snapshot: string): Promise<void>;
-  flushBirdSqlCoverage?(): Promise<void>;
+  collectTaubeCoverage(snapshot: string): Promise<void>;
+  flushTaubeCoverage?(): Promise<void>;
 };
 
 export const test = base.extend<
@@ -30,8 +30,8 @@ export const test = base.extend<
     { scope: 'worker' },
   ],
   context: async ({ context, workerCoverage }, use) => {
-    if (process.env.BIRDSQL_COVERAGE !== '1') return use(context);
-    await context.exposeBinding('collectBirdSqlCoverage', (_, payload: string) => {
+    if (process.env.TAUBE_COVERAGE !== '1') return use(context);
+    await context.exposeBinding('collectTaubeCoverage', (_, payload: string) => {
       const snapshot: Snapshot = JSON.parse(payload);
       for (const [path, next] of Object.entries(snapshot)) {
         const saved = workerCoverage.get(path);
@@ -53,17 +53,17 @@ export const test = base.extend<
         const host = window as unknown as CoverageWindow;
         const known = new Set(knownFiles);
         let flushed = false;
-        host.flushBirdSqlCoverage = async () => {
+        host.flushTaubeCoverage = async () => {
           if (flushed || !host.__coverage__) return;
           flushed = true;
           const snapshot: Snapshot = {};
           for (const [path, file] of Object.entries(host.__coverage__)) {
             snapshot[path] = known.has(path) ? { path, s: file.s, f: file.f, b: file.b } : file;
           }
-          await host.collectBirdSqlCoverage(JSON.stringify(snapshot));
+          await host.collectTaubeCoverage(JSON.stringify(snapshot));
         };
         window.addEventListener('pagehide', () => {
-          void host.flushBirdSqlCoverage?.();
+          void host.flushTaubeCoverage?.();
         });
       },
       [...workerCoverage.keys()],
@@ -74,7 +74,7 @@ export const test = base.extend<
       for (const page of context.pages()) {
         if (!page.isClosed()) {
           await page
-            .evaluate(() => (window as unknown as CoverageWindow).flushBirdSqlCoverage?.())
+            .evaluate(() => (window as unknown as CoverageWindow).flushTaubeCoverage?.())
             .catch(() => undefined);
         }
       }

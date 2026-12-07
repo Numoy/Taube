@@ -18,8 +18,8 @@ pub struct PortableProject {
 }
 
 pub fn sanitize(mut package: PortableProject) -> Result<PortableProject, String> {
-    if package.format != "birdsql-project" || package.version != 1 {
-        return Err("This BirdSQL project format is not supported.".into());
+    if package.format != "taube-project" || package.version != 1 {
+        return Err("This Taube project format is not supported.".into());
     }
     let mut source_ids = BTreeSet::new();
     for source in &package.project.profiles {
@@ -114,7 +114,7 @@ pub fn read(path: &Path) -> Result<PortableProject, String> {
         .map_err(|_| "The project file could not be inspected.")?
         .is_file()
     {
-        return Err("Choose a BirdSQL project file.".into());
+        return Err("Choose a Taube project file.".into());
     }
     let mut bytes = Vec::new();
     file.take(PACKAGE_LIMIT as u64 + 1)
@@ -123,15 +123,13 @@ pub fn read(path: &Path) -> Result<PortableProject, String> {
     if bytes.len() > PACKAGE_LIMIT {
         return Err("Portable projects must be 32 MiB or smaller.".into());
     }
-    sanitize(
-        serde_json::from_slice(&bytes).map_err(|_| "This is not a valid BirdSQL project file.")?,
-    )
+    sanitize(serde_json::from_slice(&bytes).map_err(|_| "This is not a valid Taube project file.")?)
 }
 
 pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let parent = path.parent().ok_or("Choose a project destination.")?;
     let mut file = tempfile::Builder::new()
-        .prefix(".birdsql-project-")
+        .prefix(".taube-project-")
         .tempfile_in(parent)
         .map_err(|_| "The project destination could not be created.")?;
     file.write_all(bytes)
@@ -151,7 +149,7 @@ mod tests {
 
     fn package() -> PortableProject {
         serde_json::from_value(serde_json::json!({
-            "format":"birdsql-project","version":1,
+            "format":"taube-project","version":1,
             "project":{"id":"project","name":"Portable","profiles":[{
                 "id":"source","config":{"name":"Local","host":"localhost","port":5432,"database":"postgres","user":"tester","password":"database-secret","tls":"disable"},
                 "sourcePath":"/private/settings.xml","sourceId":"datagrip-id","warnings":[],"requiresPassword":true
@@ -173,7 +171,7 @@ mod tests {
     #[test]
     fn round_trip_is_atomic_and_rejects_unknown_versions() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("project.birdsql");
+        let path = directory.path().join("project.taube");
         write(&path, &encode(package()).unwrap()).unwrap();
         assert_eq!(read(&path).unwrap().project.name, "Portable");
         let mut invalid = package();
@@ -255,7 +253,7 @@ mod tests {
         oversized.project.tabs[0].sql = "x".repeat(2 * 1024 * 1024 + 1);
         assert!(encode(oversized).err().unwrap().contains("2 MiB"));
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("project.birdsql");
+        let path = directory.path().join("project.taube");
         let mut bytes = encode(package()).unwrap();
         bytes.truncate(bytes.len() - 1);
         fs::write(&path, bytes).unwrap();

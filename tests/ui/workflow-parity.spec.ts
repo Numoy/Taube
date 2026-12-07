@@ -97,16 +97,14 @@ test('executes current statement, selection and all without duplicate native sho
   await expect(chooser).toBeVisible();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('run.statement'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('run.statement'),
   );
   await chooser.getByRole('option', { name: /^Enclosing statement/ }).click();
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed,
+        () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
       ),
     )
     .toEqual(['SELECT 1;']);
@@ -114,8 +112,8 @@ test('executes current statement, selection and all without duplicate native sho
     .poll(() =>
       page.evaluate(
         () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed.length,
+          (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed
+            .length,
       ),
     )
     .toBe(1);
@@ -123,9 +121,7 @@ test('executes current statement, selection and all without duplicate native sho
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (
-          window as unknown as { __fieldworkTest: { executed: string[] } }
-        ).__fieldworkTest.executed.at(-1),
+        (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed.at(-1),
       ),
     )
     .toBe(sql);
@@ -135,8 +131,8 @@ test('executes current statement, selection and all without duplicate native sho
     .poll(() =>
       page.evaluate(
         () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed.length,
+          (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed
+            .length,
       ),
     )
     .toBe(3);
@@ -185,8 +181,8 @@ test('removing the active data source disconnects it and failure leaves its sett
   await chooseExplorerEntry(page, 'Data Sources…');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailDisconnect(value: boolean): void } }
-    ).__fieldworkTest.setFailDisconnect(true),
+      window as unknown as { __taubeTest: { setFailDisconnect(value: boolean): void } }
+    ).__taubeTest.setFailDisconnect(true),
   );
   await page.getByRole('button', { name: 'Remove saved data source', exact: true }).click();
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
@@ -195,8 +191,8 @@ test('removing the active data source disconnects it and failure leaves its sett
   await expect(page.getByText('Connected to postgres', { exact: true })).toBeVisible();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailDisconnect(value: boolean): void } }
-    ).__fieldworkTest.setFailDisconnect(false),
+      window as unknown as { __taubeTest: { setFailDisconnect(value: boolean): void } }
+    ).__taubeTest.setFailDisconnect(false),
   );
   await page.getByRole('button', { name: 'Remove saved data source', exact: true }).click();
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
@@ -206,8 +202,8 @@ test('removing the active data source disconnects it and failure leaves its sett
     .poll(() =>
       page.evaluate(() =>
         (
-          window as unknown as { __fieldworkTest: { getDisconnects(): number } }
-        ).__fieldworkTest.getDisconnects(),
+          window as unknown as { __taubeTest: { getDisconnects(): number } }
+        ).__taubeTest.getDisconnects(),
       ),
     )
     .toBe(1);
@@ -236,8 +232,8 @@ test('comment keyboard and native events toggle once while repeated keyboard inp
   await page.keyboard.press('Meta+/');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('code.toggleComment'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('code.toggleComment'),
   );
   await expect(page.getByRole('textbox', { name: 'SQL editor' })).toHaveText('-- SELECT 12;');
   await page.keyboard.press('Meta+/');
@@ -253,8 +249,8 @@ test('format, find, replace and completion use the shared native shortcut dispat
   await page.keyboard.press('Meta+Alt+L');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('code.format'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('code.format'),
   );
   await expect(page.getByRole('textbox', { name: 'SQL editor' })).toContainText('SELECT');
   await page.keyboard.press('Meta+Z');
@@ -262,15 +258,15 @@ test('format, find, replace and completion use the shared native shortcut dispat
   await page.keyboard.press('Meta+F');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('edit.find'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('edit.find'),
   );
   await expect(page.locator('.cm-search input[name="search"]')).toBeFocused();
   await page.keyboard.press('Meta+Alt+F');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('edit.replace'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('edit.replace'),
   );
   await expect(page.locator('.cm-search input[name="replace"]')).toBeFocused();
   await page.keyboard.press('Escape');
@@ -278,8 +274,8 @@ test('format, find, replace and completion use the shared native shortcut dispat
   await page.keyboard.press('Control+Space');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('code.complete'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('code.complete'),
   );
   await expect(page.locator('.cm-tooltip-autocomplete')).toBeVisible();
   await page
@@ -304,9 +300,7 @@ test('Explain rejects multiple statements and existing ANALYZE instead of sendin
     await expect(page.locator('.status-error')).toBeVisible();
     expect(
       await page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed,
+        () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
       ),
     ).toEqual([]);
     await expect(
@@ -322,9 +316,7 @@ test('Explain rejects multiple statements and existing ANALYZE instead of sendin
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed,
+        () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
       ),
     )
     .toEqual([`EXPLAIN (FORMAT JSON) ${selectedSql}`]);

@@ -1,4 +1,4 @@
-export const preferencesKey = 'birdsql-preferences';
+export const preferencesKey = 'taube-preferences';
 export interface Preferences {
   theme: 'dark' | 'light';
   editorFontSize: number;
@@ -43,7 +43,7 @@ export function normalizePreferences(
 }
 export function readPreferences(storage: Pick<Storage, 'getItem'>): Preferences {
   try {
-    const legacyTheme = storage.getItem('fieldwork-theme');
+    const legacyTheme = storage.getItem('taube-theme');
     const fallback = {
       ...defaultPreferences,
       theme: legacyTheme === 'light' ? ('light' as const) : ('dark' as const),

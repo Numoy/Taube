@@ -84,7 +84,7 @@ fn report(
 ) -> Diagnostics {
     let known_models = assistant::catalog();
     Diagnostics {
-        format: "birdsql-diagnostics",
+        format: "taube-diagnostics",
         version: 1,
         app_version: env!("CARGO_PKG_VERSION"),
         revision: identity.as_ref().map(|value| value.revision.clone()),
@@ -95,7 +95,7 @@ fn report(
         } else {
             "release"
         },
-        credential_storage: if cfg!(birdsql_credential_broker) {
+        credential_storage: if cfg!(taube_credential_broker) {
             "signed-helper"
         } else if cfg!(debug_assertions) {
             "development-keychain"
@@ -130,7 +130,7 @@ fn report(
 
 async fn collect(app: &tauri::AppHandle) -> Diagnostics {
     let identity = app.path().resource_dir().ok().and_then(|directory| {
-        let file = std::fs::File::open(directory.join("BirdSQL-build.json")).ok()?;
+        let file = std::fs::File::open(directory.join("Taube-build.json")).ok()?;
         let mut bytes = Vec::new();
         file.take(4097).read_to_end(&mut bytes).ok()?;
         build_identity(&bytes)
@@ -157,7 +157,7 @@ async fn collect(app: &tauri::AppHandle) -> Diagnostics {
 fn write(path: &Path, report: &Diagnostics) -> Result<(), String> {
     let parent = path.parent().ok_or("Choose a report destination.")?;
     let mut file = tempfile::Builder::new()
-        .prefix(".birdsql-diagnostics-")
+        .prefix(".taube-diagnostics-")
         .tempfile_in(parent)
         .map_err(|_| "The diagnostic report could not be created.")?;
     serde_json::to_writer_pretty(&mut file, report)
@@ -184,8 +184,8 @@ pub async fn export_support_diagnostics(app: tauri::AppHandle) -> Result<bool, S
         chooser
             .dialog()
             .file()
-            .set_title("Save BirdSQL diagnostic report")
-            .set_file_name("BirdSQL-diagnostics.json")
+            .set_title("Save Taube diagnostic report")
+            .set_file_name("Taube-diagnostics.json")
             .add_filter("Diagnostic report", &["json"])
             .blocking_save_file()
     })
@@ -281,7 +281,7 @@ mod tests {
         write(&target, &snapshot).unwrap();
         let parsed: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&target).unwrap()).unwrap();
-        assert_eq!(parsed["format"], "birdsql-diagnostics");
+        assert_eq!(parsed["format"], "taube-diagnostics");
         assert_eq!(parsed.as_object().unwrap().len(), 15);
         #[cfg(unix)]
         {

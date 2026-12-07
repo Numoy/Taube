@@ -28,14 +28,14 @@ const options = { version: '1.2.3', minimumMacOS: '12.0' };
 type Mutation = 'none' | 'staging' | 'mounted' | 'source';
 
 function setup(mutation: Mutation) {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-dmg-layout-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-dmg-layout-'));
   roots.push(root);
-  const app = join(root, 'BirdSQL.app'),
+  const app = join(root, 'Taube.app'),
     target = join(root, 'installer.dmg');
-  const executable = 'Contents/MacOS/fieldwork';
+  const executable = 'Contents/MacOS/taube';
   mkdirSync(join(app, 'Contents/MacOS'), { recursive: true });
   writeFileSync(join(app, executable), 'Fixture application', { mode: 0o755 });
-  symlinkSync('fieldwork', join(app, 'Contents/MacOS/relative-alias'));
+  symlinkSync('taube', join(app, 'Contents/MacOS/relative-alias'));
   let stagedApp = '';
   run.mockImplementation((command, args) => {
     if (command === '/usr/bin/ditto') {
@@ -45,14 +45,14 @@ function setup(mutation: Mutation) {
         writeFileSync(join(stagedApp, executable), 'changed staging copy');
     } else if (command === '/usr/bin/hdiutil' && args[0] === 'attach') {
       const mount = args[args.indexOf('-mountpoint') + 1];
-      cpSync(stagedApp, join(mount, 'BirdSQL.app'), { recursive: true, verbatimSymlinks: true });
+      cpSync(stagedApp, join(mount, 'Taube.app'), { recursive: true, verbatimSymlinks: true });
       symlinkSync('/Applications', join(mount, 'Applications'));
       mkdirSync(join(mount, '.background'));
       writeFileSync(join(mount, '.DS_Store'), '0000Bud1 Finder layout fixture');
       writeFileSync(join(mount, '.background/background.tiff'), 'background fixture');
       writeFileSync(join(mount, '.VolumeIcon.icns'), 'volume icon fixture');
       if (mutation === 'mounted')
-        writeFileSync(join(mount, 'BirdSQL.app', executable), 'changed mounted copy');
+        writeFileSync(join(mount, 'Taube.app', executable), 'changed mounted copy');
     } else if (command === '/usr/bin/hdiutil' && args[0] === 'detach') {
       if (mutation === 'source') writeFileSync(join(app, executable), 'changed source');
     } else if (command !== '/usr/bin/codesign' || args[0] !== '--verify') {
@@ -91,7 +91,7 @@ describe('installer bundle integrity', () => {
       ['/usr/bin/hdiutil', 'detach'],
     ]);
     expect(readFileSync(target, 'utf8')).toBe('simulated disk image');
-    expect(readdirSync(root).sort()).toEqual(['BirdSQL.app', 'installer.dmg']);
+    expect(readdirSync(root).sort()).toEqual(['Taube.app', 'installer.dmg']);
   });
 
   it.each([
@@ -104,7 +104,7 @@ describe('installer bundle integrity', () => {
       const { root, app, target } = setup(mutation);
       await expect(createBrandedDmg(process.cwd(), app, target, options)).rejects.toThrow(message);
       expect(existsSync(target)).toBe(false);
-      expect(readdirSync(root)).toEqual(['BirdSQL.app']);
+      expect(readdirSync(root)).toEqual(['Taube.app']);
     },
   );
 });

@@ -1,15 +1,15 @@
 import type { WorkspaceState } from '../../shared/types';
 
-export const gettingStartedKey = 'birdsql-getting-started';
+export const gettingStartedKey = 'taube-getting-started';
 const existingPreferenceKeys = [
-  'birdsql-preferences',
-  'fieldwork-theme',
-  'birdsql-ai-width',
-  'birdsql-ai-panel',
-  'birdsql-ai-provider',
-  'birdsql-local-model',
-  'birdsql-ai-inline',
-  'birdsql-auto-updates',
+  'taube-preferences',
+  'taube-theme',
+  'taube-ai-width',
+  'taube-ai-panel',
+  'taube-ai-provider',
+  'taube-local-model',
+  'taube-ai-inline',
+  'taube-auto-updates',
 ];
 
 export function gettingStartedEligible(storage: Pick<Storage, 'getItem'>): boolean {

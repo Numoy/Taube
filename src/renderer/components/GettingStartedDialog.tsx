@@ -29,7 +29,7 @@ export function GettingStarted({
       >
         <header className="getting-started-header">
           <div>
-            <h2 id="getting-started-title">Get started with BirdSQL</h2>
+            <h2 id="getting-started-title">Get started with Taube</h2>
             <p id="getting-started-description">
               Connect to PostgreSQL, then explore tables and write SQL.
             </p>

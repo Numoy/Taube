@@ -1,4 +1,4 @@
-BirdSQL 0.3.0
+Taube 0.3.0
 
 - Automatic SQL suggestions while typing, with Tab acceptance, Escape dismissal and one-step undo.
 - A resizable AI chat beside the query, captured selection/schema context and streamed responses.

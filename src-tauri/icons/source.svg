@@ -1,11 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <defs><filter id="shadow" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse"><feDropShadow dx="0" dy="18" stdDeviation="19" flood-color="#091F26" flood-opacity=".25"/></filter></defs>
+  <defs>
+    <filter id="shadow" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="18" stdDeviation="19" flood-color="#091F26" flood-opacity=".25"/>
+    </filter>
+  </defs>
   <rect x="96" y="96" width="832" height="832" rx="190" fill="#19434D" filter="url(#shadow)"/>
   <rect x="97" y="97" width="830" height="830" rx="189" fill="none" stroke="#75B9B5" stroke-opacity=".2" stroke-width="2"/>
-  <g transform="translate(-20 9)">
-    <path d="m281 650 139-159c-7-108 70-192 172-192 73 0 133 40 157 102l76 35-85 24c-21 114-117 182-236 170l-114 99 17-131Z" fill="#E5FFF5"/>
-    <path d="m740 401 85 35-85 24Z" fill="#7EDCC5"/>
-    <circle cx="662" cy="386" r="13" fill="#19434D"/>
-    <path d="M470 443h153a15 15 0 0 1 0 30H457a74 74 0 0 1 13-30Zm-24 67h129a15 15 0 0 1 0 30H455a95 95 0 0 1-9-30Zm28 65h61a15 15 0 0 1 0 30h-33a96 96 0 0 1-28-30Z" fill="#19434D"/>
+  <g transform="translate(-8 10)">
+    <g transform="translate(682 353) rotate(18)">
+      <path fill-rule="evenodd" d="M22-30a30 30 0 1 0 0 60 30 30 0 0 0 0-60Zm0 17a13 13 0 1 1 0 26 13 13 0 0 1 0-26Z" fill="#7EDCC5"/>
+      <rect x="46" y="-8" width="78" height="16" rx="6" fill="#7EDCC5"/>
+      <rect x="82" y="3" width="14" height="26" rx="4" fill="#7EDCC5"/>
+      <rect x="104" y="3" width="14" height="20" rx="4" fill="#7EDCC5"/>
+    </g>
+    <path d="M566 266c44 0 80 31 85 74l48 16-47 21c1 27 24 58 24 104 0 106-84 185-204 185-35 0-68-7-96-20l-92 84 16-74-74 28 118-138c36-42 98-85 130-124 17-20 22-38 18-59-6-29 22-97 74-97Z" fill="#E5FFF5"/>
+    <circle cx="598" cy="330" r="14" fill="#19434D"/>
+    <path d="M466 454h136a15 15 0 0 1 0 30H466a15 15 0 0 1 0-30Zm-42 62h150a15 15 0 0 1 0 30H424a15 15 0 0 1 0-30Zm18 62h92a15 15 0 0 1 0 30h-92a15 15 0 0 1 0-30Z" fill="#19434D"/>
   </g>
 </svg>

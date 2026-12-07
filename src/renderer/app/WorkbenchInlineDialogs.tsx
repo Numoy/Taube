@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import birdsqlMark from '../assets/birdsql-mark.svg';
+import taubeMark from '../assets/taube-mark.svg';
 import { version as appVersion } from '../../../package.json';
 import { buildInfo } from '../buildInfo';
 import { useDialogFocus } from '../components/useDialogFocus';
@@ -143,14 +143,14 @@ export function AboutDialog({ onClose }: { onClose(): void }) {
         className="confirm-dialog getting-started"
         role="dialog"
         aria-modal="true"
-        aria-label="About BirdSQL"
+        aria-label="About Taube"
       >
         <button className="icon-button about-close" aria-label="Close about" onClick={onClose}>
           <X size={16} />
         </button>
         <div className="about-brand">
-          <img src={birdsqlMark} alt="" />
-          <h2>BirdSQL</h2>
+          <img src={taubeMark} alt="" />
+          <h2>Taube</h2>
         </div>
         <p>
           A PostgreSQL desktop workspace with Rust, SSH tunnels, and schema-aware SQL completion.

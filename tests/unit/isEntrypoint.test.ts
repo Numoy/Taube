@@ -15,7 +15,7 @@ afterEach(() => {
 
 describe('isEntrypoint', () => {
   it('resolves symlinks and ignores missing or non-matching paths', () => {
-    const root = mkdtempSync(join(tmpdir(), 'birdsql-entrypoint-'));
+    const root = mkdtempSync(join(tmpdir(), 'taube-entrypoint-'));
     roots.push(root);
     const target = join(root, 'script.mjs');
     const link = join(root, 'linked.mjs');

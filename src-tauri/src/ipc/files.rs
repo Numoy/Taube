@@ -244,16 +244,16 @@ fn choose_workspace_file<R: Runtime>(
         ),
         WorkspaceDialog::ExportProject => (
             picker
-                .set_title("Export BirdSQL project")
-                .set_file_name("project.birdsql")
-                .add_filter("BirdSQL project", &["birdsql"])
+                .set_title("Export Taube project")
+                .set_file_name("project.taube")
+                .add_filter("Taube project", &["taube"])
                 .blocking_save_file(),
             "The project destination is unavailable.",
         ),
         WorkspaceDialog::ImportProject => (
             picker
-                .set_title("Import BirdSQL project")
-                .add_filter("BirdSQL project", &["birdsql", "json"])
+                .set_title("Import Taube project")
+                .add_filter("Taube project", &["taube", "json"])
                 .blocking_pick_file(),
             "The project file is unavailable.",
         ),

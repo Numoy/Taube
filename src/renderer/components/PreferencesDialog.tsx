@@ -43,7 +43,7 @@ export function PreferencesDialog({
         <header>
           <div>
             <h2>Preferences</h2>
-            <p>Personalize BirdSQL across projects and windows.</p>
+            <p>Personalize Taube across projects and windows.</p>
           </div>
           <button className="icon-button" aria-label="Close preferences" onClick={onClose}>
             <X size={17} />

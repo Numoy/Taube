@@ -1,14 +1,14 @@
 #[path = "datagrip/ssh.rs"]
 mod ssh;
 
-use fieldwork_lib::database::TlsMode;
-use fieldwork_lib::datagrip::{
+use std::fs;
+use std::io::Write;
+use taube_lib::database::TlsMode;
+use taube_lib::datagrip::{
     SshCredentialReference, SshImportState, credential_source, credential_source_with_home,
     discover_datagrip_in, import_file, import_file_with_home, load_profiles, parse_datagrip_xml,
     save_profiles,
 };
-use std::fs;
-use std::io::Write;
 use tempfile::tempdir;
 use zip::write::SimpleFileOptions;
 
@@ -581,7 +581,7 @@ fn datagrip_import_rejects_non_regular_files_and_zip_bombs() {
 #[test]
 #[ignore]
 fn verify_installed_datagrip_import_read_only() {
-    let candidates = fieldwork_lib::datagrip::discover_datagrip().unwrap();
+    let candidates = taube_lib::datagrip::discover_datagrip().unwrap();
     let mut resolved_ssh = 0;
     let mut unresolved_ssh = 0;
     let mut unsupported_openssh = 0;

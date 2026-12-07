@@ -10,7 +10,7 @@ import {
   Sparkles,
   Sun,
 } from 'lucide-react';
-import birdsqlMark from '../assets/birdsql-mark.svg';
+import taubeMark from '../assets/taube-mark.svg';
 import { ActionMenu, MenuBar, type MenuEntry } from '../components/Menus';
 import { ProjectSwitcher } from '../projects/ProjectSwitcher';
 import type { AppController } from './appController';
@@ -54,9 +54,9 @@ export function TitleBar({ app, menuGroups, dispatchMenu }: TitleBarProps) {
           void getCurrentWindow().toggleMaximize();
       }}
     >
-      <div className="brand" title="BirdSQL">
-        <img className="brand-mark" src={birdsqlMark} alt="BirdSQL" />
-        <span>BirdSQL</span>
+      <div className="brand" title="Taube">
+        <img className="brand-mark" src={taubeMark} alt="Taube" />
+        <span>Taube</span>
       </div>
       <ProjectSwitcher
         onTransfer={(mode) => {
@@ -155,7 +155,7 @@ export function TitleBar({ app, menuGroups, dispatchMenu }: TitleBarProps) {
       {updates.status.availableVersion && (
         <button
           className="subtle-button"
-          aria-label="BirdSQL update"
+          aria-label="Taube update"
           onClick={() => updates.setOpen(true)}
         >
           <Download size={14} />

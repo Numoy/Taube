@@ -1,16 +1,16 @@
 [package]
-name = "fieldwork"
+name = "taube"
 version = "0.3.9"
 edition = "2024"
 license = "MIT"
 publish = false
 description = "A PostgreSQL desktop workspace with schema-aware SQL completion"
-homepage = "https://marvinmaerz.com/projects/birdsql/"
-repository = "https://github.com/Numoy/BirdSQL"
+homepage = "https://marvinmaerz.com/projects/taube/"
+repository = "https://github.com/Numoy/Taube"
 readme = "../README.md"
 
 [lib]
-name = "fieldwork_lib"
+name = "taube_lib"
 path = "src/lib.rs"
 
 [build-dependencies]

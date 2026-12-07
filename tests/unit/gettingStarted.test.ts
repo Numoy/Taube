@@ -48,14 +48,14 @@ describe('first-run getting started', () => {
 
   it('does not treat existing preferences or older/future seen records as new installations', () => {
     for (const key of [
-      'birdsql-preferences',
-      'fieldwork-theme',
-      'birdsql-ai-width',
-      'birdsql-ai-panel',
-      'birdsql-ai-provider',
-      'birdsql-local-model',
-      'birdsql-ai-inline',
-      'birdsql-auto-updates',
+      'taube-preferences',
+      'taube-theme',
+      'taube-ai-width',
+      'taube-ai-panel',
+      'taube-ai-provider',
+      'taube-local-model',
+      'taube-ai-inline',
+      'taube-auto-updates',
       gettingStartedKey,
     ]) {
       for (const value of ['', 'false', '2', '{}'])
@@ -66,8 +66,8 @@ describe('first-run getting started', () => {
   it('preserves startup eligibility when normal preference effects persist defaults', () => {
     const saved = storage();
     const eligible = gettingStartedEligible(saved);
-    saved.setItem('birdsql-ai-width', '340');
-    saved.setItem('birdsql-preferences', '{}');
+    saved.setItem('taube-ai-width', '340');
+    saved.setItem('taube-preferences', '{}');
     expect(gettingStartedEligible(saved)).toBe(false);
     expect(claimGettingStarted(freshWorkspace(), eligible, saved)).toBe(true);
   });

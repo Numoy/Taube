@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes for each BirdSQL release. The signed update feed reads the per-version notes under [docs/releases](docs/releases).
+Notable changes for each Taube release. The signed update feed reads the per-version notes under [docs/releases](docs/releases).
 
 ## 0.3.9
 
@@ -28,11 +28,11 @@ The embedded Claude terminal has been replaced with unified installed Claude Cod
 
 The left tool rail has been removed to give SQL and results more room. Explorer sits beside the project name, AI chat opens from the upper right, and Services reopens from the bottom edge. Use the Explorer heading for Query History and Data Sources, and the menu beside AI chat for Files and Structure.
 
-The SQL workspace gives a fresh console more room. Results open when needed and BirdSQL remembers explicit dock choices for each project. Run shows its scope beside the database target. The grid shows staged rows and the PostgreSQL transaction state beside Submit, Commit and Roll back.
+The SQL workspace gives a fresh console more room. Results open when needed and Taube remembers explicit dock choices for each project. Run shows its scope beside the database target. The grid shows staged rows and the PostgreSQL transaction state beside Submit, Commit and Roll back.
 
 Closing a query tab preserves the selected result in other consoles. Large result grids keep their scroll position when you jump to the bottom of a page. Tables with extra columns included in their primary-key index now use the actual key columns for paging and grid editing.
 
-Restore previews show the total size of a directory backup, including table and large-object files. If the total changes before restore, BirdSQL asks you to review the backup again.
+Restore previews show the total size of a directory backup, including table and large-object files. If the total changes before restore, Taube asks you to review the backup again.
 
 Verified references in an AI answer open the matching column or table. Saved connections open on endpoint and authentication settings. Server Activity can stay open in Services while you edit SQL.
 
@@ -44,7 +44,7 @@ AI settings can use your installed Codex, Google Antigravity or Claude Code. Rev
 
 Changing the cloud AI endpoint clears the previous provider’s credential selection. AI settings can also remove a saved session key. If another window changes the provider settings, you can review your draft and reload the latest settings before saving.
 
-The macOS installer has a new BirdSQL design, a crisp Retina background, aligned app and Applications icons, a custom disk icon and clear drag-to-install instructions.
+The macOS installer has a new Taube design, a crisp Retina background, aligned app and Applications icons, a custom disk icon and clear drag-to-install instructions.
 
 Saving a SQL file keeps the previous copy intact if the write fails. Approving an installed assistant preserves its chat draft and earlier turns. Large query results share a 32 MiB display budget across statements, and the grid reports when only part of a result fits.
 
@@ -61,7 +61,7 @@ Includes directory and parallel backups, selected-object restores, server activi
 
 ## 0.3.5
 
-Projects can be listed, created and edited through the bundled MCP server; passwords stay in BirdSQL.
+Projects can be listed, created and edited through the bundled MCP server; passwords stay in Taube.
 Production connections default to read-only.
 The Database Explorer groups data sources of the same server under one entry and lists them by database. Each database keeps its own user and saved password. View Options can turn the grouping off per project.
 
@@ -202,7 +202,7 @@ Export PostgreSQL DDL to a SQL file from File → Export DDL… or a data source
 
 Choose the whole database or an exact schema/table selection, with optional ownership and grants. Exports reuse saved credentials and SSH/TLS settings through a separate connection, preserve pending query transactions, and replace the destination only after success.
 
-Requires a compatible pg_dump executable. BirdSQL detects common PostgreSQL client installations and accepts an explicit path. Exports contain structure only, with no table rows.
+Requires a compatible pg_dump executable. Taube detects common PostgreSQL client installations and accepts an explicit path. Exports contain structure only, with no table rows.
 
 ## 0.1.11
 
@@ -280,7 +280,7 @@ Provider account login is not required. Website and update-feed hosting remain d
 
 ## 0.1.3
 
-Adds 1Password-backed database and SSH credentials, with a vault/item/field chooser and saved secret references. Passwords resolve when connecting and stay out of BirdSQL workspace files and the webview.
+Adds 1Password-backed database and SSH credentials, with a vault/item/field chooser and saved secret references. Passwords resolve when connecting and stay out of Taube workspace files and the webview.
 
 Adds a 1Password SSH-agent preset and process-environment credential sources for other password managers and launchers. Existing manual macOS Keychain credentials are retained when linking a provider, and remain available when switching back.
 

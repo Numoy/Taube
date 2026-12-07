@@ -23,12 +23,12 @@ export function useUpdates(ready: boolean) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const [automatic, setAutomatic] = useState(() => {
-    return readStorage('birdsql-auto-updates') !== 'false';
+    return readStorage('taube-auto-updates') !== 'false';
   });
   const checked = useRef(false);
   useEffect(() => {
     const changed = (event: StorageEvent) => {
-      if (event.key === 'birdsql-auto-updates') setAutomatic(event.newValue !== 'false');
+      if (event.key === 'taube-auto-updates') setAutomatic(event.newValue !== 'false');
     };
     window.addEventListener('storage', changed);
     return () => window.removeEventListener('storage', changed);
@@ -84,7 +84,7 @@ export function useUpdates(ready: boolean) {
     }
   }
   function configureAutomatic(value: boolean) {
-    writeStorage('birdsql-auto-updates', String(value));
+    writeStorage('taube-auto-updates', String(value));
     setAutomatic(value);
   }
   return {

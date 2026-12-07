@@ -25,9 +25,9 @@ test('Connect preserves exact entered credentials through import save, authentic
     await page.evaluate((expected) => {
       const calls = (
         window as unknown as {
-          __fieldworkTest: { connected: { user: string; password: string }[] };
+          __taubeTest: { connected: { user: string; password: string }[] };
         }
-      ).__fieldworkTest.connected;
+      ).__taubeTest.connected;
       return calls.length === 1 && calls[0].user === 'bad' && calls[0].password === expected;
     }, password),
   ).toBe(true);
@@ -63,9 +63,9 @@ test('Connect preserves exact entered credentials through import save, authentic
     await page.evaluate((expected) => {
       const calls = (
         window as unknown as {
-          __fieldworkTest: { connected: { user: string; password: string }[] };
+          __taubeTest: { connected: { user: string; password: string }[] };
         }
-      ).__fieldworkTest.connected;
+      ).__taubeTest.connected;
       return calls.length === 2 && calls[1].user === 'postgres' && calls[1].password === expected;
     }, password),
   ).toBe(true);
@@ -80,29 +80,28 @@ test('Connect uses the current password while profile persistence is pending', a
   await dialog.getByLabel('Password', { exact: true }).fill(password);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { holdWorkspaceSaves(): void } }
-    ).__fieldworkTest.holdWorkspaceSaves(),
+      window as unknown as { __taubeTest: { holdWorkspaceSaves(): void } }
+    ).__taubeTest.holdWorkspaceSaves(),
   );
   await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(dialog.getByLabel('Password', { exact: true })).toBeDisabled();
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest
-          .connected.length,
+        (window as unknown as { __taubeTest: { connected: unknown[] } }).__taubeTest.connected
+          .length,
     ),
   ).toBe(0);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { releaseWorkspaceSaves(): void } }
-    ).__fieldworkTest.releaseWorkspaceSaves(),
+      window as unknown as { __taubeTest: { releaseWorkspaceSaves(): void } }
+    ).__taubeTest.releaseWorkspaceSaves(),
   );
   await expect(dialog).not.toBeVisible();
   expect(
     await page.evaluate((expected) => {
-      const calls = (
-        window as unknown as { __fieldworkTest: { connected: { password: string }[] } }
-      ).__fieldworkTest.connected;
+      const calls = (window as unknown as { __taubeTest: { connected: { password: string }[] } })
+        .__taubeTest.connected;
       return calls.length === 1 && calls[0].password === expected;
     }, password),
   ).toBe(true);
@@ -130,9 +129,8 @@ test('Connect receives native input events and keeps the password after a failed
   await expect(field).toHaveValue(password);
   expect(
     await page.evaluate((expected) => {
-      const calls = (
-        window as unknown as { __fieldworkTest: { connected: { password: string }[] } }
-      ).__fieldworkTest.connected;
+      const calls = (window as unknown as { __taubeTest: { connected: { password: string }[] } })
+        .__taubeTest.connected;
       return calls.length === 1 && calls[0].password === expected;
     }, password),
   ).toBe(true);

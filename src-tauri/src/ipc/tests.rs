@@ -46,7 +46,7 @@ impl<D: PartialEq + std::fmt::Debug> DialogChoices<D> {
 
 pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
     let mut context = application_context();
-    context.config_mut().identifier = "local.birdsql.ipc-tests".into();
+    context.config_mut().identifier = "local.taube.ipc-tests".into();
     context.config_mut().app.app_directories_override = Some(
         tauri::utils::config::AppDirectoriesOverride::Root(directory.to_owned()),
     );
@@ -532,8 +532,8 @@ fn portable_project_commands_round_trip_reviewed_settings_and_handle_cancellatio
     let mut project = workspace["projects"][0].clone();
     project["tabs"][0]["sql"] = json!("SELECT 42;");
     project["tabs"][0]["path"] = json!("/private/query.sql");
-    let package = json!({"format":"birdsql-project","version":1,"project":project,"preferences":{"theme":"dark","ignored":"private"}});
-    let path = temp.path().join("workspace.birdsql");
+    let package = json!({"format":"taube-project","version":1,"project":project,"preferences":{"theme":"dark","ignored":"private"}});
+    let path = temp.path().join("workspace.taube");
     choices.select(WorkspaceDialog::ExportProject, None);
     assert_eq!(
         invoke(

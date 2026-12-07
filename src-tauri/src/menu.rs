@@ -16,9 +16,9 @@ pub fn application_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<
     let menu = Menu::new(app)?;
     #[cfg(target_os = "macos")]
     {
-        let application = Submenu::new(app, "BirdSQL", true)?;
+        let application = Submenu::new(app, "Taube", true)?;
         application.append_items(&[
-            &PredefinedMenuItem::about(app, Some("About BirdSQL"), None)?,
+            &PredefinedMenuItem::about(app, Some("About Taube"), None)?,
             &MenuItem::with_id(
                 app,
                 "app.preferences",
@@ -326,7 +326,7 @@ pub fn application_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<
             ("help.checkUpdates", "Check for Updates…", None),
             ("help.documentation", "Getting Started", None),
             ("help.diagnostics", "Support Diagnostics…", None),
-            ("help.about", "About BirdSQL", None),
+            ("help.about", "About Taube", None),
         ],
     )?;
     menu.append(&help)?;

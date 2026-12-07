@@ -1,4 +1,4 @@
-BirdSQL 0.1.21
+Taube 0.1.21
 
 A redesigned workspace puts Database, History, Services, Files and Structure in one labeled navigation rail. Action search has a dedicated place in the titlebar, document tabs have clearer active states, and database/schema selection sits beside SQL execution controls.
 

@@ -26,7 +26,7 @@ fn external_project_tools_see_window_ownership_and_merge_with_window_saves() {
         "save_tab",
         serde_json::json!({ "project": "Other", "sql": "SELECT 1;" }),
     );
-    assert!(refused.unwrap_err().contains("open in a BirdSQL window"));
+    assert!(refused.unwrap_err().contains("open in a Taube window"));
     run("create_project", serde_json::json!({ "name": "External" })).unwrap();
     run(
         "save_tab",

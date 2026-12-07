@@ -1,7 +1,7 @@
 mod support;
-use fieldwork_lib::database::{DatabaseService, TlsMode};
-use fieldwork_lib::definitions::{ObjectDefinition, ObjectDefinitionTarget, ObjectKind};
 use support::PostgresFixture;
+use taube_lib::database::{DatabaseService, TlsMode};
+use taube_lib::definitions::{ObjectDefinition, ObjectDefinitionTarget, ObjectKind};
 fn target(kind: ObjectKind, schema: &str, name: &str) -> ObjectDefinitionTarget {
     ObjectDefinitionTarget {
         kind,

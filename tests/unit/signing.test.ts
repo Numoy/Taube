@@ -7,10 +7,10 @@ import { signingEnvironment } from '../../scripts/release/signing.mjs';
 const roots: string[] = [];
 const fingerprint = 'A'.repeat(40);
 function workspace(pin?: string) {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-signing-test-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-signing-test-'));
   roots.push(root);
   if (pin !== undefined)
-    writeFileSync(join(root, '.birdsql-signing.json'), JSON.stringify({ identity: pin }));
+    writeFileSync(join(root, '.taube-signing.json'), JSON.stringify({ identity: pin }));
   return root;
 }
 afterEach(() => {

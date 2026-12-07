@@ -1442,9 +1442,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"appdmg@patch:appdmg@npm:0.6.6#./patches/appdmg-image-size.patch::locator=birdsql%40workspace%3A.":
+"appdmg@patch:appdmg@npm:0.6.6#./patches/appdmg-image-size.patch::locator=taube%40workspace%3A.":
   version: 0.6.6
-  resolution: "appdmg@patch:appdmg@npm%3A0.6.6#./patches/appdmg-image-size.patch::version=0.6.6&hash=668c7e&locator=birdsql%40workspace%3A."
+  resolution: "appdmg@patch:appdmg@npm%3A0.6.6#./patches/appdmg-image-size.patch::version=0.6.6&hash=668c7e&locator=taube%40workspace%3A."
   dependencies:
     async: "npm:^1.4.2"
     ds-store: "npm:^0.1.5"
@@ -1518,58 +1518,6 @@ __metadata:
   checksum: 10c0/1106ca5d3888d57b2fe11848c262176993e14015e589a9a3cf3e5f015c921cca4e15d773a03876f497e02ad85085bc4507ecce38569c073f438c121e7eb1208f
   languageName: node
   linkType: hard
-
-"birdsql@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "birdsql@workspace:."
-  dependencies:
-    "@codemirror/autocomplete": "npm:^6.20.3"
-    "@codemirror/commands": "npm:^6.11.1"
-    "@codemirror/lang-sql": "npm:^6.10.0"
-    "@codemirror/language": "npm:^6.13.1"
-    "@codemirror/search": "npm:^6.7.2"
-    "@codemirror/state": "npm:^6.7.6"
-    "@codemirror/view": "npm:^6.43.14"
-    "@eslint/js": "npm:^10.0.1"
-    "@lezer/highlight": "npm:^1.2.5"
-    "@playwright/test": "npm:^1.64.0"
-    "@tauri-apps/api": "npm:^2.13.0"
-    "@tauri-apps/cli": "npm:^2.13.0"
-    "@types/appdmg": "npm:^0"
-    "@types/istanbul-lib-report": "npm:^3"
-    "@types/istanbul-reports": "npm:^3"
-    "@types/node": "npm:^26.6.5"
-    "@types/react": "npm:^19.3.0"
-    "@types/react-dom": "npm:^19.3.0"
-    "@typescript/native": "npm:typescript@~7.0.2"
-    "@vitejs/plugin-react": "npm:^6.1.2"
-    "@vitest/coverage-istanbul": "npm:5.1.2"
-    appdmg: "patch:appdmg@npm:0.6.6#./patches/appdmg-image-size.patch"
-    eslint: "npm:^10.12.0"
-    eslint-plugin-react-hooks: "npm:^7.1.1"
-    globals: "npm:^17.13.0"
-    istanbul-lib-coverage: "npm:^3.2.2"
-    istanbul-lib-report: "npm:^3.0.1"
-    istanbul-lib-source-maps: "npm:^5.0.6"
-    istanbul-reports: "npm:^3.2.0"
-    jsonc-parser: "npm:^3.3.1"
-    lucide-react: "npm:^1.55.0"
-    prettier: "npm:^3.10.1"
-    react: "npm:^19.3.0"
-    react-dom: "npm:^19.3.0"
-    sql-formatter: "npm:^15.10.0"
-    typescript: "npm:@typescript/typescript6@~6.0.2"
-    typescript-eslint: "npm:^8.71.1"
-    vite: "npm:^8.3.4"
-    vite-plugin-istanbul: "npm:^9.0.1"
-    vitest: "npm:^5.0.3"
-  dependenciesMeta:
-    fs-xattr:
-      built: true
-    macos-alias:
-      built: true
-  languageName: unknown
-  linkType: soft
 
 "bplist-creator@npm:~0.0.3":
   version: 0.0.8
@@ -2793,9 +2741,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-gyp@patch:node-gyp@npm:13.1.0#./patches/node-gyp-tar-input.patch::locator=birdsql%40workspace%3A.":
+"node-gyp@patch:node-gyp@npm:13.1.0#./patches/node-gyp-tar-input.patch::locator=taube%40workspace%3A.":
   version: 13.1.0
-  resolution: "node-gyp@patch:node-gyp@npm%3A13.1.0#./patches/node-gyp-tar-input.patch::version=13.1.0&hash=1de264&locator=birdsql%40workspace%3A."
+  resolution: "node-gyp@patch:node-gyp@npm%3A13.1.0#./patches/node-gyp-tar-input.patch::version=13.1.0&hash=1de264&locator=taube%40workspace%3A."
   dependencies:
     env-paths: "npm:^2.2.0"
     exponential-backoff: "npm:^3.1.1"
@@ -3339,6 +3287,58 @@ __metadata:
   checksum: 10c0/dad19b521ad5bcf749dd6b20e686aa47d67bc8b43ddcce7f7732818d36da733170d8be5611374e96e39b1ed6f4ac82ed4592ff420d69a1e56a19c111740290db
   languageName: node
   linkType: hard
+
+"taube@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "taube@workspace:."
+  dependencies:
+    "@codemirror/autocomplete": "npm:^6.20.3"
+    "@codemirror/commands": "npm:^6.11.1"
+    "@codemirror/lang-sql": "npm:^6.10.0"
+    "@codemirror/language": "npm:^6.13.1"
+    "@codemirror/search": "npm:^6.7.2"
+    "@codemirror/state": "npm:^6.7.6"
+    "@codemirror/view": "npm:^6.43.14"
+    "@eslint/js": "npm:^10.0.1"
+    "@lezer/highlight": "npm:^1.2.5"
+    "@playwright/test": "npm:^1.64.0"
+    "@tauri-apps/api": "npm:^2.13.0"
+    "@tauri-apps/cli": "npm:^2.13.0"
+    "@types/appdmg": "npm:^0"
+    "@types/istanbul-lib-report": "npm:^3"
+    "@types/istanbul-reports": "npm:^3"
+    "@types/node": "npm:^26.6.5"
+    "@types/react": "npm:^19.3.0"
+    "@types/react-dom": "npm:^19.3.0"
+    "@typescript/native": "npm:typescript@~7.0.2"
+    "@vitejs/plugin-react": "npm:^6.1.2"
+    "@vitest/coverage-istanbul": "npm:5.1.2"
+    appdmg: "patch:appdmg@npm:0.6.6#./patches/appdmg-image-size.patch"
+    eslint: "npm:^10.12.0"
+    eslint-plugin-react-hooks: "npm:^7.1.1"
+    globals: "npm:^17.13.0"
+    istanbul-lib-coverage: "npm:^3.2.2"
+    istanbul-lib-report: "npm:^3.0.1"
+    istanbul-lib-source-maps: "npm:^5.0.6"
+    istanbul-reports: "npm:^3.2.0"
+    jsonc-parser: "npm:^3.3.1"
+    lucide-react: "npm:^1.55.0"
+    prettier: "npm:^3.10.1"
+    react: "npm:^19.3.0"
+    react-dom: "npm:^19.3.0"
+    sql-formatter: "npm:^15.10.0"
+    typescript: "npm:@typescript/typescript6@~6.0.2"
+    typescript-eslint: "npm:^8.71.1"
+    vite: "npm:^8.3.4"
+    vite-plugin-istanbul: "npm:^9.0.1"
+    vitest: "npm:^5.0.3"
+  dependenciesMeta:
+    fs-xattr:
+      built: true
+    macos-alias:
+      built: true
+  languageName: unknown
+  linkType: soft
 
 "test-exclude@npm:^8.0.0":
   version: 8.0.0

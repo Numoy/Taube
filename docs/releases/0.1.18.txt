@@ -1,4 +1,4 @@
-BirdSQL 0.1.18
+Taube 0.1.18
 
 SQL tab navigation keeps keyboard focus through repeated arrows, Home and End.
 Compact Services empty states keep their actions reachable in short panes.

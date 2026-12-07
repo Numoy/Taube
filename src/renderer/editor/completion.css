@@ -1,11 +1,11 @@
-body .cm-tooltip.cm-tooltip-autocomplete.birdsql-sql-completion {
+body .cm-tooltip.cm-tooltip-autocomplete.taube-sql-completion {
   border-radius: 6px;
   background: var(--chrome);
   border: 1px solid var(--border);
   box-shadow: 0 8px 24px #0006;
   overflow: visible;
 }
-body .cm-tooltip.cm-tooltip-autocomplete.birdsql-sql-completion > ul {
+body .cm-tooltip.cm-tooltip-autocomplete.taube-sql-completion > ul {
   font-family: 'SF Mono', Menlo, Consolas, monospace;
   font-size: 12px;
   line-height: 20px;
@@ -15,7 +15,7 @@ body .cm-tooltip.cm-tooltip-autocomplete.birdsql-sql-completion > ul {
   max-width: min(580px, calc(100vw - 24px));
   scroll-padding: 4px;
 }
-body .cm-tooltip.cm-tooltip-autocomplete.birdsql-sql-completion > ul > li {
+body .cm-tooltip.cm-tooltip-autocomplete.taube-sql-completion > ul > li {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -25,21 +25,21 @@ body .cm-tooltip.cm-tooltip-autocomplete.birdsql-sql-completion > ul > li {
   white-space: nowrap;
   overflow: hidden;
 }
-body .cm-tooltip.cm-tooltip-autocomplete.birdsql-sql-completion > ul > li[aria-selected] {
+body .cm-tooltip.cm-tooltip-autocomplete.taube-sql-completion > ul > li[aria-selected] {
   background: var(--selection);
   color: var(--strong);
 }
-body .cm-tooltip.cm-tooltip-autocomplete.birdsql-sql-completion .cm-completionLabel {
+body .cm-tooltip.cm-tooltip-autocomplete.taube-sql-completion .cm-completionLabel {
   overflow: hidden;
   text-overflow: ellipsis;
   flex-shrink: 1;
 }
-body .cm-tooltip.cm-tooltip-autocomplete.birdsql-sql-completion .cm-completionMatchedText {
+body .cm-tooltip.cm-tooltip-autocomplete.taube-sql-completion .cm-completionMatchedText {
   text-decoration: none;
   font-weight: 700;
   color: var(--strong);
 }
-body .cm-tooltip.cm-tooltip-autocomplete.birdsql-sql-completion .cm-completionDetail {
+body .cm-tooltip.cm-tooltip-autocomplete.taube-sql-completion .cm-completionDetail {
   margin-left: auto;
   padding-left: 20px;
   font:
@@ -53,24 +53,24 @@ body .cm-tooltip.cm-tooltip-autocomplete.birdsql-sql-completion .cm-completionDe
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.birdsql-completion-icon {
+.taube-completion-icon {
   flex: 0 0 auto;
   color: var(--muted);
 }
-.birdsql-completion-class,
-.birdsql-completion-variable {
+.taube-completion-class,
+.taube-completion-variable {
   color: #73a8d0;
 }
-.birdsql-completion-property {
+.taube-completion-property {
   color: #b6a2d6;
 }
-.birdsql-completion-function {
+.taube-completion-function {
   color: #b69be0;
 }
-.birdsql-completion-namespace {
+.taube-completion-namespace {
   color: #c0aa6c;
 }
-body .birdsql-sql-completion .cm-tooltip.cm-completionInfo {
+body .taube-sql-completion .cm-tooltip.cm-completionInfo {
   max-width: 390px;
   padding: 9px 11px;
   font:

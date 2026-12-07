@@ -71,8 +71,7 @@ async function settings(page: Page) {
 async function noExecution(page: Page) {
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
 }
@@ -167,9 +166,7 @@ test('learned ordering survives restarting the workspace without reconnecting or
   expect(await state(page)).toEqual(saved);
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest
-          .connected,
+      () => (window as unknown as { __taubeTest: { connected: unknown[] } }).__taubeTest.connected,
     ),
   ).toEqual([]);
   await noExecution(page);
@@ -474,9 +471,9 @@ for (const action of ['close', 'quit'] as const)
     await page.evaluate((kind) => {
       const fixture = (
         window as unknown as {
-          __fieldworkTest: { emitClose(): void; emitMenuAction(id: string): void };
+          __taubeTest: { emitClose(): void; emitMenuAction(id: string): void };
         }
-      ).__fieldworkTest;
+      ).__taubeTest;
       if (kind === 'close') fixture.emitClose();
       else fixture.emitMenuAction('file.quit');
     }, action);
@@ -484,8 +481,8 @@ for (const action of ['close', 'quit'] as const)
     expect(
       await page.evaluate(() =>
         (
-          window as unknown as { __fieldworkTest: { getDestroyed(): number } }
-        ).__fieldworkTest.getDestroyed(),
+          window as unknown as { __taubeTest: { getDestroyed(): number } }
+        ).__taubeTest.getDestroyed(),
       ),
     ).toBe(0);
     expect(
@@ -500,8 +497,8 @@ for (const action of ['close', 'quit'] as const)
       .poll(() =>
         page.evaluate(() =>
           (
-            window as unknown as { __fieldworkTest: { getDestroyed(): number } }
-          ).__fieldworkTest.getDestroyed(),
+            window as unknown as { __taubeTest: { getDestroyed(): number } }
+          ).__taubeTest.getDestroyed(),
         ),
       )
       .toBe(1);

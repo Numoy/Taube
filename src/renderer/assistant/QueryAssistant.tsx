@@ -207,7 +207,7 @@ export function QueryAssistant({
               )}
               {model && !model.ready && (
                 <p className="assistant-detail">
-                  One-time download from Hugging Face. Qwen2.5-Coder by Qwen, Apache 2.0. BirdSQL
+                  One-time download from Hugging Face. Qwen2.5-Coder by Qwen, Apache 2.0. Taube
                   verifies the model before using it.
                 </p>
               )}

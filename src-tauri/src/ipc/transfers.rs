@@ -46,7 +46,7 @@ fn trusted_postgres_directories() -> Vec<PathBuf> {
         PathBuf::from("/usr/bin"),
         PathBuf::from("/usr/lib/postgresql"),
     ];
-    if let Some(configured) = std::env::var_os("FIELDWORK_POSTGRES_BIN") {
+    if let Some(configured) = std::env::var_os("TAUBE_POSTGRES_BIN") {
         dirs.push(PathBuf::from(configured));
     }
     for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
@@ -422,7 +422,7 @@ pub(crate) async fn export_csv<R: Runtime>(
             .parent()
             .ok_or_else(|| "Select a CSV destination folder.".to_string())?;
         let mut staging = tempfile::Builder::new();
-        staging.prefix(".birdsql-csv-");
+        staging.prefix(".taube-csv-");
         #[cfg(unix)]
         if original.is_none() {
             use std::os::unix::fs::PermissionsExt;
@@ -470,7 +470,7 @@ mod unit_tests {
             normalized_backup_path(&missing_in_dir),
             dir.path().canonicalize().unwrap().join("missing.backup")
         );
-        let unresolvable = PathBuf::from("/nonexistent-birdsql-root/sub/missing.backup");
+        let unresolvable = PathBuf::from("/nonexistent-taube-root/sub/missing.backup");
         assert_eq!(normalized_backup_path(&unresolvable), unresolvable);
 
         assert!(authorize_postgres_tool_path("pg_dump", None).is_ok());

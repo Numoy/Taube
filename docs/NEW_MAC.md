@@ -1,6 +1,6 @@
 # Set up a macOS development environment
 
-Clone the repository or download its source archive to run BirdSQL in development. The archive build shows “Build archive” in About. Signed packaging requires a Git checkout so the release can record its exact revision. Signing identities, the frozen credential-helper binary and your saved database projects are separate from the development setup.
+Clone the repository or download its source archive to run Taube in development. The archive build shows “Build archive” in About. Signed packaging requires a Git checkout so the release can record its exact revision. Signing identities, the frozen credential-helper binary and your saved database projects are separate from the development setup.
 
 ## 1. Install prerequisites
 
@@ -10,7 +10,7 @@ Install Xcode Command Line Tools or launch a full installation of Xcode once to 
 xcode-select --install
 ```
 
-From the BirdSQL source directory, install the build tools with [Homebrew](https://brew.sh/). The [Node 24 formula](https://formulae.brew.sh/formula/node@24) includes Corepack.
+From the Taube source directory, install the build tools with [Homebrew](https://brew.sh/). The [Node 24 formula](https://formulae.brew.sh/formula/node@24) includes Corepack.
 
 ```sh
 brew install node@24 postgresql@17 cmake
@@ -20,7 +20,7 @@ corepack enable --install-directory "$PWD/.tools/corepack-bin" yarn
 export PATH="$PWD/.tools/corepack-bin:$PATH"
 ```
 
-The checkout-local shim lets BirdSQL and its build scripts use the Yarn version in `package.json`, including on a Mac with another Yarn installed. Run the two `export PATH` commands again from the source directory in a new shell.
+The checkout-local shim lets Taube and its build scripts use the Yarn version in `package.json`, including on a Mac with another Yarn installed. Run the two `export PATH` commands again from the source directory in a new shell.
 
 Install Rust with [rustup](https://rust-lang.org/tools/install/). Restart your terminal or load the environment configured by the installer so `cargo`, `rustc` and `rustup` are available. The following versions have been used for verification.
 
@@ -61,16 +61,16 @@ The development app uses the same application identifier and saved workspace as 
 yarn start
 ```
 
-This builds the frontend and starts the native Tauri development app. It does not require `.birdsql-signing.json` or the frozen release helper. Debug builds without an embedded helper use the native Keychain development path; they do not verify the release-helper update contract. A development build can therefore need its own Keychain approval.
+This builds the frontend and starts the native Tauri development app. It does not require `.taube-signing.json` or the frozen release helper. Debug builds without an embedded helper use the native Keychain development path; they do not verify the release-helper update contract. A development build can therefore need its own Keychain approval.
 
 `yarn build` builds the frontend. Release maintainers use `yarn package` for local signed builds and the [distribution workflow](DISTRIBUTION.md) for a public installer.
 
-Do not carry shell overrides such as `TAURI_CONFIG`, `CARGO_TARGET_DIR` or `BIRDSQL_CREDENTIAL_BROKER` from an old review build into a normal development session.
+Do not carry shell overrides such as `TAURI_CONFIG`, `CARGO_TARGET_DIR` or `TAUBE_CREDENTIAL_BROKER` from an old review build into a normal development session.
 
 ## 4. Run the checks
 
 ```sh
-FIELDWORK_POSTGRES_BIN="$(brew --prefix postgresql@17)/bin" RUST_TEST_THREADS=2 CARGO_BUILD_JOBS=2 yarn verify
+TAUBE_POSTGRES_BIN="$(brew --prefix postgresql@17)/bin" RUST_TEST_THREADS=2 CARGO_BUILD_JOBS=2 yarn verify
 yarn exec playwright install webkit
 yarn test:ui
 ```
@@ -90,7 +90,7 @@ WebKit uses controlled Tauri IPC, not your saved databases. Run it after native 
 | Wrong Yarn version or `corepack` missing | From the source directory, repeat the Node and Yarn path setup in step 1. `yarn --version` should match `packageManager` in `package.json`. |
 | `cargo` missing | rustup installation and `PATH`; ensure the Rust tools are on the current shell’s search path. |
 | Edition/compiler error | `yarn rust --version`, installed Rust toolchain and the per-directory rustup override. |
-| `initdb` missing | Set `FIELDWORK_POSTGRES_BIN` to the Homebrew formula's `bin` directory. |
+| `initdb` missing | Set `TAUBE_POSTGRES_BIN` to the Homebrew formula's `bin` directory. |
 | Port already in use in a test fixture | Keep `RUST_TEST_THREADS=2`, inspect the actual fixture log and rerun the affected gate. |
 | Build asks to recreate the helper | Stop; restore the original helper and signing identity as documented. |
 | Editor/database UI works but packaging fails | Debug development and signed packaging have different prerequisites. |

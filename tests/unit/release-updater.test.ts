@@ -37,12 +37,12 @@ vi.mock('../../scripts/release/distribution.mjs', async (importOriginal) => ({
 const roots: string[] = [];
 const bytes = Buffer.from('Synthetic archive fixture. No application is bundled.');
 const version = '1.2.3',
-  filename = 'BirdSQL-1.2.3-macos-arm64.dmg',
-  archive = 'BirdSQL-1.2.3-macos-arm64.app.tar.gz';
-const endpoint = 'https://updates.example.test/birdsql/latest.json';
+  filename = 'Taube-1.2.3-macos-arm64.dmg',
+  archive = 'Taube-1.2.3-macos-arm64.app.tar.gz';
+const endpoint = 'https://updates.example.test/taube/latest.json';
 
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-update-assets-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-update-assets-'));
   roots.push(root);
   const output = join(root, 'release');
   mkdirSync(output);
@@ -72,11 +72,11 @@ function fixture() {
   const keyPath = join(root, 'signer.stub');
   writeFileSync(keyPath, 'Placeholder for a simulated signer');
   writeFileSync(
-    join(root, '.birdsql-updater.json'),
+    join(root, '.taube-updater.json'),
     JSON.stringify({
       privateKey: keyPath,
       publicKey,
-      service: 'local.fieldwork.postgres.build.updater-signing',
+      service: 'local.taube.postgres.build.updater-signing',
       account: 'stable',
     }),
   );

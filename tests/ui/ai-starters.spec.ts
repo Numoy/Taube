@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { connect, editorText, expect, test } from './fixture';
 
 interface StarterHost {
-  __fieldworkTest: {
+  __taubeTest: {
     aiChatRequests: { request: AiChatRequest }[];
     executed: string[];
     setAssistantReady(): void;
@@ -23,7 +23,7 @@ test('schema exploration uses the selected source and waits for the edited quest
   await page.getByRole('textbox', { name: 'SQL editor' }).click();
   await page.keyboard.press('Meta+A');
   await page.keyboard.press('Backspace');
-  await page.evaluate(() => (window as unknown as StarterHost).__fieldworkTest.setAssistantReady());
+  await page.evaluate(() => (window as unknown as StarterHost).__taubeTest.setAssistantReady());
   await expect(chat.getByRole('button', { name: 'Explain this SQL' })).toHaveCount(0);
   await explore.click();
 
@@ -33,13 +33,13 @@ test('schema exploration uses the selected source and waits for the edited quest
   const prompt = 'Which real tables are related to customers?';
   await message.fill(prompt);
   expect(
-    await page.evaluate(() => (window as unknown as StarterHost).__fieldworkTest.aiChatRequests),
+    await page.evaluate(() => (window as unknown as StarterHost).__taubeTest.aiChatRequests),
   ).toHaveLength(0);
   await chat.getByRole('button', { name: 'Send AI message' }).click();
   await expect
     .poll(() =>
       page.evaluate(
-        () => (window as unknown as StarterHost).__fieldworkTest.aiChatRequests.at(-1)?.request,
+        () => (window as unknown as StarterHost).__taubeTest.aiChatRequests.at(-1)?.request,
       ),
     )
     .toMatchObject({
@@ -50,7 +50,7 @@ test('schema exploration uses the selected source and waits for the edited quest
       errorContext: null,
     });
   expect(
-    await page.evaluate(() => (window as unknown as StarterHost).__fieldworkTest.executed),
+    await page.evaluate(() => (window as unknown as StarterHost).__taubeTest.executed),
   ).toEqual([]);
 });
 
@@ -59,7 +59,7 @@ const planSql = 'EXPLAIN (FORMAT JSON) SELECT * FROM public.customers;';
 async function runPlan(page: Page, plan: Record<string, unknown>[]) {
   await page.evaluate((plan) => {
     const host = window as unknown as StarterHost;
-    host.__fieldworkTest.setAssistantReady();
+    host.__taubeTest.setAssistantReady();
     const invoke = host.__TAURI_INTERNALS__.invoke;
     host.__TAURI_INTERNALS__.invoke = async (command, args) => {
       const result = await invoke(command, args);
@@ -117,15 +117,14 @@ test('starter plan selection follows the draft and manual selection survives swi
   const message = chat.getByRole('textbox', { name: 'AI chat message' });
   await expect(message).toBeFocused();
   expect(
-    await page.evaluate(() => (window as unknown as StarterHost).__fieldworkTest.aiChatRequests),
+    await page.evaluate(() => (window as unknown as StarterHost).__taubeTest.aiChatRequests),
   ).toHaveLength(0);
   await chat.getByRole('button', { name: 'Send AI message' }).click();
   await expect
     .poll(() =>
       page.evaluate(
         () =>
-          (window as unknown as StarterHost).__fieldworkTest.aiChatRequests.at(-1)?.request
-            .planContext,
+          (window as unknown as StarterHost).__taubeTest.aiChatRequests.at(-1)?.request.planContext,
       ),
     )
     .toBe(JSON.stringify(plan));
@@ -135,14 +134,14 @@ test('starter plan selection follows the draft and manual selection survives swi
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as StarterHost).__fieldworkTest.aiChatRequests.map(
+        (window as unknown as StarterHost).__taubeTest.aiChatRequests.map(
           (call) => call.request.planContext,
         ),
       ),
     )
     .toEqual([JSON.stringify(plan), null]);
   expect(
-    await page.evaluate(() => (window as unknown as StarterHost).__fieldworkTest.executed),
+    await page.evaluate(() => (window as unknown as StarterHost).__taubeTest.executed),
   ).toEqual([planSql]);
 });
 
@@ -186,8 +185,7 @@ test('a multibyte plan above the native limit is reviewed and sent as the same b
     .poll(() =>
       page.evaluate(
         () =>
-          (window as unknown as StarterHost).__fieldworkTest.aiChatRequests.at(-1)?.request
-            .planContext,
+          (window as unknown as StarterHost).__taubeTest.aiChatRequests.at(-1)?.request.planContext,
       ),
     )
     .toBe(preview);

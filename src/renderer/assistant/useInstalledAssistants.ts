@@ -43,7 +43,7 @@ export function useInstalledAssistants() {
       })
       .catch(() => {
         if (!disposed)
-          setError('Installed assistant settings could not be monitored. Reopen BirdSQL to retry.');
+          setError('Installed assistant settings could not be monitored. Reopen Taube to retry.');
       });
     const req = refreshId;
     return () => {

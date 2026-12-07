@@ -279,7 +279,7 @@ export function AssistantContextPreview<Target>({
             {pinnedTables && pinnedTables.length > 0
               ? `Pinned table structures (${pinnedTables.length}): ${pinnedTables.map((t) => `${t.schema}.${t.name}`).join(', ')}.`
               : provider.kind === 'local'
-                ? 'BirdSQL searches the selected database’s catalog on this Mac. The final answer uses selected table definitions. Result rows are excluded.'
+                ? 'Taube searches the selected database’s catalog on this Mac. The final answer uses selected table definitions. Result rows are excluded.'
                 : 'Auto includes full table structures (columns, types, keys, foreign keys, comments, enums) from the connected catalog that fit the budget. Result rows and passwords are excluded.'}
           </p>
         )}
@@ -318,8 +318,8 @@ export function AssistantContextPreview<Target>({
         )}
         {provider.kind !== 'local' && (
           <p>
-            SQL literals, comments and attached errors or plans may contain sensitive values.
-            BirdSQL adds no connection credentials or result rows.
+            SQL literals, comments and attached errors or plans may contain sensitive values. Taube
+            adds no connection credentials or result rows.
           </p>
         )}
       </div>

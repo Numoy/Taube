@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
 if (process.platform !== 'darwin') throw new Error('Local Keychain signing setup requires macOS.');
-const config = resolve('.birdsql-signing.json');
+const config = resolve('.taube-signing.json');
 const keychain = join(homedir(), 'Library/Keychains/login.keychain-db');
 const identities = execFileSync(
   '/usr/bin/security',
@@ -16,27 +16,27 @@ if (existsSync(config)) {
   const { identity } = JSON.parse(readFileSync(config, 'utf8'));
   if (typeof identity !== 'string' || !/^[A-Fa-f0-9]{40}$/.test(identity))
     throw new Error(
-      'The pinned BirdSQL signing fingerprint is invalid. Restore the original configuration; no certificate was replaced.',
+      'The pinned Taube signing fingerprint is invalid. Restore the original configuration; no certificate was replaced.',
     );
   if (!identities.toUpperCase().includes(identity.toUpperCase()))
     throw new Error(
-      'The pinned BirdSQL signing identity is missing from the login Keychain. Restore its certificate and private key; no replacement was created.',
+      'The pinned Taube signing identity is missing from the login Keychain. Restore its certificate and private key; no replacement was created.',
     );
-  console.log(`BirdSQL already pins signing identity ${identity}. No certificate was replaced.`);
+  console.log(`Taube already pins signing identity ${identity}. No certificate was replaced.`);
   process.exit(0);
 }
-const name = 'BirdSQL Local Signing';
-const matches = [...identities.matchAll(/([A-F0-9]{40}) "BirdSQL Local Signing"/g)].map(
+const name = 'Taube Local Signing';
+const matches = [...identities.matchAll(/([A-F0-9]{40}) "Taube Local Signing"/g)].map(
   (match) => match[1],
 );
 const unique = [...new Set(matches)];
 if (unique.length > 1)
   throw new Error(
-    'Multiple BirdSQL signing identities exist; select the original certificate before continuing.',
+    'Multiple Taube signing identities exist; select the original certificate before continuing.',
   );
 let identity = unique[0];
 if (!identity) {
-  const temp = mkdtempSync(join(tmpdir(), 'birdsql-signing-'));
+  const temp = mkdtempSync(join(tmpdir(), 'taube-signing-'));
   try {
     const password = join(temp, 'password');
     const key = join(temp, 'key.pem');
@@ -47,7 +47,7 @@ if (!identity) {
     writeFileSync(password, `${passphrase}\n${passphrase}\n`, { mode: 0o600 });
     writeFileSync(
       options,
-      '[req]\ndistinguished_name=dn\nx509_extensions=signing\nprompt=no\n[dn]\nCN=BirdSQL Local Signing\n[signing]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\nsubjectKeyIdentifier=hash\n',
+      '[req]\ndistinguished_name=dn\nx509_extensions=signing\nprompt=no\n[dn]\nCN=Taube Local Signing\n[signing]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\nsubjectKeyIdentifier=hash\n',
       { mode: 0o600 },
     );
     execFileSync(
@@ -105,7 +105,7 @@ if (!identity) {
         { stdio: 'pipe' },
       );
     } catch {
-      throw new Error('Could not import the BirdSQL signing identity into the login Keychain.');
+      throw new Error('Could not import the Taube signing identity into the login Keychain.');
     }
   } finally {
     rmSync(temp, { recursive: true, force: true });

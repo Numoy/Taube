@@ -10,7 +10,7 @@ export function checkVersions(root = process.cwd()) {
   const cargo = /\[package\][\s\S]*?\nversion = "([^"]+)"/.exec(
     read(root, 'src-tauri/Cargo.toml'),
   )?.[1];
-  const lock = /\[\[package\]\]\nname = "fieldwork"\nversion = "([^"]+)"/.exec(
+  const lock = /\[\[package\]\]\nname = "taube"\nversion = "([^"]+)"/.exec(
     read(root, 'src-tauri/Cargo.lock'),
   )?.[1];
   if (!semverPattern.test(version) || [native, cargo, lock].some((value) => value !== version))
@@ -53,7 +53,7 @@ export function setVersion(version, root = process.cwd()) {
   files.push({
     name: 'src-tauri/Cargo.lock',
     value: read(root, 'src-tauri/Cargo.lock').replace(
-      /(\[\[package\]\]\nname = "fieldwork"\nversion = ")[^"]+(")/,
+      /(\[\[package\]\]\nname = "taube"\nversion = ")[^"]+(")/,
       `$1${version}$2`,
     ),
   });

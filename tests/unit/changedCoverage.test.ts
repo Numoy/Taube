@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import { changedCoverage } from '../../scripts/changed-coverage.mjs';
 
 it('checks only added or modified executable lines and accepts relative and absolute LCOV paths', () => {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-diff-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-diff-'));
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
   try {
     git('init', '--quiet');
@@ -42,7 +42,7 @@ it('checks only added or modified executable lines and accepts relative and abso
 });
 
 it('keeps both coverage checks active when invoked through a symlink', () => {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-coverage-link-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-coverage-link-'));
   try {
     for (const script of ['changed-coverage', 'coverage-report']) {
       const link = join(root, script + '.mjs');
@@ -75,7 +75,7 @@ it('allows programmatic imports from standard input without running any commands
 });
 
 it('enforces 95% independently for each language once the base has the gate', () => {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-coverage-base-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-coverage-base-'));
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   const commit = () =>
@@ -136,7 +136,7 @@ it('enforces 95% independently for each language once the base has the gate', ()
 });
 
 it('counts only edited lines when a contributor renames a module', () => {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-coverage-move-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-coverage-move-'));
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
   try {
     git('init', '--quiet');
