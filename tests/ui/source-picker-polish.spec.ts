@@ -60,8 +60,8 @@ async function seed(page: Page, profiles: ImportedSource[]) {
 async function calls(page: Page) {
   return page.evaluate(() => {
     const fixture = (
-      window as unknown as { __fieldworkTest: { connected: unknown[]; executed: string[] } }
-    ).__fieldworkTest;
+      window as unknown as { __taubeTest: { connected: unknown[]; executed: string[] } }
+    ).__taubeTest;
     return { connections: fixture.connected.length, queries: fixture.executed };
   });
 }

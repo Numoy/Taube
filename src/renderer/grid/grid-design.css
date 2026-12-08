@@ -68,7 +68,7 @@
 }
 
 .services-dock .service-console > svg {
-  --birdsql-source-icon: currentColor;
+  --taube-source-icon: currentColor;
   color: var(--muted);
 }
 

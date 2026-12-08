@@ -78,7 +78,7 @@ export async function switchProject(page: Page, name: string) {
 
 function installFixtureState() {
   if (localStorage.getItem('test-enable-getting-started') !== 'true')
-    localStorage.setItem('birdsql-getting-started', '1');
+    localStorage.setItem('taube-getting-started', '1');
   const metadata = {
     schemas: ['public'],
     searchPath: ['public'],
@@ -351,14 +351,14 @@ function installFixtureState() {
       );
     },
   };
-  Object.defineProperty(window, '__fieldworkMock', { value: state });
+  Object.defineProperty(window, '__taubeMock', { value: state });
   Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', {
     value: {
       unregisterListener: (event: string, id: number) =>
         state.eventCallbacks.get(event)?.delete(id),
     },
   });
-  Object.defineProperty(window, '__fieldworkTest', {
+  Object.defineProperty(window, '__taubeTest', {
     value: {
       credentialSaves: state.credentialSaves,
       credentialLoads: state.credentialLoads,

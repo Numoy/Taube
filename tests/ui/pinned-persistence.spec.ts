@@ -40,8 +40,8 @@ async function restart(page: Page, count: number, rowCount = 2) {
     .poll(() =>
       page.evaluate(
         () =>
-          (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest
-            .connected.length,
+          (window as unknown as { __taubeTest: { connected: unknown[] } }).__taubeTest.connected
+            .length,
       ),
     )
     .toBe(0);
@@ -163,8 +163,8 @@ test('changed original connection targets block pin restoration before a connect
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest
-          .connected.length,
+        (window as unknown as { __taubeTest: { connected: unknown[] } }).__taubeTest.connected
+          .length,
     ),
   ).toBe(0);
 });

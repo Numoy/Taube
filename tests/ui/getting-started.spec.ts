@@ -2,12 +2,12 @@ import type { Page } from '@playwright/test';
 import { editorText, expect, test } from './fixture';
 
 const guide = (page: Page) =>
-  page.getByRole('dialog', { name: 'Get started with BirdSQL', exact: true });
+  page.getByRole('dialog', { name: 'Get started with Taube', exact: true });
 
 async function freshPreferences(page: Page) {
   await page.evaluate(() => {
     for (const key of Object.keys(localStorage))
-      if (key.startsWith('birdsql-') || key.startsWith('fieldwork-')) localStorage.removeItem(key);
+      if (key.startsWith('taube-') || key.startsWith('taube-')) localStorage.removeItem(key);
     localStorage.setItem('test-enable-getting-started', 'true');
   });
   await page.reload();
@@ -24,14 +24,14 @@ async function expectNoAutomaticWork(page: Page) {
     await page.evaluate(() => {
       const fixture = (
         window as unknown as {
-          __fieldworkTest: {
+          __taubeTest: {
             connected: unknown[];
             executed: unknown[];
             aiChatRequests: unknown[];
             getAssistantDownloads(): number;
           };
         }
-      ).__fieldworkTest;
+      ).__taubeTest;
       return {
         connections: fixture.connected.length,
         queries: fixture.executed.length,

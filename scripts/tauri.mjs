@@ -52,7 +52,7 @@ child.on('exit', (code) => {
       const resources = resolve(bundle, 'Contents/Resources');
       mkdirSync(resources, { recursive: true });
       writeFileSync(
-        resolve(resources, 'BirdSQL-build.json'),
+        resolve(resources, 'Taube-build.json'),
         JSON.stringify(buildInfo, null, 2) + '\n',
       );
       installCredentialBroker(bundle, env);

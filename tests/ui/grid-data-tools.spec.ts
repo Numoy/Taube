@@ -41,7 +41,7 @@ test('selected, loaded and all-result export scopes capture the owning result an
       __TAURI_INTERNALS__: {
         invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
       };
-      __fieldworkTest: { emitEvent(event: string, payload: unknown): void };
+      __taubeTest: { emitEvent(event: string, payload: unknown): void };
       __exports: ResultExportRequest[];
       __cancelledExport: string;
     };
@@ -54,7 +54,7 @@ test('selected, loaded and all-result export scopes capture the owning result an
         host.__exports.push(request);
         if (request.scope !== 'all')
           return { path: '/synthetic/results.json', rows: request.rows?.length ?? 0, bytes: 200 };
-        host.__fieldworkTest.emitEvent('result-export-progress', {
+        host.__taubeTest.emitEvent('result-export-progress', {
           exportId: request.exportId,
           rows: 800,
           bytes: 2048,

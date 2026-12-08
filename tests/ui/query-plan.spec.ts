@@ -118,8 +118,7 @@ test('Explain opens an estimated plan with keyboard tree navigation and raw JSON
     'true',
   );
   const queries = await page.evaluate(
-    () =>
-      (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+    () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
   );
   expect(queries).toEqual(['EXPLAIN (FORMAT JSON) SELECT * FROM customers WHERE id > 0;']);
 });
@@ -162,8 +161,7 @@ test('Analyze requires explicit confirmation and cancel leaves the database unto
   await expect(dialog.getByLabel('SQL to analyze')).toHaveValue('SELECT * FROM customers;');
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -175,8 +173,7 @@ test('Analyze requires explicit confirmation and cancel leaves the database unto
   );
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual(['EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT * FROM customers;']);
   const sessions = await page.evaluate(

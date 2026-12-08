@@ -6,11 +6,11 @@ import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 if (process.platform !== 'darwin') throw new Error('The signing ACL fixture requires macOS.');
-const temporary = mkdtempSync(join(tmpdir(), 'birdsql-signing-acl-test-'));
+const temporary = mkdtempSync(join(tmpdir(), 'taube-signing-acl-test-'));
 const keychain = join(
   homedir(),
   'Library/Keychains',
-  `birdsql-synthetic-signing-acl-${randomUUID()}.keychain`,
+  `taube-synthetic-signing-acl-${randomUUID()}.keychain`,
 );
 const password = `owned-fixture-${randomUUID()}`;
 const run = (command, args, options = {}) =>
@@ -25,7 +25,7 @@ try {
   writeFileSync(passwordFile, `${password}\n${password}\n`, { mode: 0o600 });
   writeFileSync(
     options,
-    '[req]\ndistinguished_name=dn\nx509_extensions=signing\nprompt=no\n[dn]\nCN=BirdSQL Local Signing\n[signing]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n',
+    '[req]\ndistinguished_name=dn\nx509_extensions=signing\nprompt=no\n[dn]\nCN=Taube Local Signing\n[signing]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n',
     { mode: 0o600 },
   );
   run('/usr/bin/openssl', [
@@ -50,7 +50,7 @@ try {
     'pkcs12',
     '-export',
     '-name',
-    'BirdSQL Local Signing',
+    'Taube Local Signing',
     '-inkey',
     privateKey,
     '-in',
@@ -146,10 +146,7 @@ import Security
   assert.match(run(policyExecutable, []), /10 in-memory modern macOS policy checks passed/);
   compile(probeSource, probe);
   run('/usr/bin/codesign', ['--force', '--sign', '-', probe]);
-  compile(resolve('scripts/release/SigningKeyAccess.swift'), utility, [
-    '-D',
-    'BIRDSQL_ACL_FIXTURE',
-  ]);
+  compile(resolve('scripts/release/SigningKeyAccess.swift'), utility, ['-D', 'TAUBE_ACL_FIXTURE']);
   run('/usr/bin/security', ['create-keychain', '-p', password, keychain]);
   created = true;
   run('/usr/bin/security', ['unlock-keychain', '-p', password, keychain]);

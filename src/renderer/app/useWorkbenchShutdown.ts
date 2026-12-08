@@ -172,7 +172,7 @@ export function useWorkbenchShutdown(params: {
     } catch {
       closingRef.current = false;
       setClosing(false);
-      setStatusError('Your project could not be saved. BirdSQL remains open.');
+      setStatusError('Your project could not be saved. Taube remains open.');
       await api.quitReady(false, requestId).catch(() => undefined);
     }
   };

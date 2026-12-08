@@ -1,19 +1,21 @@
-BirdSQL
+Taube
 
-An original bird silhouette represents a light, focused PostgreSQL desktop tool. Its three wing feathers are horizontal table-row shapes, connecting the bird to SQL results. A mint beak provides a small recognizable accent. The supplied SVG artwork is original rather than a stock or borrowed product logo.
+An original rock-pigeon emblem (blue-slate head and tail, iridescent violet-to-mint neck sheen, dove-pearl breast and folded wing with twin dark wing bars, amber eye, coral legs, and a burnished-gold key pendant necklace) represents a focused PostgreSQL desktop tool. Its twin wing bars evoke both Columba livia markings and horizontal SQL table rows, while the hanging gold key necklace connects primary keys, SSH keys and Keychain security. The supplied SVG artwork is original rather than a stock or borrowed product logo.
 
 Palette
-  Petrol #19434D: native app-icon tile
-  Toolbar petrol #20505A: simplified UI mark
-  Ice #E5FFF5: bird silhouette
-  Mint #7EDCC5: beak
+  Petrol #13353E – #215561: native app-icon tile
+  Slate #8EA6B4 / #5D7786: head and tail
+  Dove Pearl #E6F4F0: chest and folded wing
+  Iridescent Neck #B089D6 – #6DD5BE: plum-to-mint collar
+  Coral #E07466: standing pigeon legs
+  Warm Gold #E5A235 – #B67115: key necklace pendant
   Native system typography: desktop wordmark
 
 Assets
-  birdsql-icon.svg: native app-icon source with transparent outer canvas
-  ../src/renderer/assets/birdsql-mark.svg: simplified 32px UI mark
+  taube-icon.svg: native app-icon source with transparent outer canvas
+  ../src/renderer/assets/taube-mark.svg: simplified 32px UI mark
   ../src-tauri/icons: application PNG, ICNS and SVG icon assets
-  BirdSQL-brand.png: identity preview
+  Taube-brand.png: identity preview
 
-Compatibility
-  App title, menus, About screen, PostgreSQL application name and macOS bundle are BirdSQL. The original Rust crate, workspace directory, local.fieldwork.postgres bundle identity and appearance preference keys stay stable to preserve existing saved connections and settings.
+Identity
+  App title, menus, About screen, PostgreSQL application name, macOS bundle, local.taube.postgres bundle identifier, Rust crate and preference keys all use Taube.

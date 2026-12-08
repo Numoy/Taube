@@ -1,6 +1,6 @@
 # Interface layout
 
-BirdSQL uses a restrained desktop palette, native system typography and a teal action accent. Dense query/results workflows keep their existing row sizes. Tool dialogs provide more room for labels, forms and reviewable data without changing SQL execution or transaction behavior.
+Taube uses a restrained desktop palette, native system typography and a teal action accent. Dense query/results workflows keep their existing row sizes. Tool dialogs provide more room for labels, forms and reviewable data without changing SQL execution or transaction behavior.
 
 ## Query workspace
 

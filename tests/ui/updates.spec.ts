@@ -22,8 +22,8 @@ interface UpdateFixture {
 
 async function enable(page: Page, change: Partial<UpdateStatus> = {}) {
   await page.evaluate((change) => {
-    localStorage.setItem('birdsql-auto-updates', 'false');
-    (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.setUpdate({
+    localStorage.setItem('taube-auto-updates', 'false');
+    (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.setUpdate({
       enabled: true,
       ...change,
     });
@@ -32,11 +32,11 @@ async function enable(page: Page, change: Partial<UpdateStatus> = {}) {
 
 async function show(page: Page) {
   await page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.emitMenuAction(
+    (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.emitMenuAction(
       'help.checkUpdates',
     ),
   );
-  return page.getByRole('dialog', { name: 'BirdSQL Updates' });
+  return page.getByRole('dialog', { name: 'Taube Updates' });
 }
 
 test('manual failures stay distinct from up to date and the startup preference persists', async ({
@@ -47,48 +47,42 @@ test('manual failures stay distinct from up to date and the startup preference p
   await expect(page.getByRole('textbox', { name: 'SQL editor' })).toBeVisible();
   expect(
     await page.evaluate(() =>
-      (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.getUpdateChecks(),
+      (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.getUpdateChecks(),
     ),
   ).toBe(0);
   await page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.setFailUpdateCheck(
-      true,
-    ),
+    (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.setFailUpdateCheck(true),
   );
   const dialog = await show(page);
   await expect(dialog.getByRole('alert')).toContainText('Could not check');
-  await expect(dialog).not.toContainText('BirdSQL is up to date.');
+  await expect(dialog).not.toContainText('Taube is up to date.');
   await page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.setUpdate({
+    (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.setUpdate({
       phase: 'current',
       error: null,
     }),
   );
   await expect(dialog.getByRole('alert')).not.toBeVisible();
   await page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.setFailUpdateCheck(
-      false,
-    ),
+    (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.setFailUpdateCheck(false),
   );
   await dialog.getByRole('button', { name: 'Check for Updates', exact: true }).click();
-  await expect(dialog).toContainText('BirdSQL is up to date.');
+  await expect(dialog).toContainText('Taube is up to date.');
   await dialog.getByLabel('Check automatically on startup').check();
   await page.reload();
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.getUpdateChecks(),
+        (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.getUpdateChecks(),
       ),
     )
     .toBe(1);
   expect(
     await page.evaluate(() =>
-      (
-        window as unknown as { __fieldworkTest: UpdateFixture }
-      ).__fieldworkTest.getUpdateDownloads(),
+      (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.getUpdateDownloads(),
     ),
   ).toBe(0);
-  await expect(page.getByRole('dialog', { name: 'BirdSQL Updates' })).not.toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Taube Updates' })).not.toBeVisible();
 });
 
 test('release notes are plain text and a failed download cannot offer installation', async ({
@@ -104,14 +98,12 @@ test('release notes are plain text and a failed download cannot offer installati
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   expect(
     await page.evaluate(() =>
-      (
-        window as unknown as { __fieldworkTest: UpdateFixture }
-      ).__fieldworkTest.getUpdateDownloads(),
+      (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.getUpdateDownloads(),
     ),
   ).toBe(0);
   await show(page);
   await page.evaluate(() => {
-    const fixture = (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest;
+    const fixture = (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest;
     fixture.holdUpdateDownload();
     fixture.setFailUpdateDownload(true);
   });
@@ -119,22 +111,18 @@ test('release notes are plain text and a failed download cannot offer installati
   await expect(dialog.getByRole('progressbar', { name: 'Download progress' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Restart and Install' })).toHaveCount(0);
   await page.evaluate(() =>
-    (
-      window as unknown as { __fieldworkTest: UpdateFixture }
-    ).__fieldworkTest.releaseUpdateDownload(),
+    (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.releaseUpdateDownload(),
   );
   await expect(dialog.getByRole('alert')).toContainText('signature could not be verified');
   await expect(dialog.getByRole('button', { name: 'Restart and Install' })).toHaveCount(0);
   await page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.setFailUpdateDownload(
-      false,
-    ),
+    (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.setFailUpdateDownload(false),
   );
   await dialog.getByRole('button', { name: 'Download Update' }).click();
   await expect(dialog.getByRole('button', { name: 'Restart and Install' })).toBeVisible();
   expect(
     await page.evaluate(() =>
-      (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.getUpdateInstalls(),
+      (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.getUpdateInstalls(),
     ),
   ).toBe(0);
 });
@@ -144,23 +132,21 @@ test('installation waits for saved SQL and a failed save leaves the workspace op
 }) => {
   await editorText(page, "SELECT 'preserve my latest SQL';");
   await enable(page, { phase: 'ready', availableVersion: '0.1.1' });
-  await page.getByRole('button', { name: 'BirdSQL update' }).click();
+  await page.getByRole('button', { name: 'Taube update' }).click();
   await page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.setFailWorkspaceSave(
-      true,
-    ),
+    (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.setFailWorkspaceSave(true),
   );
   await page.getByRole('button', { name: 'Restart and Install' }).click();
   await expect(
-    page.getByRole('dialog', { name: 'BirdSQL Updates' }).getByRole('alert'),
+    page.getByRole('dialog', { name: 'Taube Updates' }).getByRole('alert'),
   ).toContainText('Installation canceled');
   expect(
     await page.evaluate(() =>
-      (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.getUpdateInstalls(),
+      (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.getUpdateInstalls(),
     ),
   ).toBe(0);
   await page.evaluate(() => {
-    const fixture = (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest;
+    const fixture = (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest;
     fixture.setFailWorkspaceSave(false);
     fixture.holdWorkspaceSaves();
   });
@@ -168,26 +154,22 @@ test('installation waits for saved SQL and a failed save leaves the workspace op
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.pendingSaves(),
+        (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.pendingSaves(),
       ),
     )
     .toBeGreaterThan(0);
   expect(
     await page.evaluate(() =>
-      (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.getUpdateInstalls(),
+      (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.getUpdateInstalls(),
     ),
   ).toBe(0);
   await page.evaluate(() =>
-    (
-      window as unknown as { __fieldworkTest: UpdateFixture }
-    ).__fieldworkTest.releaseWorkspaceSaves(),
+    (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.releaseWorkspaceSaves(),
   );
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (
-          window as unknown as { __fieldworkTest: UpdateFixture }
-        ).__fieldworkTest.getUpdateInstalls(),
+        (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.getUpdateInstalls(),
       ),
     )
     .toBe(1);
@@ -210,19 +192,19 @@ test('a second project with an uncommitted transaction blocks installation in ev
   await second.getByRole('button', { name: 'Submit changes', exact: true }).click();
   await expect(second.getByText('Uncommitted transaction', { exact: true })).toBeVisible();
   await enable(page, { phase: 'ready', availableVersion: '0.1.1' });
-  await page.getByRole('button', { name: 'BirdSQL update' }).click();
+  await page.getByRole('button', { name: 'Taube update' }).click();
   await page.getByRole('button', { name: 'Restart and Install' }).click();
   await expect(
-    page.getByRole('dialog', { name: 'BirdSQL Updates' }).getByRole('alert'),
+    page.getByRole('dialog', { name: 'Taube Updates' }).getByRole('alert'),
   ).toContainText('Installation canceled');
   expect(
     await page.evaluate(() =>
-      (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.getUpdateInstalls(),
+      (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.getUpdateInstalls(),
     ),
   ).toBe(0);
   await expect(second.getByText('Uncommitted transaction', { exact: true })).toBeVisible();
   await second
-    .getByRole('dialog', { name: 'BirdSQL Updates' })
+    .getByRole('dialog', { name: 'Taube Updates' })
     .getByRole('button', { name: 'Close', exact: true })
     .click();
   await second.getByRole('button', { name: 'Rollback transaction', exact: true }).click();
@@ -232,15 +214,13 @@ test('a second project with an uncommitted transaction blocks installation in ev
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (
-          window as unknown as { __fieldworkTest: UpdateFixture }
-        ).__fieldworkTest.getUpdateInstalls(),
+        (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.getUpdateInstalls(),
       ),
     )
     .toBe(1);
   expect(
     await second.evaluate(
-      () => (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.shutdownCalls,
+      () => (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.shutdownCalls,
     ),
   ).toEqual([
     { command: 'quit_ready', args: { saved: false, requestId: 2 } },
@@ -256,26 +236,24 @@ test('an active query must finish or be canceled before an update can restart', 
   await page.getByRole('button', { name: 'Run query', exact: true }).click();
   await expect(page.getByText('Running your query…', { exact: true })).toBeVisible();
   await enable(page, { phase: 'ready', availableVersion: '0.1.1' });
-  await page.getByRole('button', { name: 'BirdSQL update' }).click();
+  await page.getByRole('button', { name: 'Taube update' }).click();
   await page.getByRole('button', { name: 'Restart and Install' }).click();
-  const dialog = page.getByRole('dialog', { name: 'BirdSQL Updates' });
+  const dialog = page.getByRole('dialog', { name: 'Taube Updates' });
   await expect(dialog.getByRole('alert')).toContainText('Installation canceled');
   expect(
     await page.evaluate(() =>
-      (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.getUpdateInstalls(),
+      (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.getUpdateInstalls(),
     ),
   ).toBe(0);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.getByText('Running your query…', { exact: true })).not.toBeVisible();
-  await page.getByRole('button', { name: 'BirdSQL update' }).click();
+  await page.getByRole('button', { name: 'Taube update' }).click();
   await dialog.getByRole('button', { name: 'Restart and Install' }).click();
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (
-          window as unknown as { __fieldworkTest: UpdateFixture }
-        ).__fieldworkTest.getUpdateInstalls(),
+        (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.getUpdateInstalls(),
       ),
     )
     .toBe(1);
@@ -296,10 +274,10 @@ test('update title and install controls remain visible with long notes and error
   for (const theme of ['dark', 'light']) {
     if (theme === 'light')
       await page.getByRole('button', { name: 'Switch to light theme', exact: true }).click();
-    await page.getByRole('button', { name: 'BirdSQL update' }).click();
-    const dialog = page.getByRole('dialog', { name: 'BirdSQL Updates' });
+    await page.getByRole('button', { name: 'Taube update' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Taube Updates' });
     await page.evaluate(() =>
-      (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.setUpdate({
+      (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.setUpdate({
         error:
           'Installation canceled. Finish open operations and transactions before trying again. '.repeat(
             8,
@@ -318,7 +296,7 @@ test('update title and install controls remain visible with long notes and error
   }
   expect(
     await page.evaluate(() =>
-      (window as unknown as { __fieldworkTest: UpdateFixture }).__fieldworkTest.getUpdateInstalls(),
+      (window as unknown as { __taubeTest: UpdateFixture }).__taubeTest.getUpdateInstalls(),
     ),
   ).toBe(0);
 });

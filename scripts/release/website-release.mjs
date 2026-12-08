@@ -14,8 +14,8 @@ export function createWebsiteAssets(output, release) {
   const version = release.version;
   if (!/^\d+\.\d+\.\d+$/.test(version) || release.architecture !== 'arm64')
     throw new Error('A finalized Apple Silicon release is required.');
-  const installer = `BirdSQL-${version}-macos-arm64.dmg`,
-    archive = `BirdSQL-${version}-macos-arm64.app.tar.gz`;
+  const installer = `Taube-${version}-macos-arm64.dmg`,
+    archive = `Taube-${version}-macos-arm64.app.tar.gz`;
   if (
     release.filename !== installer ||
     release.updateFilename !== archive ||
@@ -24,8 +24,8 @@ export function createWebsiteAssets(output, release) {
   )
     throw new Error('Invalid public release filenames or checksums.');
   if (
-    release.updateEndpoint !== 'https://marvinmaerz.com/downloads/birdsql/latest.json' ||
-    release.updateURL !== `https://marvinmaerz.com/downloads/birdsql/${archive}`
+    release.updateEndpoint !== 'https://marvinmaerz.com/downloads/taube/latest.json' ||
+    release.updateURL !== `https://marvinmaerz.com/downloads/taube/${archive}`
   )
     throw new Error(
       'The website bundle requires the configured marvinmaerz.com download directory.',
@@ -56,10 +56,10 @@ export function createWebsiteAssets(output, release) {
   )
     throw new Error('The feed does not match the website release.');
   const website = join(output, 'website');
-  const directory = join(website, 'downloads', 'birdsql');
+  const directory = join(website, 'downloads', 'taube');
   const folders = new Map([
     [website, ['downloads', '_headers']],
-    [join(website, 'downloads'), ['birdsql']],
+    [join(website, 'downloads'), ['taube']],
     [directory, [...names, 'RELEASE-NOTES.txt']],
   ]);
   for (const [path, allowed] of folders) {
@@ -85,7 +85,7 @@ export function createWebsiteAssets(output, release) {
   writeFileSync(join(directory, 'RELEASE-NOTES.txt'), `${feed.notes}\n`);
   writeFileSync(
     headers,
-    '/downloads/birdsql/latest.json\n  Content-Type: application/json\n  Cache-Control: no-cache\n/downloads/birdsql/BirdSQL-*\n  Cache-Control: public, max-age=31536000, immutable\n',
+    '/downloads/taube/latest.json\n  Content-Type: application/json\n  Cache-Control: no-cache\n/downloads/taube/Taube-*\n  Cache-Control: public, max-age=31536000, immutable\n',
   );
   return website;
 }

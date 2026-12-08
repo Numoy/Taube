@@ -21,8 +21,7 @@ async function records(page: Page) {
 async function noExecution(page: Page) {
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
 }

@@ -1,22 +1,22 @@
 #[allow(dead_code)]
 mod support;
 
-use fieldwork_lib::assistant::{AssistantMode, QueryRequest, catalog, infer_fixture, verify_model};
 use std::path::PathBuf;
 use std::time::Instant;
 use support::PostgresFixture;
+use taube_lib::assistant::{AssistantMode, QueryRequest, catalog, infer_fixture, verify_model};
 
 static MODEL_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[tokio::test]
 #[ignore = "requires an explicitly selected, downloaded model; uses only synthetic PostgreSQL"]
 async fn real_local_chat_reads_actual_schema_and_follows_up_on_a_current_value_query() {
-    use fieldwork_lib::ai::chat::run;
-    use fieldwork_lib::ai::{ChatMessage, ChatRequest, MessageRole, infer_chat_pass_fixture};
-    use fieldwork_lib::assistant::Cancellation;
+    use taube_lib::ai::chat::run;
+    use taube_lib::ai::{ChatMessage, ChatRequest, MessageRole, infer_chat_pass_fixture};
+    use taube_lib::assistant::Cancellation;
 
     let _runtime = ModelRuntime::new().await;
-    let path = PathBuf::from(std::env::var_os("BIRDSQL_TEST_LOCAL_MODEL").unwrap());
+    let path = PathBuf::from(std::env::var_os("TAUBE_TEST_LOCAL_MODEL").unwrap());
     let (fixture, service) = PostgresFixture::start().await;
     let connection = service.connect(fixture.config.clone()).await.unwrap();
     service.execute("CREATE TABLE public.\"User\" (id integer PRIMARY KEY, name text NOT NULL, \"generalRank\" integer NOT NULL); INSERT INTO public.\"User\" VALUES (1,'Ada',20),(2,'Grace',39),(3,'Linus',31),(4,'Dorothy',39);".into()).await.unwrap();
@@ -103,7 +103,7 @@ async fn real_local_chat_reads_actual_schema_and_follows_up_on_a_current_value_q
             .context_tables
             .iter()
             .take(8)
-            .map(|table| fieldwork_lib::database::CatalogRelation {
+            .map(|table| taube_lib::database::CatalogRelation {
                 schema: table.schema.clone(),
                 name: table.name.clone(),
             })
@@ -130,12 +130,12 @@ async fn real_local_chat_reads_actual_schema_and_follows_up_on_a_current_value_q
 #[tokio::test]
 #[ignore = "requires an explicitly selected, downloaded model; uses only synthetic PostgreSQL"]
 async fn real_local_chat_inspects_rank_history_and_clarifies_a_missing_baseline() {
-    use fieldwork_lib::ai::chat::run;
-    use fieldwork_lib::ai::{ChatMessage, ChatRequest, MessageRole, infer_chat_pass_fixture};
-    use fieldwork_lib::assistant::Cancellation;
+    use taube_lib::ai::chat::run;
+    use taube_lib::ai::{ChatMessage, ChatRequest, MessageRole, infer_chat_pass_fixture};
+    use taube_lib::assistant::Cancellation;
 
     let _runtime = ModelRuntime::new().await;
-    let path = PathBuf::from(std::env::var_os("BIRDSQL_TEST_LOCAL_MODEL").unwrap());
+    let path = PathBuf::from(std::env::var_os("TAUBE_TEST_LOCAL_MODEL").unwrap());
     let (fixture, service) = PostgresFixture::start().await;
     let connection = service.connect(fixture.config.clone()).await.unwrap();
     service.execute("CREATE TABLE public.\"User\" (id integer PRIMARY KEY, name text NOT NULL, \"generalRank\" integer NOT NULL); INSERT INTO public.\"User\" VALUES (1,'Ada',20),(2,'Grace',39),(3,'Linus',31),(4,'Dorothy',39),(5,'Barbara',30),(6,'Edsger',31),(7,'Donald',99);".into()).await.unwrap();
@@ -164,8 +164,7 @@ async fn real_local_chat_inspects_rank_history_and_clarifies_a_missing_baseline(
         |pass, prompt, started| {
             if matches!(
                 pass,
-                fieldwork_lib::ai::chat::ChatPass::Generate
-                    | fieldwork_lib::ai::chat::ChatPass::Compose
+                taube_lib::ai::chat::ChatPass::Generate | taube_lib::ai::chat::ChatPass::Compose
             ) {
                 let definitions = prompt
                     .split_once("<schema-definitions>\n")
@@ -245,8 +244,7 @@ async fn real_local_chat_inspects_rank_history_and_clarifies_a_missing_baseline(
         |pass, prompt, started| {
             if matches!(
                 pass,
-                fieldwork_lib::ai::chat::ChatPass::Generate
-                    | fieldwork_lib::ai::chat::ChatPass::Compose
+                taube_lib::ai::chat::ChatPass::Generate | taube_lib::ai::chat::ChatPass::Compose
             ) {
                 let definitions = prompt
                     .split_once("<schema-definitions>\n")
@@ -374,7 +372,7 @@ impl ModelRuntime {
 
 impl Drop for ModelRuntime {
     fn drop(&mut self) {
-        fieldwork_lib::ai::release_local_model();
+        taube_lib::ai::release_local_model();
     }
 }
 
@@ -382,8 +380,8 @@ impl Drop for ModelRuntime {
 #[ignore = "requires an explicitly selected, downloaded model; uses only synthetic PostgreSQL"]
 async fn real_local_model_explains_modifies_and_fixes_captured_sql() {
     let _runtime = ModelRuntime::new().await;
-    let path = PathBuf::from(std::env::var_os("BIRDSQL_TEST_LOCAL_MODEL").unwrap());
-    let model_id = std::env::var("BIRDSQL_TEST_LOCAL_MODEL_ID").unwrap();
+    let path = PathBuf::from(std::env::var_os("TAUBE_TEST_LOCAL_MODEL").unwrap());
+    let model_id = std::env::var("TAUBE_TEST_LOCAL_MODEL_ID").unwrap();
     let model = catalog()
         .into_iter()
         .find(|model| model.id == model_id)
@@ -453,8 +451,8 @@ async fn real_local_model_explains_modifies_and_fixes_captured_sql() {
 #[ignore = "requires an explicitly selected, downloaded model; uses only synthetic PostgreSQL"]
 async fn real_local_model_reports_missing_context_without_sending_comments_to_postgres() {
     let _runtime = ModelRuntime::new().await;
-    let path = PathBuf::from(std::env::var_os("BIRDSQL_TEST_LOCAL_MODEL").unwrap());
-    let model_id = std::env::var("BIRDSQL_TEST_LOCAL_MODEL_ID").unwrap();
+    let path = PathBuf::from(std::env::var_os("TAUBE_TEST_LOCAL_MODEL").unwrap());
+    let model_id = std::env::var("TAUBE_TEST_LOCAL_MODEL_ID").unwrap();
     let model = catalog()
         .into_iter()
         .find(|model| model.id == model_id)
@@ -502,8 +500,8 @@ async fn real_local_model_reports_missing_context_without_sending_comments_to_po
 #[ignore = "requires an explicitly selected, downloaded model; uses only synthetic PostgreSQL"]
 async fn real_local_model_builds_queries_that_match_the_fixture_schema_and_results() {
     let _runtime = ModelRuntime::new().await;
-    let path = PathBuf::from(std::env::var_os("BIRDSQL_TEST_LOCAL_MODEL").unwrap());
-    let model_id = std::env::var("BIRDSQL_TEST_LOCAL_MODEL_ID").unwrap();
+    let path = PathBuf::from(std::env::var_os("TAUBE_TEST_LOCAL_MODEL").unwrap());
+    let model_id = std::env::var("TAUBE_TEST_LOCAL_MODEL_ID").unwrap();
     let model = catalog()
         .into_iter()
         .find(|model| model.id == model_id)
@@ -590,8 +588,8 @@ async fn real_local_model_builds_queries_that_match_the_fixture_schema_and_resul
 #[ignore = "requires an explicitly selected, downloaded model; uses only synthetic PostgreSQL"]
 async fn real_local_model_discovers_relevant_schema_among_unrelated_and_ambiguous_tables() {
     let _runtime = ModelRuntime::new().await;
-    let path = PathBuf::from(std::env::var_os("BIRDSQL_TEST_LOCAL_MODEL").unwrap());
-    let model_id = std::env::var("BIRDSQL_TEST_LOCAL_MODEL_ID").unwrap();
+    let path = PathBuf::from(std::env::var_os("TAUBE_TEST_LOCAL_MODEL").unwrap());
+    let model_id = std::env::var("TAUBE_TEST_LOCAL_MODEL_ID").unwrap();
     let model = catalog()
         .into_iter()
         .find(|model| model.id == model_id)
@@ -642,11 +640,11 @@ async fn real_local_model_discovers_relevant_schema_among_unrelated_and_ambiguou
 #[ignore = "requires an explicitly selected downloaded model; uses only synthetic PostgreSQL"]
 async fn real_local_model_completes_at_cursor_and_follows_up_in_chat() {
     let _runtime = ModelRuntime::new().await;
-    use fieldwork_lib::ai::{
+    use taube_lib::ai::{
         ChatMessage, ChatRequest, InlineRequest, MessageRole, infer_chat_fixture,
         infer_inline_fixture,
     };
-    let path = PathBuf::from(std::env::var_os("BIRDSQL_TEST_LOCAL_MODEL").unwrap());
+    let path = PathBuf::from(std::env::var_os("TAUBE_TEST_LOCAL_MODEL").unwrap());
     let (fixture, service) = PostgresFixture::start().await;
     let connection = service.connect(fixture.config.clone()).await.unwrap();
     service.execute("CREATE TABLE public.customers (id integer PRIMARY KEY, display_name text NOT NULL); INSERT INTO public.customers VALUES (1, 'Ada'), (2, 'Grace');".into()).await.unwrap();

@@ -120,10 +120,9 @@ async function savedSources(page: Page, cached = true, host?: string) {
 
 async function counters(page: Page) {
   return page.evaluate(() => ({
-    connected: (window as unknown as { __fieldworkTest: { connected: Record<string, unknown>[] } })
-      .__fieldworkTest.connected,
-    executed: (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-      .executed,
+    connected: (window as unknown as { __taubeTest: { connected: Record<string, unknown>[] } })
+      .__taubeTest.connected,
+    executed: (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     introspected: (
       window as unknown as { __explorerTest: { introspected: Record<string, unknown>[] } }
     ).__explorerTest.introspected,
@@ -274,9 +273,9 @@ test('cached structure remains available after restart with no credentials or da
   const traffic = await page.evaluate(() => {
     const fixture = (
       window as unknown as {
-        __fieldworkTest: { connected: unknown[]; introspected: unknown[]; executed: unknown[] };
+        __taubeTest: { connected: unknown[]; introspected: unknown[]; executed: unknown[] };
       }
-    ).__fieldworkTest;
+    ).__taubeTest;
     return {
       connected: fixture.connected.length,
       introspected: fixture.introspected.length,

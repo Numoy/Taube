@@ -8,22 +8,22 @@ const state = (page: Page) =>
     () =>
       (
         window as unknown as {
-          __fieldworkTest: {
+          __taubeTest: {
             dataGripCredentialImports: string[][];
             connected: ConnectionConfig[];
             executed: string[];
             getDisconnects(): number;
           };
         }
-      ).__fieldworkTest,
+      ).__taubeTest,
   );
 
 async function mode(page: Page, value: 'missing' | 'database' | 'all' | 'denied' | 'unresolved') {
   await page.evaluate(
     (value) =>
       (
-        window as unknown as { __fieldworkTest: { setDataGripCredentialMode(value: string): void } }
-      ).__fieldworkTest.setDataGripCredentialMode(value),
+        window as unknown as { __taubeTest: { setDataGripCredentialMode(value: string): void } }
+      ).__taubeTest.setDataGripCredentialMode(value),
     value,
   );
 }
@@ -80,8 +80,8 @@ async function preview(
   await page.evaluate(
     (value) =>
       (
-        window as unknown as { __fieldworkTest: { setImportPreview(value: ImportResult): void } }
-      ).__fieldworkTest.setImportPreview(value),
+        window as unknown as { __taubeTest: { setImportPreview(value: ImportResult): void } }
+      ).__taubeTest.setImportPreview(value),
     result,
   );
   await manager(page).getByRole('button', { name: 'Import DataGrip', exact: true }).click();
@@ -220,8 +220,8 @@ test('migration preserves active SQL session and query draft without executing i
   await editorText(page, 'SELECT 99;');
   const before = await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { connected: unknown[]; getDisconnects(): number } }
-    ).__fieldworkTest.getDisconnects(),
+      window as unknown as { __taubeTest: { connected: unknown[]; getDisconnects(): number } }
+    ).__taubeTest.getDisconnects(),
   );
   await mode(page, 'all');
   await page.getByRole('button', { name: 'Data source properties', exact: true }).click();
@@ -237,8 +237,8 @@ test('migration preserves active SQL session and query draft without executing i
   expect(
     await page.evaluate(() =>
       (
-        window as unknown as { __fieldworkTest: { getDisconnects(): number } }
-      ).__fieldworkTest.getDisconnects(),
+        window as unknown as { __taubeTest: { getDisconnects(): number } }
+      ).__taubeTest.getDisconnects(),
     ),
   ).toBe(before);
 });

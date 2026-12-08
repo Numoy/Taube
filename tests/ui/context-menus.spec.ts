@@ -74,9 +74,7 @@ test('right click preserves multi-row selection for copy and deleting rows while
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe('1\tAda Lovelace\tada@example.test\n2\tGrace Hopper\tNULL');
@@ -168,9 +166,7 @@ test('data extractor context submenu changes the format used by Copy and support
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe('"1","Ada Lovelace","ada@example.test"');
@@ -219,9 +215,7 @@ test('table Copy/Paste submenu copies names and source Properties retains the wo
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe('"public"."customers"');
@@ -258,9 +252,7 @@ test('read-only result context offers View inspection without enabling row write
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe('Ada Lovelace');
@@ -467,16 +459,16 @@ test('source Rename retains failed saves and preserves an open transaction witho
   await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Renamed workspace');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailWorkspaceSave(value: boolean): void } }
-    ).__fieldworkTest.setFailWorkspaceSave(true),
+      window as unknown as { __taubeTest: { setFailWorkspaceSave(value: boolean): void } }
+    ).__taubeTest.setFailWorkspaceSave(true),
   );
   await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('Disk is full');
   await expect(dialog).toBeVisible();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailWorkspaceSave(value: boolean): void } }
-    ).__fieldworkTest.setFailWorkspaceSave(false),
+      window as unknown as { __taubeTest: { setFailWorkspaceSave(value: boolean): void } }
+    ).__taubeTest.setFailWorkspaceSave(false),
   );
   await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -489,8 +481,8 @@ test('source Rename retains failed saves and preserves an open transaction witho
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest
-          .connected.length,
+        (window as unknown as { __taubeTest: { connected: unknown[] } }).__taubeTest.connected
+          .length,
     ),
   ).toBe(1);
   await page.getByRole('button', { name: 'Rollback transaction', exact: true }).click();

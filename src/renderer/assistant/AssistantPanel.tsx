@@ -272,7 +272,7 @@ export function AssistantPanel<Target>(props: AssistantPanelProps<Target>) {
       </header>
       <span className="assistant-chat-completion-status" aria-live="polite" aria-atomic="true">
         {visible && completedTurnId && conversation.turns.at(-1)?.id === completedTurnId
-          ? 'BirdSQL’s reply is ready in the conversation.'
+          ? 'Taube’s reply is ready in the conversation.'
           : ''}
       </span>
       <div

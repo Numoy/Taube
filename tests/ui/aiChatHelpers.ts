@@ -17,7 +17,7 @@ export interface ChatFixture {
 }
 
 export interface ChatHost {
-  __fieldworkTest: ChatFixture;
+  __taubeTest: ChatFixture;
   __TAURI_INTERNALS__: {
     invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
   };
@@ -29,7 +29,7 @@ export const completionNotice = (page: Page) =>
   panel(page).locator('[aria-live="polite"][aria-atomic="true"]');
 
 export async function ready(page: Page) {
-  await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.setAssistantReady());
+  await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.setAssistantReady());
   await expect(panel(page)).toBeVisible();
 }
 

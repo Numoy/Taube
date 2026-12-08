@@ -4,9 +4,9 @@ use super::*;
 #[ignore = "uses the signed-in Codex account and may send global CLI instructions to OpenAI"]
 async fn signed_in_codex_answers_one_synthetic_message() {
     assert_eq!(
-        std::env::var("BIRDSQL_TEST_CODEX_LIVE").as_deref(),
+        std::env::var("TAUBE_TEST_CODEX_LIVE").as_deref(),
         Ok("1"),
-        "Set BIRDSQL_TEST_CODEX_LIVE=1 only after approving this provider request."
+        "Set TAUBE_TEST_CODEX_LIVE=1 only after approving this provider request."
     );
     let response = crate::ai::installed::generate(
         "codex",
@@ -317,7 +317,7 @@ fn requests_reject_unbounded_context_and_secret_or_result_fields() {
 async fn inline_rejects_installed_provider_and_unknown_connection() {
     let dir = tempfile::tempdir().unwrap();
     let mut context = crate::application_context();
-    context.config_mut().identifier = "local.birdsql.ai-unit-tests".into();
+    context.config_mut().identifier = "local.taube.ai-unit-tests".into();
     context.config_mut().app.app_directories_override = Some(
         tauri::utils::config::AppDirectoriesOverride::Root(dir.path().to_owned()),
     );

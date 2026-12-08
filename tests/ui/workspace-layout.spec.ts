@@ -315,8 +315,8 @@ test('long source and schema menus stay above the workspace and allow their fina
     await expect(page.getByRole('menu')).toHaveCount(1);
     await page.evaluate(() =>
       (
-        window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-      ).__fieldworkTest.emitMenuAction('navigate.gotoLine'),
+        window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+      ).__taubeTest.emitMenuAction('navigate.gotoLine'),
     );
     const dialog = page.getByRole('dialog', { name: 'Go to Line:Column', exact: true });
     await expect(dialog.getByRole('textbox', { name: 'Line:Column' })).toBeFocused();

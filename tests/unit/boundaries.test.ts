@@ -25,7 +25,7 @@ describe('error boundaries', () => {
 
       boundary.state = { error: 'Something broke' };
       const html = renderToStaticMarkup(boundary.render());
-      expect(html).toContain('BirdSQL could not open this workspace');
+      expect(html).toContain('Taube could not open this workspace');
       expect(html).toContain('Something broke');
       expect(html).toContain('Reload workspace');
     } finally {

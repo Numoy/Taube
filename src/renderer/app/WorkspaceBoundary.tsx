@@ -15,14 +15,14 @@ export class WorkspaceBoundary extends Component<
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
-    console.error('BirdSQL workspace render error:', error, info.componentStack);
+    console.error('Taube workspace render error:', error, info.componentStack);
   }
 
   render() {
     if (this.state.error)
       return (
         <main className="empty-editor-workspace" role="alert">
-          <h2>BirdSQL could not open this workspace</h2>
+          <h2>Taube could not open this workspace</h2>
           <p>{this.state.error}</p>
           <button className="subtle-button" onClick={() => window.location.reload()}>
             Reload workspace

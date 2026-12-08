@@ -55,7 +55,7 @@ impl DataGripStore for NativeDataGripStore {
             Err(error) if error.code() == -25300 => return Ok(None),
             Err(error) => {
                 return Err(format!(
-                    "macOS denied access to this DataGrip credential (status {}). Unlock your login Keychain and allow BirdSQL access, then retry the transfer.",
+                    "macOS denied access to this DataGrip credential (status {}). Unlock your login Keychain and allow Taube access, then retry the transfer.",
                     error.code()
                 ));
             }
@@ -77,7 +77,7 @@ impl DataGripStore for NativeDataGripStore {
 #[cfg(any(target_os = "macos", test))]
 fn decode_password(bytes: Vec<u8>) -> Result<String, String> {
     if bytes.len() > 64 * 1024 {
-        return Err("The DataGrip credential exceeds BirdSQL's 64 KiB Keychain limit.".into());
+        return Err("The DataGrip credential exceeds Taube's 64 KiB Keychain limit.".into());
     }
     String::from_utf8(bytes)
         .map_err(|_| "The DataGrip credential has an unsupported text encoding.".into())
@@ -105,7 +105,7 @@ fn copy_found(
             true
         }
         Ok(_) => {
-            warnings.push(format!("DataGrip has no saved {label} in macOS Keychain for this source. The existing BirdSQL credential was kept."));
+            warnings.push(format!("DataGrip has no saved {label} in macOS Keychain for this source. The existing Taube credential was kept."));
             false
         }
         Err(error) => {
@@ -143,7 +143,7 @@ fn merge_source(
             return Ok(());
         }
         let Some(reference) = fresh.ssh_credential_reference.as_ref() else {
-            report.warnings.push("This SSH configuration has no original DataGrip credential reference. Its existing BirdSQL credential was kept.".into());
+            report.warnings.push("This SSH configuration has no original DataGrip credential reference. Its existing Taube credential was kept.".into());
             return Ok(());
         };
         let host = if reference.host.is_empty() {

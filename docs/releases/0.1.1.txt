@@ -1,4 +1,4 @@
-BirdSQL 0.1.1
+Taube 0.1.1
 
 Adds signed in-app macOS updates with optional startup checks, release notes, verified downloads, and an explicit Restart and Install action.
 

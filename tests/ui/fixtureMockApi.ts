@@ -124,7 +124,7 @@ export interface MockFixtureState {
 }
 
 export function installTauriMockApi() {
-  const state = (window as unknown as { __fieldworkMock: MockFixtureState }).__fieldworkMock;
+  const state = (window as unknown as { __taubeMock: MockFixtureState }).__taubeMock;
   let rejectRunning: ((error: unknown) => void) | null = null;
   const internal = {
     metadata: {
@@ -139,8 +139,8 @@ export function installTauriMockApi() {
     unregisterCallback: (id: number) => state.callbacks.delete(id),
     invoke: async (command: string, args?: Record<string, unknown>) => {
       const handlers =
-        (window as unknown as { __BIRDSQL_MOCK_HANDLERS__?: MockCommandHandler[] })
-          .__BIRDSQL_MOCK_HANDLERS__ ?? [];
+        (window as unknown as { __TAUBE_MOCK_HANDLERS__?: MockCommandHandler[] })
+          .__TAUBE_MOCK_HANDLERS__ ?? [];
       for (const handle of handlers) {
         const reply = handle(command, args, state);
         if (reply.handled) return await reply.value;

@@ -328,7 +328,7 @@ export function dispatchAppCommand(id: string, fromMenu: boolean, app: AppContro
     return;
   if (id.startsWith('edit.') && document.activeElement?.closest('.explorer-tree')) {
     window.dispatchEvent(
-      new CustomEvent('birdsql-explorer-command', { detail: { command: id, handled: false } }),
+      new CustomEvent('taube-explorer-command', { detail: { command: id, handled: false } }),
     );
     return;
   }
@@ -338,7 +338,7 @@ export function dispatchAppCommand(id: string, fromMenu: boolean, app: AppContro
       command: id === 'grid.submit' || id === 'run.statement' ? 'submit' : id,
       handled: false,
     };
-    window.dispatchEvent(new CustomEvent('birdsql-grid-command', { detail }));
+    window.dispatchEvent(new CustomEvent('taube-grid-command', { detail }));
     if (id === 'grid.submit' && !detail.handled && active && statement?.edit) {
       const draft = gridDrafts.current.get(statement.edit.token);
       if (draft) void resultActions.submitGridDraft(active.id, statement, draft);

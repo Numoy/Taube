@@ -134,7 +134,7 @@ test('keyboard navigation, editing and copy reach unmounted result rows', async 
   await page.keyboard.press('Control+Shift+End');
   await menuAction(page, 'edit.copy');
   const copied = await page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(-1),
+    (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
   );
   expect(copied?.split(/\r?\n/)).toHaveLength(500);
   expect(copied).toContain('Edited after scrolling');

@@ -236,7 +236,7 @@ impl ExportFile {
         }
         let temporary =
             tempfile::Builder::new()
-                .prefix(".birdsql-result-")
+                .prefix(".taube-result-")
                 .tempfile_in(path.parent().ok_or_else(|| {
                     AppError::message("The export destination has no parent folder.")
                 })?)
@@ -407,11 +407,11 @@ pub(crate) async fn stream_query(
         }
         let original = original.trim().trim_end_matches(';');
         let names = (0..query.columns.len())
-            .map(|index| grid::quote(&format!("__birdsql_{index}")))
+            .map(|index| grid::quote(&format!("__taube_{index}")))
             .collect::<Vec<_>>()
             .join(", ");
         format!(
-            "SELECT {} FROM ({original}\n) AS birdsql_source({names})",
+            "SELECT {} FROM ({original}\n) AS taube_source({names})",
             grid::text_projection(query.columns.len())
         )
     } else {
@@ -424,7 +424,7 @@ pub(crate) async fn stream_query(
         .collect::<Vec<_>>();
     client
         .execute(
-            &format!("DECLARE birdsql_result_export NO SCROLL CURSOR FOR {sql}"),
+            &format!("DECLARE taube_result_export NO SCROLL CURSOR FOR {sql}"),
             &parameters,
         )
         .await?;
@@ -432,7 +432,7 @@ pub(crate) async fn stream_query(
         cancellation.check()?;
         let stream = client
             .query_raw(
-                "FETCH FORWARD 128 FROM birdsql_result_export",
+                "FETCH FORWARD 128 FROM taube_result_export",
                 std::iter::empty::<&(dyn ToSql + Sync)>(),
             )
             .await?;
@@ -453,7 +453,7 @@ pub(crate) async fn stream_query(
             break;
         }
     }
-    client.batch_execute("CLOSE birdsql_result_export").await?;
+    client.batch_execute("CLOSE taube_result_export").await?;
     Ok(())
 }
 

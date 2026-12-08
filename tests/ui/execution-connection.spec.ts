@@ -69,9 +69,9 @@ async function calls(page: Page) {
   return page.evaluate(() => {
     const fixture = (
       window as unknown as {
-        __fieldworkTest: { connected: { name: string; password: string }[]; executed: string[] };
+        __taubeTest: { connected: { name: string; password: string }[]; executed: string[] };
       }
-    ).__fieldworkTest;
+    ).__taubeTest;
     return { names: fixture.connected.map((config) => config.name), executed: fixture.executed };
   });
 }
@@ -90,7 +90,7 @@ async function requireProtectedPassword(page: Page) {
       __TAURI_INTERNALS__: {
         invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
       };
-      __fieldworkTest: { connected: Record<string, unknown>[] };
+      __taubeTest: { connected: Record<string, unknown>[] };
     };
     const original = internal.__TAURI_INTERNALS__.invoke;
     internal.__TAURI_INTERNALS__.invoke = async (command, args) => {
@@ -100,7 +100,7 @@ async function requireProtectedPassword(page: Page) {
         config?.name === 'Protected source' &&
         !config.password
       ) {
-        internal.__fieldworkTest.connected.push(config);
+        internal.__taubeTest.connected.push(config);
         throw {
           message: 'password authentication failed for owned protected fixture',
           code: '28P01',
@@ -122,8 +122,8 @@ test('Run reconnects a deactivated source with remembered credentials and execut
   await expect(dialog).not.toBeVisible();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('tools.disconnect'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('tools.disconnect'),
   );
   await expect(page.getByText('Not connected', { exact: true })).toBeVisible();
   await editorText(page, 'SELECT 42;');
@@ -135,8 +135,8 @@ test('Run reconnects a deactivated source with remembered credentials and execut
   expect(
     await page.evaluate(() =>
       (
-        window as unknown as { __fieldworkTest: { connected: { password: string }[] } }
-      ).__fieldworkTest.connected.every((config) => config.password === 'owned-reconnect-password'),
+        window as unknown as { __taubeTest: { connected: { password: string }[] } }
+      ).__taubeTest.connected.every((config) => config.password === 'owned-reconnect-password'),
     ),
   ).toBe(true);
 });
@@ -263,8 +263,8 @@ test('canceled credential prompts never resume later and saved passwords reconne
     .toEqual({ names: ['Protected source', 'Protected source'], executed: [] });
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('tools.disconnect'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('tools.disconnect'),
   );
   await expect(page.getByText('Not connected', { exact: true })).toBeVisible();
   await page.reload();
@@ -322,8 +322,8 @@ test('an imported missing-password flag does not block lazy connection to a pass
   await expect(page.getByRole('dialog', { name: 'Data Sources', exact: true })).not.toBeVisible();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('tools.disconnect'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('tools.disconnect'),
   );
   await expect(page.getByText('Not connected', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /^Run query/ }).click();

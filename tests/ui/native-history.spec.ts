@@ -3,7 +3,7 @@ import { editorText, expect, test } from './fixture';
 import { editGridCell, gridCell, menuAction, openEditableGrid } from './gridSupport';
 
 interface HistoryHost {
-  __fieldworkTest: {
+  __taubeTest: {
     emitMenuAction(id: string): void;
     setAssistantReady(): void;
     setAiChatResponse(response: { text: string; sql: string }): void;
@@ -13,7 +13,7 @@ interface HistoryHost {
 
 async function nativeHistory(page: Page, action: 'undo' | 'redo') {
   await page.evaluate(
-    (action) => (window as unknown as HistoryHost).__fieldworkTest.emitMenuAction(`edit.${action}`),
+    (action) => (window as unknown as HistoryHost).__taubeTest.emitMenuAction(`edit.${action}`),
     action,
   );
 }
@@ -24,7 +24,7 @@ test('native history commands undo and redo an AI application in the SQL editor'
   await editorText(page, 'SELECT 1;');
   const panel = page.getByRole('region', { name: 'AI chat', exact: true });
   await page.evaluate(() => {
-    const fixture = (window as unknown as HistoryHost).__fieldworkTest;
+    const fixture = (window as unknown as HistoryHost).__taubeTest;
     fixture.setAssistantReady();
     fixture.setAiChatResponse({ text: 'Use the requested value.', sql: 'SELECT 22;' });
   });
@@ -40,7 +40,7 @@ test('native history commands undo and redo an AI application in the SQL editor'
   await expect(editor).toHaveText('SELECT 22;');
   await expect(panel.getByRole('textbox', { name: 'AI chat message' })).toHaveValue('');
   expect(
-    await page.evaluate(() => (window as unknown as HistoryHost).__fieldworkTest.executed),
+    await page.evaluate(() => (window as unknown as HistoryHost).__taubeTest.executed),
   ).toEqual([]);
 });
 
@@ -129,7 +129,7 @@ test('history commands do not fall through from an unrelated focused control to 
   await nativeHistory(page, 'undo');
   await expect(page.getByRole('textbox', { name: 'SQL editor' })).toHaveText('SELECT 123;');
   expect(
-    await page.evaluate(() => (window as unknown as HistoryHost).__fieldworkTest.executed),
+    await page.evaluate(() => (window as unknown as HistoryHost).__taubeTest.executed),
   ).toEqual([]);
 });
 
@@ -146,11 +146,11 @@ test('paired keyboard and native history delivery performs one edit', async ({ p
         cancelable: true,
       }),
     );
-    (window as unknown as HistoryHost).__fieldworkTest.emitMenuAction('edit.undo');
+    (window as unknown as HistoryHost).__taubeTest.emitMenuAction('edit.undo');
   });
   await expect(editor).toHaveText('SELECT current_database(), current_user;');
   await page.evaluate(() => {
-    (window as unknown as HistoryHost).__fieldworkTest.emitMenuAction('edit.redo');
+    (window as unknown as HistoryHost).__taubeTest.emitMenuAction('edit.redo');
     document.activeElement?.dispatchEvent(
       new KeyboardEvent('keydown', {
         key: 'z',

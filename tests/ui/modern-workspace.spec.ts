@@ -179,9 +179,9 @@ test('visible Run labels still execute the exact selection and support the keybo
     await expect
       .poll(() =>
         page.evaluate(() =>
-          (
-            window as unknown as { __fieldworkTest: { executed: string[] } }
-          ).__fieldworkTest.executed.at(-1),
+          (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed.at(
+            -1,
+          ),
         ),
       )
       .toBe('SELECT 202;');
@@ -190,9 +190,9 @@ test('visible Run labels still execute the exact selection and support the keybo
     await expect
       .poll(() =>
         page.evaluate(() =>
-          (
-            window as unknown as { __fieldworkTest: { executed: string[] } }
-          ).__fieldworkTest.executed.at(-1),
+          (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed.at(
+            -1,
+          ),
         ),
       )
       .toBe(`SELECT ${viewport.width};`);
@@ -315,8 +315,8 @@ test('modern native results keep explicit transaction controls and pending edits
   await page.keyboard.press('Escape');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setAssistantReady(): void } }
-    ).__fieldworkTest.setAssistantReady(),
+      window as unknown as { __taubeTest: { setAssistantReady(): void } }
+    ).__taubeTest.setAssistantReady(),
   );
   await page.getByRole('button', { name: 'Build query with local AI', exact: true }).click();
   const assistant = page.getByRole('dialog', { name: 'Build Query with Local AI', exact: true });
@@ -419,8 +419,7 @@ test('pane controls switch and reopen tools without executing or changing SQL', 
   await expect(filter).toHaveCount(0);
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
 });

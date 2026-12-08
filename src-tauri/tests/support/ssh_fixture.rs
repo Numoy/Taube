@@ -1,4 +1,3 @@
-use fieldwork_lib::ssh::{SshAuth, SshConfig};
 use russh::keys::{Algorithm, HashAlg, PrivateKey, PublicKey, ssh_key::LineEnding};
 use russh::server::{ChannelOpenHandle, Msg, Server as _, Session};
 use russh::{Channel, server};
@@ -6,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
+use taube_lib::ssh::{SshAuth, SshConfig};
 use tempfile::TempDir;
 use tokio::net::{TcpListener, TcpStream};
 
@@ -83,7 +83,7 @@ impl server::Handler for Forwarder {
         _: &mut Session,
     ) -> Result<(), Self::Error> {
         if port != u32::from(self.database_port)
-            || !["127.0.0.1", "fieldwork-fixture.invalid"].contains(&host)
+            || !["127.0.0.1", "taube-fixture.invalid"].contains(&host)
         {
             return Ok(());
         }
@@ -123,7 +123,7 @@ pub struct SshFixture {
 impl SshFixture {
     pub async fn start(database_port: u16) -> Self {
         let directory = tempfile::Builder::new()
-            .prefix("fieldwork-ssh-")
+            .prefix("taube-ssh-")
             .tempdir_in("/private/tmp")
             .unwrap();
         let host_key =

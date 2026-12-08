@@ -48,9 +48,7 @@ test('a focused statement option executes the highlighted keyboard choice', asyn
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed,
+        () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
       ),
     )
     .toEqual(['SELECT (SELECT 2) AS nested;']);

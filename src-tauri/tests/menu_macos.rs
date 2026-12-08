@@ -38,8 +38,7 @@ fn main() {
     let main_thread =
         MainThreadMarker::new().expect("macOS menu tests run on the process main thread");
     let app = tauri::test::mock_app();
-    let menu =
-        fieldwork_lib::application_menu(app.handle()).expect("construct the application menu");
+    let menu = taube_lib::application_menu(app.handle()).expect("construct the application menu");
     let items = menu.items().unwrap();
     let titles: Vec<_> = items
         .iter()
@@ -48,14 +47,14 @@ fn main() {
     assert_eq!(
         titles,
         [
-            "BirdSQL", "File", "Edit", "View", "Navigate", "Run", "Window", "Help"
+            "Taube", "File", "Edit", "View", "Navigate", "Run", "Window", "Help"
         ]
     );
 
     let mut actions = BTreeMap::new();
     collect_actions(items, "", &mut actions);
     for (path, id) in [
-        ("BirdSQL/Preferences…", "app.preferences"),
+        ("Taube/Preferences…", "app.preferences"),
         (
             "File/New/Console with Independent Session",
             "file.newSession",

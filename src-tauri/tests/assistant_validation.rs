@@ -1,9 +1,9 @@
 #[allow(dead_code)]
 mod support;
 
-use fieldwork_lib::database::DatabaseService;
 use serde_json::json;
 use support::PostgresFixture;
+use taube_lib::database::DatabaseService;
 
 #[tokio::test]
 async fn validation_reports_original_unicode_sql_positions_without_the_prepare_prefix() {

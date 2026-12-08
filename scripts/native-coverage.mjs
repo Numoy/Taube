@@ -34,7 +34,7 @@ function applicationBinaries(directory, target) {
       ];
   const binaries = new Map();
   for (const location of locations) {
-    const path = join(directory, location, 'debug', 'fieldwork');
+    const path = join(directory, location, 'debug', 'taube');
     const file = statSync(path, { throwIfNoEntry: false });
     if (file?.isFile()) binaries.set(path, file.mtimeMs);
   }
@@ -46,7 +46,7 @@ export function resolveCoverageBinary(before, after) {
   const changed = [...after.keys()].filter((path) => before.get(path) !== after.get(path));
   if (changed.length === 1) return changed[0];
   throw new Error(
-    'Expected one instrumented fieldwork binary. Set CARGO_BUILD_TARGET to the target used for this run, or run native coverage first.',
+    'Expected one instrumented taube binary. Set CARGO_BUILD_TARGET to the target used for this run, or run native coverage first.',
   );
 }
 
@@ -195,7 +195,7 @@ function run(reportOnly, requireTarget) {
     reportOnly || !statSync(coverageTarget, { throwIfNoEntry: false })
       ? new Map()
       : applicationBinaries(coverageTarget, env.CARGO_BUILD_TARGET);
-  const scratch = mkdtempSync(join(tmpdir(), 'birdsql-native-coverage-'));
+  const scratch = mkdtempSync(join(tmpdir(), 'taube-native-coverage-'));
   try {
     const fullReport = join(scratch, 'suite.lcov');
     cargo([

@@ -65,13 +65,13 @@ export function useWorkbenchLayout({
     sidebar: 290,
     services: 248,
     editor: 60,
-    ai: clamp('ai', Number(readStorage('birdsql-ai-width')) || 380),
+    ai: clamp('ai', Number(readStorage('taube-ai-width')) || 380),
   }));
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const [sidebar, setSidebar] = useState<ExplorerView>('database');
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [rightPanel, setRightPanel] = useState<RightPane | null>(() =>
-    readStorage('birdsql-ai-panel') === 'hidden' ? null : 'ai',
+    readStorage('taube-ai-panel') === 'hidden' ? null : 'ai',
   );
   const [servicesTreeVisible, setServicesTreeVisible] = useState(true);
   const [resultsOverride, setResultsVisible] = useState<boolean | null>(null);
@@ -86,11 +86,11 @@ export function useWorkbenchLayout({
     return () => window.removeEventListener('resize', resize);
   }, []);
   useEffect(() => {
-    writeStorage('birdsql-ai-panel', rightPanel === 'ai' ? 'visible' : 'hidden');
+    writeStorage('taube-ai-panel', rightPanel === 'ai' ? 'visible' : 'hidden');
   }, [rightPanel]);
 
   function restoreProjectLayout(project: Pick<ProjectWorkspace, 'id' | 'sidebarWidth'>) {
-    const visibility = readStorage(`birdsql-services-view:${project.id}`);
+    const visibility = readStorage(`taube-services-view:${project.id}`);
     setResultsVisible(visibility === 'shown' ? true : visibility === 'hidden' ? false : null);
     setMaximizedLayout(null);
     setSizes((current) => ({ ...current, sidebar: project.sidebarWidth ?? 290 }));
@@ -98,7 +98,7 @@ export function useWorkbenchLayout({
 
   function chooseServicesVisibility(visible: boolean | null, projectId: string | undefined) {
     if (projectId !== undefined) {
-      const key = `birdsql-services-view:${projectId}`;
+      const key = `taube-services-view:${projectId}`;
       if (visible === null) removeStorage(key);
       else writeStorage(key, visible ? 'shown' : 'hidden');
     }
@@ -156,7 +156,7 @@ export function useWorkbenchLayout({
       const next = clamp(pane, measure(current[pane]));
       if (pane === 'ai') {
         aiSize.current = next;
-        if (persist) writeStorage('birdsql-ai-width', String(next));
+        if (persist) writeStorage('taube-ai-width', String(next));
       }
       return next === current[pane] ? current : { ...current, [pane]: next };
     });
@@ -175,7 +175,7 @@ export function useWorkbenchLayout({
       updateSize(pane, () => size, false);
     };
     const stop = () => {
-      if (pane === 'ai') writeStorage('birdsql-ai-width', String(aiSize.current));
+      if (pane === 'ai') writeStorage('taube-ai-width', String(aiSize.current));
       if (element.hasPointerCapture(event.pointerId))
         element.releasePointerCapture(event.pointerId);
       element.removeEventListener('pointermove', move);

@@ -1,4 +1,4 @@
-BirdSQL 0.3.8
+Taube 0.3.8
 
 Copying a selection as CSV now preserves the difference between a database NULL and an empty string. Single-cell TSV copies preserve tabs, quotes and line breaks. You can paste a JSON array into a PostgreSQL array column.
 

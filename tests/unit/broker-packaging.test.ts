@@ -15,21 +15,21 @@ vi.mock('node:child_process', () => ({ execFileSync: vi.fn(), spawnSync: vi.fn()
 const roots: string[] = [];
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 function workspace() {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-broker-packaging-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-broker-packaging-'));
   roots.push(root);
-  const dir = join(root, '.tools/birdsql-credentials');
+  const dir = join(root, '.tools/taube-credentials');
   mkdirSync(dir, { recursive: true });
   mkdirSync(join(root, 'src-tauri/broker'), { recursive: true });
-  writeFileSync(join(root, 'src-tauri/broker/BirdSQLCredentials.swift'), 'fixture source');
+  writeFileSync(join(root, 'src-tauri/broker/TaubeCredentials.swift'), 'fixture source');
   writeFileSync(
-    join(root, '.birdsql-signing.json'),
+    join(root, '.taube-signing.json'),
     JSON.stringify({ identity: 'A'.repeat(40), brokerHash: digest('fixture binary') }),
   );
   writeFileSync(
     join(dir, 'metadata.json'),
     JSON.stringify({ identity: 'A'.repeat(40), sourceHash: digest('fixture source') }),
   );
-  return { root, binary: join(dir, 'birdsql-credentials') };
+  return { root, binary: join(dir, 'taube-credentials') };
 }
 afterEach(() => {
   vi.resetAllMocks();
@@ -40,12 +40,12 @@ describe('frozen credential helper packaging', () => {
     const { root, binary } = workspace();
     writeFileSync(binary, 'fixture binary');
     expect(prepareCredentialBroker({}, root)).toEqual({
-      BIRDSQL_CREDENTIAL_BROKER: binary,
-      BIRDSQL_CREDENTIAL_BROKER_SHA256: digest('fixture binary'),
+      TAUBE_CREDENTIAL_BROKER: binary,
+      TAUBE_CREDENTIAL_BROKER_SHA256: digest('fixture binary'),
     });
   });
   it('refuses to regenerate a missing or modified pinned helper', () => {
-    const empty = mkdtempSync(join(tmpdir(), 'birdsql-broker-empty-'));
+    const empty = mkdtempSync(join(tmpdir(), 'taube-broker-empty-'));
     roots.push(empty);
     expect(() => prepareCredentialBroker({}, empty)).toThrow('yarn signing:setup');
 
@@ -56,10 +56,7 @@ describe('frozen credential helper packaging', () => {
   });
   it('builds a fresh pinned helper once when no broker hash is pinned yet', () => {
     const { root, binary } = workspace();
-    writeFileSync(
-      join(root, '.birdsql-signing.json'),
-      JSON.stringify({ identity: 'A'.repeat(40) }),
-    );
+    writeFileSync(join(root, '.taube-signing.json'), JSON.stringify({ identity: 'A'.repeat(40) }));
     vi.mocked(execFileSync).mockImplementation((cmd, args) => {
       if (cmd === '/usr/bin/swiftc' && Array.isArray(args)) {
         const out = args[args.indexOf('-o') + 1];
@@ -68,49 +65,46 @@ describe('frozen credential helper packaging', () => {
       return '';
     });
     const env = prepareCredentialBroker({}, root);
-    expect(env.BIRDSQL_CREDENTIAL_BROKER).toBe(binary);
+    expect(env.TAUBE_CREDENTIAL_BROKER).toBe(binary);
     expect(() => prepareCredentialBroker({}, root)).not.toThrow();
-    rmSync(join(root, '.birdsql-signing.json'));
-    writeFileSync(
-      join(root, '.birdsql-signing.json'),
-      JSON.stringify({ identity: 'A'.repeat(40) }),
-    );
+    rmSync(join(root, '.taube-signing.json'));
+    writeFileSync(join(root, '.taube-signing.json'), JSON.stringify({ identity: 'A'.repeat(40) }));
     expect(() => prepareCredentialBroker({}, root)).toThrow('unpinned credential helper');
   });
   it('checks running bundles and installs only an unmodified helper binary', () => {
     vi.mocked(spawnSync).mockReturnValueOnce({ status: 0 } as ReturnType<typeof spawnSync>);
-    expect(() => assertBundleNotRunning('/tmp/BirdSQL.app')).toThrow('Quit the BirdSQL app');
+    expect(() => assertBundleNotRunning('/tmp/Taube.app')).toThrow('Quit the Taube app');
     vi.mocked(spawnSync).mockReturnValueOnce({ status: 2 } as ReturnType<typeof spawnSync>);
-    expect(() => assertBundleNotRunning('/tmp/BirdSQL.app')).toThrow('Could not verify');
+    expect(() => assertBundleNotRunning('/tmp/Taube.app')).toThrow('Could not verify');
     vi.mocked(spawnSync).mockReturnValueOnce({ status: 1 } as ReturnType<typeof spawnSync>);
-    expect(() => assertBundleNotRunning('/tmp/BirdSQL.app')).not.toThrow();
+    expect(() => assertBundleNotRunning('/tmp/Taube.app')).not.toThrow();
 
     const { root, binary } = workspace();
     writeFileSync(binary, 'fixture binary');
-    const bundle = join(root, 'BirdSQL.app');
+    const bundle = join(root, 'Taube.app');
     mkdirSync(bundle, { recursive: true });
     expect(() =>
       installCredentialBroker(bundle, {
-        BIRDSQL_CREDENTIAL_BROKER: binary,
-        BIRDSQL_CREDENTIAL_BROKER_SHA256: 'bad',
+        TAUBE_CREDENTIAL_BROKER: binary,
+        TAUBE_CREDENTIAL_BROKER_SHA256: 'bad',
         APPLE_SIGNING_IDENTITY: 'A'.repeat(40),
       }),
     ).toThrow('changed during the build');
     installCredentialBroker(bundle, {
-      BIRDSQL_CREDENTIAL_BROKER: binary,
-      BIRDSQL_CREDENTIAL_BROKER_SHA256: digest('fixture binary'),
+      TAUBE_CREDENTIAL_BROKER: binary,
+      TAUBE_CREDENTIAL_BROKER_SHA256: digest('fixture binary'),
       APPLE_SIGNING_IDENTITY: 'A'.repeat(40),
     });
   });
   it('requires a deliberate migration when helper code changes', () => {
     const { root, binary } = workspace();
     writeFileSync(binary, 'fixture binary');
-    writeFileSync(join(root, 'src-tauri/broker/BirdSQLCredentials.swift'), 'changed source');
+    writeFileSync(join(root, 'src-tauri/broker/TaubeCredentials.swift'), 'changed source');
     expect(() => prepareCredentialBroker({}, root)).toThrow('migration');
   });
   it('locates debug and targeted app bundles and rejects installer formats that omit the final helper', () => {
     expect(packagedAppPath(['build', '--bundles', 'app'], {}, '/fixture')).toBe(
-      '/fixture/src-tauri/target/release/bundle/macos/BirdSQL.app',
+      '/fixture/src-tauri/target/release/bundle/macos/Taube.app',
     );
     expect(
       packagedAppPath(
@@ -119,7 +113,7 @@ describe('frozen credential helper packaging', () => {
         '/fixture',
         'arm64',
       ),
-    ).toBe('/cache/aarch64-apple-darwin/debug/bundle/macos/BirdSQL.app');
+    ).toBe('/cache/aarch64-apple-darwin/debug/bundle/macos/Taube.app');
     expect(() =>
       packagedAppPath(['build', '-vtaarch64-apple-darwin'], {}, '/fixture', 'arm64'),
     ).toThrow('separate short');

@@ -87,8 +87,8 @@ export function verifyReleaseChecksums(output, release) {
 function uploadFiles(release, archive) {
   if (
     !/^\d+\.\d+\.\d+$/.test(release.version) ||
-    release.filename !== `BirdSQL-${release.version}-macos-arm64.dmg` ||
-    archive !== `BirdSQL-${release.version}-macos-arm64.app.tar.gz`
+    release.filename !== `Taube-${release.version}-macos-arm64.dmg` ||
+    archive !== `Taube-${release.version}-macos-arm64.app.tar.gz`
   ) {
     throw new Error('Invalid public release filenames.');
   }
@@ -186,7 +186,7 @@ export function createUpdaterAssets(root, output, release, tauri, args) {
     !base.pathname.endsWith('/')
   )
     throw new Error('Use a public HTTPS download directory ending in /.');
-  const filename = `BirdSQL-${release.version}-macos-arm64.app.tar.gz`;
+  const filename = `Taube-${release.version}-macos-arm64.app.tar.gz`;
   const archive = join(output, filename);
   const directory = join(output, 'public');
   const files = uploadFiles(release, filename);
@@ -198,22 +198,20 @@ export function createUpdaterAssets(root, output, release, tauri, args) {
   const notes = options['--notes']
     ? readFileSync(resolve(root, options['--notes']), 'utf8')
     : (previous?.notes ??
-      (existsSync(versionNotes)
-        ? readFileSync(versionNotes, 'utf8')
-        : `BirdSQL ${release.version}`));
+      (existsSync(versionNotes) ? readFileSync(versionNotes, 'utf8') : `Taube ${release.version}`));
   validateReleaseNotes(notes);
   if (!previous) {
     if (sha256(join(output, release.filename)) !== release.sha256)
       throw new Error('The finalized installer changed.');
-    const pin = JSON.parse(readFileSync(resolve(root, '.birdsql-updater.json'), 'utf8'));
+    const pin = JSON.parse(readFileSync(resolve(root, '.taube-updater.json'), 'utf8'));
     if (
       pin.publicKey !== publicKey ||
       !existsSync(pin.privateKey) ||
-      pin.service !== 'local.fieldwork.postgres.build.updater-signing' ||
+      pin.service !== 'local.taube.postgres.build.updater-signing' ||
       pin.account !== 'stable'
     )
       throw new Error('Restore the original private updater signing key and Keychain password.');
-    run('/usr/bin/tar', ['--format', 'ustar', '-czf', archive, '-C', output, 'BirdSQL.app'], {
+    run('/usr/bin/tar', ['--format', 'ustar', '-czf', archive, '-C', output, 'Taube.app'], {
       env: { ...process.env, COPYFILE_DISABLE: '1' },
     });
     let password;
@@ -271,7 +269,7 @@ export function createUpdaterAssets(root, output, release, tauri, args) {
   writeFileSync(join(output, 'SHA256SUMS.txt'), releaseChecksums(output, release));
   writeFileSync(
     join(output, 'UPDATE-HOSTING.txt'),
-    `BirdSQL ${release.version} update hosting\n\nNo files have been uploaded.\n\nServe latest.json at:\n${endpoint}\nUse application/json and Cache-Control: no-cache.\n\nServe ${filename} at:\n${url}\nKeep this versioned file immutable and publicly readable over HTTPS.\n\nThe .sig signature is embedded in latest.json; keep a copy beside the archive.\nUpload the archive before publishing latest.json.\n\nUsers of 0.1.0 must install 0.1.1 or later manually once to obtain the updater.\nNever upload .birdsql-updater.json, the private signing key, Keychain password, helper cache or local verification logs.\n`,
+    `Taube ${release.version} update hosting\n\nNo files have been uploaded.\n\nServe latest.json at:\n${endpoint}\nUse application/json and Cache-Control: no-cache.\n\nServe ${filename} at:\n${url}\nKeep this versioned file immutable and publicly readable over HTTPS.\n\nThe .sig signature is embedded in latest.json; keep a copy beside the archive.\nUpload the archive before publishing latest.json.\n\nUsers of 0.1.0 must install 0.1.1 or later manually once to obtain the updater.\nNever upload .taube-updater.json, the private signing key, Keychain password, helper cache or local verification logs.\n`,
   );
   mkdirSync(directory, { recursive: true });
   for (const name of files) copyFileSync(join(output, name), join(directory, name));

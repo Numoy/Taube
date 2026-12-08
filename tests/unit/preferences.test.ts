@@ -10,7 +10,7 @@ import type { ConnectionConfig } from '../../src/shared/types';
 
 describe('workspace preferences', () => {
   it('migrates the existing theme without changing dense workflow defaults', () => {
-    const storage = { getItem: (key: string) => (key === 'fieldwork-theme' ? 'light' : null) };
+    const storage = { getItem: (key: string) => (key === 'taube-theme' ? 'light' : null) };
     expect(readPreferences(storage)).toEqual({ ...defaultPreferences, theme: 'light' });
   });
   it('restores supported choices and ignores malformed fields independently', () => {

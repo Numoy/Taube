@@ -1,7 +1,7 @@
 use super::support::PostgresFixture;
-use fieldwork_lib::database::{CatalogLoadRequest, CatalogRelation, DatabaseService, TableInfo};
 use serde_json::json;
 use std::time::Duration;
+use taube_lib::database::{CatalogLoadRequest, CatalogRelation, DatabaseService, TableInfo};
 
 #[tokio::test]
 async fn abandoning_a_catalog_refresh_releases_its_transaction_and_preserves_unsaved_sql() {
@@ -32,7 +32,7 @@ async fn abandoning_a_catalog_refresh_releases_its_transaction_and_preserves_uns
     .expect("canceled catalog refresh must release the session");
     assert_eq!(status.state, "transaction");
     let observed = service.execute(
-        "SELECT count(*)::text, (SELECT state FROM pg_stat_activity WHERE application_name = 'BirdSQL' AND pid <> pg_backend_pid()) FROM draft".into()
+        "SELECT count(*)::text, (SELECT state FROM pg_stat_activity WHERE application_name = 'Taube' AND pid <> pg_backend_pid()) FROM draft".into()
     ).await.unwrap();
     assert_eq!(
         observed.statements[0].rows,
@@ -328,7 +328,7 @@ async fn selected_object_refresh_tracks_only_that_relation_without_disturbing_ac
         .await
         .unwrap();
     let initial_sessions = observer
-        .execute("SELECT count(*) FROM pg_stat_activity WHERE application_name = 'BirdSQL'".into())
+        .execute("SELECT count(*) FROM pg_stat_activity WHERE application_name = 'Taube'".into())
         .await
         .unwrap();
     let config = second_fixture.config.clone();
@@ -413,7 +413,7 @@ async fn selected_object_refresh_tracks_only_that_relation_without_disturbing_ac
     for _ in 0..50 {
         let sessions = observer
             .execute(
-                "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'BirdSQL'".into(),
+                "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'Taube'".into(),
             )
             .await
             .unwrap();
@@ -642,7 +642,7 @@ async fn completion_catalog_excludes_inaccessible_schemas_and_non_executable_rou
 
 #[test]
 fn legacy_schema_cache_remains_readable_without_foreign_keys() {
-    let schema: fieldwork_lib::database::SchemaInfo = serde_json::from_str(
+    let schema: taube_lib::database::SchemaInfo = serde_json::from_str(
         r#"{"schemas":["public"],"searchPath":["public"],"tables":[],"routines":[]}"#,
     )
     .unwrap();

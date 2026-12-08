@@ -7,9 +7,9 @@ import type {
 import type { MockCommandHandler, MockFixtureState } from './fixtureMockApi';
 
 export function installProjectMockHandler() {
-  const host = window as unknown as { __BIRDSQL_MOCK_HANDLERS__?: MockCommandHandler[] };
-  host.__BIRDSQL_MOCK_HANDLERS__ ??= [];
-  host.__BIRDSQL_MOCK_HANDLERS__.push(function handleProjectCommand(
+  const host = window as unknown as { __TAUBE_MOCK_HANDLERS__?: MockCommandHandler[] };
+  host.__TAUBE_MOCK_HANDLERS__ ??= [];
+  host.__TAUBE_MOCK_HANDLERS__.push(function handleProjectCommand(
     command: string,
     args: Record<string, unknown> | undefined,
     state: MockFixtureState,
@@ -243,11 +243,11 @@ export function installProjectMockHandler() {
           warnings:
             state.dataGripCredentialMode === 'unresolved'
               ? [
-                  'The original DataGrip source could not be matched by ID and connection settings. No credentials were copied; existing BirdSQL passwords were retained.',
+                  'The original DataGrip source could not be matched by ID and connection settings. No credentials were copied; existing Taube passwords were retained.',
                 ]
               : state.dataGripCredentialMode === 'missing'
                 ? [
-                    'No matching saved DataGrip passwords were found. Existing BirdSQL passwords were retained.',
+                    'No matching saved DataGrip passwords were found. Existing Taube passwords were retained.',
                   ]
                 : state.dataGripCredentialMode === 'database' && source.config.ssh?.enabled
                   ? ['No matching saved SSH credential was found.']

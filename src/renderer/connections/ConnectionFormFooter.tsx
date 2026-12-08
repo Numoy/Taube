@@ -58,7 +58,7 @@ export function ConnectionSourceNotes({
       {selected?.sourceId && (
         <p className="credential-note">
           Copies this data source’s saved database password and SSH credentials from DataGrip’s
-          macOS Keychain entries into BirdSQL’s Keychain. Copied XML is matched to the original data
+          macOS Keychain entries into Taube’s Keychain. Copied XML is matched to the original data
           source ID and connection settings. macOS may ask you to allow access.
         </p>
       )}
@@ -81,7 +81,7 @@ export function ConnectionSourceNotes({
       )}
       <p className="credential-note" role={providerBusy ? 'status' : undefined}>
         {providerBusy
-          ? 'Approve or cancel the request in 1Password. BirdSQL waits up to 90 seconds.'
+          ? 'Approve or cancel the request in 1Password. Taube waits up to 90 seconds.'
           : 'Apply saves credential references and stores manually entered passwords in macOS Keychain. Linked passwords are read only when connecting.'}
       </p>
     </>

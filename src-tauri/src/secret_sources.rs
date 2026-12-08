@@ -101,7 +101,7 @@ pub fn validate(config: &ConnectionConfig) -> Result<(), AppError> {
 
 fn cli_path() -> Result<PathBuf, AppError> {
     let path = ["/opt/homebrew/bin/op", "/usr/local/bin/op"].into_iter().map(PathBuf::from).find(|path| path.is_file())
-        .ok_or_else(|| failure("Install 1Password CLI 2, then enable Settings > Developer > Integrate with 1Password CLI in 1Password. Restart BirdSQL after installation."))?;
+        .ok_or_else(|| failure("Install 1Password CLI 2, then enable Settings > Developer > Integrate with 1Password CLI in 1Password. Restart Taube after installation."))?;
     Ok(path)
 }
 
@@ -172,7 +172,7 @@ async fn output(
     tokio::time::timeout(duration, async {
         let mut bytes = Vec::new();
         stdout.read_to_end(&mut bytes).await.map_err(|_| failure("1Password output could not be read."))?;
-        if bytes.len() > limit { return Err(failure("1Password returned more data than BirdSQL can accept. Use a specific secret reference instead.")); }
+        if bytes.len() > limit { return Err(failure("1Password returned more data than Taube can accept. Use a specific secret reference instead.")); }
         let status = child.wait().await.map_err(|_| failure("1Password did not finish its request."))?;
         if !status.success() { return Err(failure("1Password could not authorize or find the requested item. Unlock 1Password, enable CLI integration, and check the account, vault and reference. No saved-password fallback was used.")); }
         Ok(bytes)
@@ -205,7 +205,7 @@ pub(crate) async fn resolve_source(source: &SecretSource) -> Result<String, AppE
             args.push(reference.clone());
             String::from_utf8(op(args, SECRET_LIMIT).await?).map_err(|_| failure("The referenced password is not valid UTF-8."))?
         }
-        SecretSource::Environment { variable } => std::env::var(variable).map_err(|_| failure("The referenced environment variable is unavailable to BirdSQL. Launch BirdSQL from the process that supplies it, or choose another credential source."))?,
+        SecretSource::Environment { variable } => std::env::var(variable).map_err(|_| failure("The referenced environment variable is unavailable to Taube. Launch Taube from the process that supplies it, or choose another credential source."))?,
     };
     if value.is_empty() || value.len() > SECRET_LIMIT || value.contains('\0') {
         return Err(failure(
@@ -412,7 +412,7 @@ mod tests {
         ] {
             assert!(!validate_reference(value));
         }
-        assert!(valid_variable("BIRDSQL_DB_PASSWORD_2"));
+        assert!(valid_variable("TAUBE_DB_PASSWORD_2"));
         assert!(!valid_variable("$(env)"));
         assert!(!valid_variable("2PASSWORD"));
     }

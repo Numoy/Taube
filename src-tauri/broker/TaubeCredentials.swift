@@ -52,7 +52,7 @@ func authenticatedParent() -> Bool {
           let ownPath = codePath(own) else { return false }
     let ownDirectory = ownPath.deletingLastPathComponent()
     let parentDirectory = parentPath.deletingLastPathComponent()
-    guard ownPath.lastPathComponent == "birdsql-credentials",
+    guard ownPath.lastPathComponent == "taube-credentials",
           ownDirectory.lastPathComponent == "Helpers",
           parentDirectory.lastPathComponent == "MacOS",
           ownDirectory.deletingLastPathComponent().lastPathComponent == "Contents",
@@ -80,7 +80,7 @@ func authenticatedParent() -> Bool {
 }
 
 @main
-enum BirdSQLCredentials {
+enum TaubeCredentials {
     static func main() {
         guard authenticatedParent() else { finish(errSecAuthFailed) }
         SecKeychainSetUserInteractionAllowed(BrokerConfiguration.userInteractionAllowed)

@@ -1,12 +1,12 @@
 use super::support::PostgresFixture;
-use fieldwork_lib::database::{ConnectionConfig, DatabaseService, TlsMode};
-use fieldwork_lib::datagrip::{import_file, load_profiles, save_profiles};
 use serde_json::json;
 use std::time::Duration;
+use taube_lib::database::{ConnectionConfig, DatabaseService, TlsMode};
+use taube_lib::datagrip::{import_file, load_profiles, save_profiles};
 
 #[tokio::test]
 async fn failed_project_mutations_preserve_the_connected_session_and_transaction() {
-    use fieldwork_lib::windows::ProjectWindows;
+    use taube_lib::windows::ProjectWindows;
     let (fixture, _) = PostgresFixture::start().await;
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("projects.json");
@@ -79,7 +79,7 @@ async fn testing_a_connection_preserves_active_transactions_and_releases_probe_s
         .await
         .unwrap();
     let initial = service
-        .execute("SELECT pg_backend_pid(), count(*) FROM pg_stat_activity WHERE application_name = 'BirdSQL'".into())
+        .execute("SELECT pg_backend_pid(), count(*) FROM pg_stat_activity WHERE application_name = 'Taube'".into())
         .await
         .unwrap();
     let info = DatabaseService::test_connection(fixture.config.clone())
@@ -105,7 +105,7 @@ async fn testing_a_connection_preserves_active_transactions_and_releases_probe_s
             .unwrap();
         let result = service
             .execute(
-                "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'BirdSQL'".into(),
+                "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'Taube'".into(),
             )
             .await
             .unwrap();
@@ -136,7 +136,7 @@ async fn isolated_source_introspection_preserves_active_transactions_and_release
         .await
         .unwrap();
     let initial_sessions = observer
-        .execute("SELECT count(*) FROM pg_stat_activity WHERE application_name = 'BirdSQL'".into())
+        .execute("SELECT count(*) FROM pg_stat_activity WHERE application_name = 'Taube'".into())
         .await
         .unwrap();
     let schema = DatabaseService::introspect_source(second_fixture.config.clone())
@@ -162,7 +162,7 @@ async fn isolated_source_introspection_preserves_active_transactions_and_release
     for _ in 0..50 {
         let sessions = observer
             .execute(
-                "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'BirdSQL'".into(),
+                "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'Taube'".into(),
             )
             .await
             .unwrap();
@@ -437,7 +437,7 @@ async fn imported_datagrip_profile_round_trips_into_a_working_postgres_connectio
 #[tokio::test]
 async fn project_windows_keep_connections_transactions_and_cancellation_independent() {
     let (fixture, _setup) = PostgresFixture::start().await;
-    let windows = fieldwork_lib::windows::ProjectWindows::default();
+    let windows = taube_lib::windows::ProjectWindows::default();
     windows.bind("main", "development").unwrap();
     windows.bind("project-1", "analytics").unwrap();
     let first = windows.database("main").unwrap();

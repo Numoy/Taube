@@ -7,7 +7,7 @@ async function prepare(page: Page) {
       __TAURI_INTERNALS__: {
         invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
       };
-      __fieldworkTest: { emitMenuAction(id: string): void };
+      __taubeTest: { emitMenuAction(id: string): void };
       __supportTest: {
         fail: boolean;
         outcome: 'saved' | 'canceled' | 'failed';
@@ -26,7 +26,7 @@ async function prepare(page: Page) {
       }
       if (native.__supportTest.fail) throw 'private failure data';
       return {
-        format: 'birdsql-diagnostics',
+        format: 'taube-diagnostics',
         version: 1,
         appVersion: '0.3.6',
         revision: 'a'.repeat(40),
@@ -51,7 +51,7 @@ async function prepare(page: Page) {
         ],
       };
     };
-    native.__fieldworkTest.emitMenuAction('help.diagnostics');
+    native.__taubeTest.emitMenuAction('help.diagnostics');
   });
   return page.getByRole('dialog', { name: 'Support diagnostics', exact: true });
 }
@@ -97,13 +97,13 @@ test('diagnostics previews technical data and saves only after an explicit actio
       () =>
         (
           window as unknown as {
-            __fieldworkTest: {
+            __taubeTest: {
               connected: unknown[];
               credentialLoads: unknown[];
               executed: unknown[];
             };
           }
-        ).__fieldworkTest.connected.length,
+        ).__taubeTest.connected.length,
     ),
   ).toBe(0);
 });
@@ -146,14 +146,13 @@ test('diagnostics respects modal ownership and fits the minimum window', async (
   await expect(dialog.getByRole('button', { name: 'Save report…' })).toBeEnabled();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('run.statement'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('run.statement'),
   );
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { executed: unknown[] } }).__fieldworkTest.executed
-          .length,
+        (window as unknown as { __taubeTest: { executed: unknown[] } }).__taubeTest.executed.length,
     ),
   ).toBe(0);
   await dialog.getByText('Preview report', { exact: true }).click();

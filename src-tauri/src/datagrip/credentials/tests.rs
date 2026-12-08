@@ -164,9 +164,9 @@ fn ssh_service_uses_datagrip_placeholder_for_an_omitted_literal_port() {
 fn native_datagrip_migration_copies_credentials_without_removing_source_entries() {
     use security_framework::passwords::{delete_generic_password, set_generic_password};
     let directory = tempfile::tempdir().unwrap();
-    let source_id = format!("birdsql-migration-test-{}", std::process::id());
-    let ssh_id = format!("birdsql-ssh-test-{}", std::process::id());
-    let app = format!("local.birdsql.migration.test.{}", std::process::id());
+    let source_id = format!("taube-migration-test-{}", std::process::id());
+    let ssh_id = format!("taube-ssh-test-{}", std::process::id());
+    let app = format!("local.taube.migration.test.{}", std::process::id());
     let database_service = service("DB", &source_id);
     let ssh_service = service(
         "SshConfigPassword",

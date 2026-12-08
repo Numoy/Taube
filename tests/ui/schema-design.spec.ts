@@ -114,8 +114,7 @@ test('table context stages columns, index and foreign key as reviewed SQL withou
     .toBe(sql);
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
   expect(
@@ -162,8 +161,7 @@ test('comparison requires column dependencies and explicit destructive review be
     .toBe(sql);
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
 });
@@ -188,8 +186,7 @@ test('read-only targets retain inspection and SQL preview but cannot open execut
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
 });
@@ -236,8 +233,8 @@ for (const action of databaseActions)
     await expect(selected).toBeEnabled();
     await expect(search).toHaveAttribute('aria-activedescendant', `action-option-${action.id}`);
     await page.evaluate((actions) => {
-      const host = window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } };
-      for (const action of actions) host.__fieldworkTest.emitMenuAction(action.id);
+      const host = window as unknown as { __taubeTest: { emitMenuAction(id: string): void } };
+      for (const action of actions) host.__taubeTest.emitMenuAction(action.id);
     }, databaseActions);
     await expect(page.getByRole('dialog')).toHaveCount(1);
     await expect(palette).toBeVisible();
@@ -247,17 +244,15 @@ for (const action of databaseActions)
     await expect(palette).toHaveCount(0);
     await expect(dialog).toContainText('Verification workspace');
     await page.evaluate((actions) => {
-      const host = window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } };
+      const host = window as unknown as { __taubeTest: { emitMenuAction(id: string): void } };
       for (const action of [...actions, { id: 'navigate.findAction' }, { id: 'run.statement' }])
-        host.__fieldworkTest.emitMenuAction(action.id);
+        host.__taubeTest.emitMenuAction(action.id);
     }, databaseActions);
     await expect(page.getByRole('dialog')).toHaveCount(1);
     await expect(dialog).toBeVisible();
     expect(
       await page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed,
+        () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
       ),
     ).toEqual([]);
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();

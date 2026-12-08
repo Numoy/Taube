@@ -1,7 +1,7 @@
-use fieldwork_lib::project_sql::ProjectSqlFolders;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use taube_lib::project_sql::ProjectSqlFolders;
 fn setup() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let directory = tempfile::tempdir().unwrap();
     let settings = directory.path().join("settings.json");
@@ -21,7 +21,7 @@ fn recursively_indexes_unopened_sql_and_excludes_generated_or_private_directorie
     put(&root, "z.SQL", "SELECT 2;");
     put(&root, "nested/a.sql", "SELECT 1;");
     put(&root, "notes.txt", "not SQL");
-    for name in [".git", "node_modules", "target", ".idea", ".birdsql"] {
+    for name in [".git", "node_modules", "target", ".idea", ".taube"] {
         put(&root, &format!("{name}/hidden.sql"), "SELECT secret;");
     }
     let service = ProjectSqlFolders::default();

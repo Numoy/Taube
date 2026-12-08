@@ -1,4 +1,4 @@
-BirdSQL 0.1.10
+Taube 0.1.10
 
 These notes preserve separate builds that used the same version on parallel branches. Both changes are included in the merged source; historical artifacts contain only their branch’s changes.
 

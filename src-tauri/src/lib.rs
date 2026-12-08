@@ -9,7 +9,7 @@ pub mod definitions;
 mod diagnostics;
 pub mod grid;
 #[cfg(test)]
-extern crate self as fieldwork_lib;
+extern crate self as taube_lib;
 mod local_inference;
 mod mcp;
 pub mod pg_tools;
@@ -307,7 +307,7 @@ pub fn run() {
             ipc::files::read_text
         ])
         .build(application_context())
-        .expect("Failed to build BirdSQL")
+        .expect("Failed to build Taube")
         .run(|app, event| {
             if matches!(&event, tauri::RunEvent::Exit) {
                 app.state::<assistant::Assistant>().shutdown();

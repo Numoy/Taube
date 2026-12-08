@@ -4,7 +4,7 @@ use std::path::Path;
 
 const SIGN_IN: &str =
     "Sign in to Google Antigravity by running agy in Terminal, then send the message again.";
-const AGENT_NAME: &str = "birdsql-chat";
+const AGENT_NAME: &str = "taube-chat";
 
 fn prepare(program: &Path, work: &Path) -> Result<tokio::process::Command, String> {
     let profile = work.join("profile");
@@ -20,8 +20,8 @@ fn prepare(program: &Path, work: &Path) -> Result<tokio::process::Command, Strin
         "enableTerminalSandbox":true,"historySize":0,
         "permissions":{"deny":["command(*)","unsandboxed(*)","read_file(*)","write_file(*)","read_url(*)","execute_url(*)","download_url(*)","mcp(*)"]}
     });
-    std::fs::write(settings.join("settings.json"), restrictions.to_string()).and_then(|_| std::fs::write(agent.join("birdsql-chat.md"),
-        "---\nname: birdsql-chat\ndescription: Answer SQL questions using only the supplied text.\ntools: [send_message]\nmainAgent: true\nsubagent: false\ncommandExecutionPolicy: off\nmcpServers: []\nskills: []\nplugins: []\n---\nRespond directly to the user using the supplied context.\n"
+    std::fs::write(settings.join("settings.json"), restrictions.to_string()).and_then(|_| std::fs::write(agent.join("taube-chat.md"),
+        "---\nname: taube-chat\ndescription: Answer SQL questions using only the supplied text.\ntools: [send_message]\nmainAgent: true\nsubagent: false\ncommandExecutionPolicy: off\nmcpServers: []\nskills: []\nplugins: []\n---\nRespond directly to the user using the supplied context.\n"
     )).map_err(|_| "Cannot write the private Google Antigravity profile.")?;
     let mut cmd = command(program, &workspace)?;
     cmd.env("HOME", &profile)
@@ -171,7 +171,7 @@ pub(super) async fn generate(
     mut progress: impl FnMut(&str),
 ) -> Result<String, String> {
     let mut session = Session::spawn(&mut prepare(program, work)?)?;
-    request(&mut session,1,"initialize",json!({"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false},"clientInfo":{"name":"BirdSQL","version":env!("CARGO_PKG_VERSION")}})).await?;
+    request(&mut session,1,"initialize",json!({"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false},"clientInfo":{"name":"Taube","version":env!("CARGO_PKG_VERSION")}})).await?;
     let handshake = response(&mut session, 1, |_| Ok(())).await?;
     if handshake["protocolVersion"] != 1
         || handshake["agentInfo"]["name"] != "Antigravity ACP Server"

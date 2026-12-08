@@ -85,7 +85,7 @@ describe('editor tab context menu target', () => {
 
 describe('console and datasource rename names', () => {
   it('accepts readable Unicode display names', () => {
-    expect(renameNameError('BirdSQL – Entwicklung')).toBe('');
+    expect(renameNameError('Taube – Entwicklung')).toBe('');
     expect(renameNameError('  Query 2  ')).toBe('');
   });
   it('rejects blank, control character and oversized names', () => {

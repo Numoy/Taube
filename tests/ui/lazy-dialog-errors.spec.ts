@@ -7,8 +7,8 @@ async function menuAction(page: Page, id: string) {
   await page.evaluate(
     (command) =>
       (
-        window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-      ).__fieldworkTest.emitMenuAction(command),
+        window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+      ).__taubeTest.emitMenuAction(command),
     id,
   );
 }
@@ -53,8 +53,7 @@ test('recovery dialog failure keeps saved row drafts available after dismissal',
   await expect(page.locator('.query-tab')).toHaveCount(2);
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
 });
@@ -132,9 +131,7 @@ for (const [name, module, command, needsConnection] of [
     expect(rejectedRequests).toBe(1);
     expect(
       await page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed,
+        () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
       ),
     ).toEqual([]);
   });

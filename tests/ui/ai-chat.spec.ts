@@ -9,7 +9,7 @@ test('AI chat is visible beside an editable console and captures SQL with schema
   await editorText(page, 'SELECT id FROM public.customers;');
   await ready(page);
   await page.evaluate(() =>
-    (window as unknown as ChatHost).__fieldworkTest.setAiChatResponse({
+    (window as unknown as ChatHost).__taubeTest.setAiChatResponse({
       text: 'Select the display name from customers.\n\n```sql\nSELECT display_name FROM public.customers;\n```\n\nReview the query before running.',
     }),
   );
@@ -24,7 +24,7 @@ test('AI chat is visible beside an editable console and captures SQL with schema
     'Syntax and references checked by PostgreSQL. Query logic is not verified. SQL was not executed.',
   );
   const request = await page.evaluate(() =>
-    (window as unknown as ChatHost).__fieldworkTest.aiChatRequests.at(-1)!,
+    (window as unknown as ChatHost).__taubeTest.aiChatRequests.at(-1)!,
   );
   expect(request.provider.kind).toBe('local');
   expect(request.request.currentSql).toBe('SELECT id FROM public.customers;');
@@ -49,9 +49,9 @@ test('AI chat is visible beside an editable console and captures SQL with schema
   await sources.getByRole('button', { name: /public.customers.*3 columns/ }).click();
   await expect(sources.locator('dt')).toHaveText(['id', 'display_name', 'email']);
   await expect(sources.locator('dd')).toHaveText(['integer', 'text', 'text']);
-  expect(
-    await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.executed),
-  ).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.executed)).toEqual(
+    [],
+  );
 });
 
 test('chat uses the selected console search path without changing a differently targeted live session', async ({
@@ -98,7 +98,7 @@ test('chat uses the selected console search path without changing a differently 
   await expect(page.locator('.result-grid')).toBeVisible();
   const requests = () =>
     page.evaluate(() =>
-      (window as unknown as ChatHost).__fieldworkTest.aiChatRequests.map(({ request }) => ({
+      (window as unknown as ChatHost).__taubeTest.aiChatRequests.map(({ request }) => ({
         id: request.connectionId,
         path: request.searchPath,
       })),
@@ -142,7 +142,7 @@ test('a verified identifier reveals its explorer column when activated before re
   await editorText(page, 'SELECT id FROM public.customers;');
   await ready(page);
   await page.evaluate(() =>
-    (window as unknown as ChatHost).__fieldworkTest.setAiChatResponse({
+    (window as unknown as ChatHost).__taubeTest.setAiChatResponse({
       text: 'Use `public.customers.display_name` for the name. `public.customers.missing` is unavailable.',
       sql: null,
     }),
@@ -169,9 +169,9 @@ test('a verified identifier reveals its explorer column when activated before re
   await expect(page.getByRole('textbox', { name: 'SQL editor' }).locator('.cm-line')).toHaveText([
     'SELECT id FROM public.customers;',
   ]);
-  expect(
-    await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.executed),
-  ).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.executed)).toEqual(
+    [],
+  );
 });
 
 test('a reference missing from the explorer checks its captured definition without opening the wrong column', async ({
@@ -182,7 +182,7 @@ test('a reference missing from the explorer checks its captured definition witho
   await ready(page);
   await page.evaluate(() => {
     const host = window as unknown as ChatHost;
-    host.__fieldworkTest.setAiChatResponse({
+    host.__taubeTest.setAiChatResponse({
       text: 'That column was `public.customers.old_name`.',
       sql: null,
       contextTables: [
@@ -216,23 +216,23 @@ test('a reference missing from the explorer checks its captured definition witho
   await expect(page.getByRole('textbox', { name: 'SQL editor' }).locator('.cm-line')).toHaveText([
     'SELECT 1;',
   ]);
-  expect(
-    await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.executed),
-  ).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.executed)).toEqual(
+    [],
+  );
 });
 
 test('chat applies only the captured editor selection and preserves undo', async ({ page }) => {
   await editorText(page, 'SELECT 1;\nSELECT 2;');
   await page.keyboard.press('Meta+Shift+ArrowLeft');
   await page.evaluate(() => {
-    const fixture = (window as unknown as ChatHost).__fieldworkTest;
+    const fixture = (window as unknown as ChatHost).__taubeTest;
     fixture.setAssistantReady();
     fixture.setAiChatResponse({ text: 'The selected query now returns 22.', sql: 'SELECT 22;' });
   });
   await send(page, 'Use 22 instead.');
   await expect(panel(page).getByLabel('Proposed SQL', { exact: true })).toHaveText('SELECT 22;');
   const request = await page.evaluate(
-    () => (window as unknown as ChatHost).__fieldworkTest.aiChatRequests.at(-1)!.request,
+    () => (window as unknown as ChatHost).__taubeTest.aiChatRequests.at(-1)!.request,
   );
   expect(request.selectedSql).toBe(true);
   expect(request.currentSql).toBe('SELECT 2;');
@@ -247,9 +247,9 @@ test('chat applies only the captured editor selection and preserves undo', async
     'SELECT 1;',
     'SELECT 2;',
   ]);
-  expect(
-    await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.executed),
-  ).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.executed)).toEqual(
+    [],
+  );
 });
 
 test('streamed text is cumulative and canceled late responses never become proposals', async ({
@@ -257,7 +257,7 @@ test('streamed text is cumulative and canceled late responses never become propo
 }) => {
   await ready(page);
   await page.evaluate(() => {
-    const fixture = (window as unknown as ChatHost).__fieldworkTest;
+    const fixture = (window as unknown as ChatHost).__taubeTest;
     fixture.holdAiChat();
     fixture.setLateAiChatCancel(true);
   });
@@ -266,11 +266,11 @@ test('streamed text is cumulative and canceled late responses never become propo
   await expect(panel(page).getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
   await expect
     .poll(() =>
-      page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.aiChatRequests.length),
+      page.evaluate(() => (window as unknown as ChatHost).__taubeTest.aiChatRequests.length),
     )
     .toBe(1);
   await page.evaluate(() => {
-    const fixture = (window as unknown as ChatHost).__fieldworkTest;
+    const fixture = (window as unknown as ChatHost).__taubeTest;
     fixture.emitAiChatDelta('This');
     fixture.emitAiChatDelta('This query');
     fixture.emitAiChatDelta('Wrong request', 'unowned-request');
@@ -280,7 +280,7 @@ test('streamed text is cumulative and canceled late responses never become propo
   await expect(panel(page).getByRole('region', { name: 'SQL proposal' })).toHaveCount(0);
   await panel(page).getByRole('button', { name: 'Stop', exact: true }).click();
   await page.evaluate(() => {
-    const fixture = (window as unknown as ChatHost).__fieldworkTest;
+    const fixture = (window as unknown as ChatHost).__taubeTest;
     fixture.emitAiChatDelta('Late text');
     fixture.releaseAiChat({ text: 'Late result', sql: 'DELETE FROM customers;' });
   });
@@ -290,11 +290,11 @@ test('streamed text is cumulative and canceled late responses never become propo
   await expect(completionNotice(page)).toBeEmpty();
   await expect(panel(page).getByRole('region', { name: 'SQL proposal' })).toHaveCount(0);
   expect(
-    await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.getAiChatCancels()),
+    await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.getAiChatCancels()),
   ).toBe(1);
-  expect(
-    await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.executed),
-  ).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.executed)).toEqual(
+    [],
+  );
 });
 
 test('changing SQL during chat refuses replacement but keeps a source-bound new console available', async ({
@@ -303,15 +303,15 @@ test('changing SQL during chat refuses replacement but keeps a source-bound new 
   await connect(page);
   await editorText(page, 'SELECT id FROM public.customers;');
   await ready(page);
-  await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.holdAiChat());
+  await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.holdAiChat());
   await send(page, 'Select display names.');
   await expect
     .poll(() =>
-      page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.aiChatRequests.length),
+      page.evaluate(() => (window as unknown as ChatHost).__taubeTest.aiChatRequests.length),
     )
     .toBe(1);
   await editorText(page, 'SELECT 999;');
-  await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.releaseAiChat());
+  await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.releaseAiChat());
   await panel(page).getByRole('button', { name: 'Apply changes', exact: true }).click();
   await expect(panel(page).getByRole('alert')).toContainText('document changed');
   await expect(page.getByRole('textbox', { name: 'SQL editor' })).toHaveText('SELECT 999;');
@@ -325,9 +325,9 @@ test('changing SQL during chat refuses replacement but keeps a source-bound new 
   await expect(panel(page).getByRole('log')).not.toContainText('Select display names.');
   await page.getByRole('tab', { name: 'Query 1.sql', exact: true }).click();
   await expect(panel(page).getByRole('log')).toContainText('Select display names.');
-  expect(
-    await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.executed),
-  ).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.executed)).toEqual(
+    [],
+  );
 });
 
 test('conversations survive hiding and stay isolated between tabs and projects', async ({
@@ -336,14 +336,14 @@ test('conversations survive hiding and stay isolated between tabs and projects',
   await ready(page);
   const announcement = completionNotice(page);
   await page.evaluate(() =>
-    (window as unknown as ChatHost).__fieldworkTest.setAiChatResponse({
+    (window as unknown as ChatHost).__taubeTest.setAiChatResponse({
       text: 'First answer.',
       sql: null,
     }),
   );
   await send(page, 'First console question.');
   await expect(panel(page)).toContainText('First answer.');
-  await expect(announcement).toHaveText('BirdSQL’s reply is ready in the conversation.');
+  await expect(announcement).toHaveText('Taube’s reply is ready in the conversation.');
   await panel(page).getByRole('button', { name: 'Hide AI chat' }).click();
   await expect(panel(page)).toBeHidden();
   await page.getByRole('button', { name: 'AI chat', exact: true }).click();
@@ -354,7 +354,7 @@ test('conversations survive hiding and stay isolated between tabs and projects',
   await send(page, 'Second console question.');
   await expect(panel(page)).toContainText('First answer.');
   const second = await page.evaluate(
-    () => (window as unknown as ChatHost).__fieldworkTest.aiChatRequests.at(-1)!.request,
+    () => (window as unknown as ChatHost).__taubeTest.aiChatRequests.at(-1)!.request,
   );
   expect(second.messages).toEqual([{ role: 'user', content: 'Second console question.' }]);
   await page.getByRole('tab', { name: 'Query 1.sql', exact: true }).click();
@@ -362,7 +362,7 @@ test('conversations survive hiding and stay isolated between tabs and projects',
   await expect(announcement).toBeEmpty();
   await send(page, 'Follow up on the first answer.');
   const followUp = await page.evaluate(
-    () => (window as unknown as ChatHost).__fieldworkTest.aiChatRequests.at(-1)!.request,
+    () => (window as unknown as ChatHost).__taubeTest.aiChatRequests.at(-1)!.request,
   );
   expect(followUp.messages.map((message) => message.content)).toEqual([
     'First console question.',
@@ -380,24 +380,22 @@ test('switching consoles cancels the old request and ignores its late completion
 }) => {
   await ready(page);
   await page.evaluate(() => {
-    const fixture = (window as unknown as ChatHost).__fieldworkTest;
+    const fixture = (window as unknown as ChatHost).__taubeTest;
     fixture.holdAiChat();
     fixture.setLateAiChatCancel(true);
   });
   await send(page, 'Slow first-tab question.');
   await expect
     .poll(() =>
-      page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.aiChatRequests.length),
+      page.evaluate(() => (window as unknown as ChatHost).__taubeTest.aiChatRequests.length),
     )
     .toBe(1);
   await page.getByRole('button', { name: 'New query', exact: true }).click();
   await expect
-    .poll(() =>
-      page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.getAiChatCancels()),
-    )
+    .poll(() => page.evaluate(() => (window as unknown as ChatHost).__taubeTest.getAiChatCancels()))
     .toBe(1);
   await page.evaluate(() =>
-    (window as unknown as ChatHost).__fieldworkTest.releaseAiChat({
+    (window as unknown as ChatHost).__taubeTest.releaseAiChat({
       text: 'An obsolete answer',
       sql: 'SELECT 100;',
     }),
@@ -426,7 +424,7 @@ test('database errors require attachment and exclude sensitive diagnostic fields
             hint: 'sensitive endpoint',
           })
         : original(command, args);
-    host.__fieldworkTest.setAiChatResponse({ text: 'Use an existing column.', sql: null });
+    host.__taubeTest.setAiChatResponse({ text: 'Use an existing column.', sql: null });
   });
   await editorText(page, 'SELECT missing FROM public.customers;');
   await page.getByRole('button', { name: 'Run query', exact: true }).click();
@@ -434,15 +432,13 @@ test('database errors require attachment and exclude sensitive diagnostic fields
   await send(page, 'What does this query mean?');
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as ChatHost).__fieldworkTest.aiChatRequests.at(-1)!.request.errorContext,
+      () => (window as unknown as ChatHost).__taubeTest.aiChatRequests.at(-1)!.request.errorContext,
     ),
   ).toBeNull();
   await panel(page).getByLabel('Include database error in AI chat').check();
   await send(page, 'Now explain the attached error.');
   const diagnostic = await page.evaluate(
-    () =>
-      (window as unknown as ChatHost).__fieldworkTest.aiChatRequests.at(-1)!.request.errorContext,
+    () => (window as unknown as ChatHost).__taubeTest.aiChatRequests.at(-1)!.request.errorContext,
   );
   expect(diagnostic).toContain('42703');
   for (const secret of [
@@ -457,7 +453,7 @@ test('database errors require attachment and exclude sensitive diagnostic fields
 test('failed validation leaves a visible SQL review and disables application', async ({ page }) => {
   await ready(page);
   await page.evaluate(() =>
-    (window as unknown as ChatHost).__fieldworkTest.setAiChatResponse({
+    (window as unknown as ChatHost).__taubeTest.setAiChatResponse({
       validationError: 'column unknown does not exist (42703)',
       validated: false,
     }),
@@ -473,9 +469,9 @@ test('failed validation leaves a visible SQL review and disables application', a
     panel(page).getByRole('button', { name: 'New console', exact: true }),
   ).toBeDisabled();
   await panel(page).getByRole('button', { name: 'Copy proposed SQL' }).click();
-  expect(
-    await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.copied.at(-1)),
-  ).toBe('SELECT display_name FROM public.customers;');
+  expect(await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.copied.at(-1))).toBe(
+    'SELECT display_name FROM public.customers;',
+  );
 });
 
 test('a failed database check remains visible when repair returns no SQL', async ({ page }) => {
@@ -483,7 +479,7 @@ test('a failed database check remains visible when repair returns no SQL', async
   await editorText(page, 'SELECT 1;');
   await ready(page);
   await page.evaluate(() =>
-    (window as unknown as ChatHost).__fieldworkTest.setAiChatResponse({
+    (window as unknown as ChatHost).__taubeTest.setAiChatResponse({
       text: 'The correction did not contain a usable SQL proposal.',
       sql: null,
       validationError: 'column unknown does not exist (42703)',
@@ -509,16 +505,16 @@ test('a failed database check remains visible when repair returns no SQL', async
     .getByRole('textbox', { name: 'AI chat message' })
     .fill('Try the actual profile rank column.');
   await expect(panel(page).getByRole('button', { name: 'Send AI message' })).toBeEnabled();
-  expect(
-    await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.executed),
-  ).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.executed)).toEqual(
+    [],
+  );
 });
 
 test('a review applies only the selected change groups', async ({ page }) => {
   await editorText(page, 'SELECT 1;\nSELECT 2;\nSELECT 3;');
   await ready(page);
   await page.evaluate(() =>
-    (window as unknown as ChatHost).__fieldworkTest.setAiChatResponse({
+    (window as unknown as ChatHost).__taubeTest.setAiChatResponse({
       sql: 'SELECT 10;\nSELECT 2;\nSELECT 30;',
       text: 'Change the first and last statements.',
     }),
@@ -539,9 +535,9 @@ test('a review applies only the selected change groups', async ({ page }) => {
     'SELECT 2;',
     'SELECT 3;',
   ]);
-  expect(
-    await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.executed),
-  ).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.executed)).toEqual(
+    [],
+  );
 });
 
 test('query plans are included only after explicitly attaching the visible plan', async ({
@@ -584,7 +580,7 @@ test('query plans are included only after explicitly attaching the visible plan'
         ],
       };
     };
-    host.__fieldworkTest.setAiChatResponse({
+    host.__taubeTest.setAiChatResponse({
       text: 'This plan scans the customers table.',
       sql: null,
     });
@@ -595,19 +591,17 @@ test('query plans are included only after explicitly attaching the visible plan'
   await send(page, 'Explain the SQL.');
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as ChatHost).__fieldworkTest.aiChatRequests.at(-1)!.request.planContext,
+      () => (window as unknown as ChatHost).__taubeTest.aiChatRequests.at(-1)!.request.planContext,
     ),
   ).toBeNull();
   await panel(page).getByLabel('Include query plan in AI chat').check();
   await send(page, 'Explain this query plan.');
   const plan = await page.evaluate(
-    () =>
-      (window as unknown as ChatHost).__fieldworkTest.aiChatRequests.at(-1)!.request.planContext,
+    () => (window as unknown as ChatHost).__taubeTest.aiChatRequests.at(-1)!.request.planContext,
   );
   expect(plan).toContain('Seq Scan');
   expect(plan).toContain('customers');
-  expect(
-    await page.evaluate(() => (window as unknown as ChatHost).__fieldworkTest.executed),
-  ).toEqual(['EXPLAIN (FORMAT JSON) SELECT * FROM public.customers;']);
+  expect(await page.evaluate(() => (window as unknown as ChatHost).__taubeTest.executed)).toEqual([
+    'EXPLAIN (FORMAT JSON) SELECT * FROM public.customers;',
+  ]);
 });

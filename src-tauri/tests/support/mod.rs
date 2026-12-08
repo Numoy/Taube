@@ -1,11 +1,11 @@
-use fieldwork_lib::database::{ConnectionConfig, DatabaseService, TlsMode};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::Command;
+use taube_lib::database::{ConnectionConfig, DatabaseService, TlsMode};
 use tempfile::TempDir;
 
 pub fn postgres_bin() -> PathBuf {
-    if let Some(directory) = std::env::var_os("FIELDWORK_POSTGRES_BIN") {
+    if let Some(directory) = std::env::var_os("TAUBE_POSTGRES_BIN") {
         return PathBuf::from(directory);
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
@@ -17,7 +17,7 @@ pub fn postgres_bin() -> PathBuf {
     .map(PathBuf::from)
     .chain(std::env::split_paths(&path))
     .find(|dir| dir.join("initdb").is_file())
-    .expect("install PostgreSQL 17 or set FIELDWORK_POSTGRES_BIN for the isolated fixtures")
+    .expect("install PostgreSQL 17 or set TAUBE_POSTGRES_BIN for the isolated fixtures")
 }
 
 pub struct PostgresFixture {
@@ -31,7 +31,7 @@ pub struct PostgresFixture {
 impl PostgresFixture {
     pub async fn start() -> (Self, DatabaseService) {
         let directory = tempfile::Builder::new()
-            .prefix("fieldwork-rust-postgres-")
+            .prefix("taube-rust-postgres-")
             .tempdir_in("/private/tmp")
             .expect("create isolated PostgreSQL directory");
         let data = directory.path().join("data");
@@ -49,7 +49,7 @@ impl PostgresFixture {
             host: "127.0.0.1".to_owned(),
             port,
             database: "postgres".to_owned(),
-            user: "fieldwork_test".to_owned(),
+            user: "taube_test".to_owned(),
             password: String::new(),
             tls: TlsMode::Disable,
             search_path: None,
@@ -70,7 +70,7 @@ impl PostgresFixture {
                 "-A",
                 "trust",
                 "-U",
-                "fieldwork_test",
+                "taube_test",
                 "-E",
                 "UTF8",
                 "--no-locale",
@@ -117,7 +117,7 @@ impl PostgresFixture {
         let ca_key = self.data.join("root.key");
         let request = self.data.join("server.csr");
         let extensions = self.data.join("certificate.conf");
-        std::fs::write(&extensions, "[req]\ndistinguished_name=dn\n[dn]\n[ca_ext]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n[server_ext]\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:fieldwork-fixture.invalid\n").unwrap();
+        std::fs::write(&extensions, "[req]\ndistinguished_name=dn\n[dn]\n[ca_ext]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n[server_ext]\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:taube-fixture.invalid\n").unwrap();
         let generated = Command::new("/usr/bin/openssl")
             .args([
                 "req",
@@ -128,7 +128,7 @@ impl PostgresFixture {
                 "-days",
                 "1",
                 "-subj",
-                "/CN=FieldworkFixtureCA",
+                "/CN=TaubeFixtureCA",
                 "-extensions",
                 "ca_ext",
             ])
@@ -153,7 +153,7 @@ impl PostgresFixture {
                 "rsa:2048",
                 "-nodes",
                 "-subj",
-                "/CN=fieldwork-fixture.invalid",
+                "/CN=taube-fixture.invalid",
             ])
             .arg("-config")
             .arg(&extensions)

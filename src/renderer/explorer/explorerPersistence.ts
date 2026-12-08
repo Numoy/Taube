@@ -101,7 +101,7 @@ export function typeKey(sourceId: string, schema: string, name: string) {
 }
 
 export function treeStorageKey(projectId: string) {
-  return `birdsql.explorer.tree.v1:${projectId}`;
+  return `taube.explorer.tree.v1:${projectId}`;
 }
 
 export function readTree(projectId?: string) {
@@ -115,7 +115,7 @@ export function readTree(projectId?: string) {
 }
 
 export function viewStorageKey(projectId: string) {
-  return `birdsql.explorer.view.v1:${projectId}`;
+  return `taube.explorer.view.v1:${projectId}`;
 }
 
 export function readView(projectId?: string): ExplorerView {

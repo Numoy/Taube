@@ -167,9 +167,7 @@ fn extension(path: &Path) -> bool {
 fn excluded(path: &Path) -> bool {
     path.file_name()
         .and_then(|value| value.to_str())
-        .is_some_and(|value| {
-            [".git", "node_modules", "target", ".idea", ".birdsql"].contains(&value)
-        })
+        .is_some_and(|value| [".git", "node_modules", "target", ".idea", ".taube"].contains(&value))
 }
 fn verify(path: &Path, roots: &[PathBuf]) -> Result<PathBuf, String> {
     if !path.is_absolute() || !extension(path) {

@@ -3,7 +3,7 @@ import { editGridCell, gridCell, gridSnapshot, menuAction, openEditableGrid } fr
 
 const clipboard = (page: Parameters<typeof menuAction>[0]) =>
   page.evaluate(() =>
-    (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(-1),
+    (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
   );
 
 test('Shift-click and Shift-arrows select cell rectangles and a context menu preserves their copy shape', async ({

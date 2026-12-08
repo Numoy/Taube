@@ -31,7 +31,7 @@ fn project_ssh_reference_is_imported_and_keeps_remote_database_target() {
     assert_eq!(ssh.host, "bastion.example.test");
     assert_eq!(ssh.port, 2222);
     assert_eq!(ssh.user, "tunnel-user");
-    assert!(matches!(ssh.auth, fieldwork_lib::ssh::SshAuth::Key));
+    assert!(matches!(ssh.auth, taube_lib::ssh::SshAuth::Key));
     assert_eq!(ssh.private_key.as_deref(), Some("/nonexistent/identity"));
     assert!(
         !imported
@@ -59,7 +59,7 @@ fn global_ssh_registry_supports_password_and_project_record_precedence() {
         .remove(0);
     assert!(matches!(
         imported.config.ssh.unwrap().auth,
-        fieldwork_lib::ssh::SshAuth::Password
+        taube_lib::ssh::SshAuth::Password
     ));
     assert!(imported.warnings.is_empty());
     fs::write(
@@ -289,7 +289,7 @@ fn openssh_import(
     home: &std::path::Path,
     record: &str,
     config: &str,
-) -> fieldwork_lib::datagrip::ImportedSource {
+) -> taube_lib::datagrip::ImportedSource {
     let project = home.join("project/.idea");
     fs::create_dir_all(&project).unwrap();
     fs::create_dir_all(home.join(".ssh")).unwrap();
@@ -525,7 +525,7 @@ fn explicit_datagrip_ssh_fields_win_and_unmatched_proxy_is_ignored() {
 #[test]
 fn openssh_proxy_include_match_and_commands_are_blocked_without_execution() {
     for directive in [
-        "ProxyCommand touch /tmp/never-execute-fieldwork",
+        "ProxyCommand touch /tmp/never-execute-taube",
         "ProxyJump gateway",
         "Include other.conf",
         "Match exec dangerous-command",
@@ -546,7 +546,7 @@ fn openssh_proxy_include_match_and_commands_are_blocked_without_execution() {
             "{directive}"
         );
         assert!(!imported.warnings.join(" ").contains("dangerous-command"));
-        assert!(!directory.path().join("never-execute-fieldwork").exists());
+        assert!(!directory.path().join("never-execute-taube").exists());
     }
 }
 
@@ -579,7 +579,7 @@ fn openssh_custom_agent_socket_is_imported_without_reading_or_connecting_it() {
             &format!("Host warehouse\n IdentityAgent {socket}\n"),
         );
         let ssh = imported.config.ssh.unwrap();
-        assert!(matches!(ssh.auth, fieldwork_lib::ssh::SshAuth::Agent));
+        assert!(matches!(ssh.auth, taube_lib::ssh::SshAuth::Agent));
         assert_eq!(
             ssh.agent_socket_path.as_deref(),
             directory.path().join(".ssh/agent.sock").to_str()

@@ -1,4 +1,4 @@
-BirdSQL 0.3.2
+Taube 0.3.2
 
 - Suppress automatic SQL suggestions that repeat a recognized clause opener already present immediately before the cursor, such as ORDER BY followed by another ORDER BY.
 - Reject contiguous unquoted angle-bracket identifier placeholders such as <some_column> in automatic suggestions while preserving quoted SQL text and ordinary comparison operators.

@@ -19,7 +19,7 @@ export interface MenuPlacement {
   scroll: boolean;
 }
 
-export const ACTIVE_MENU_EVENT = 'birdsql-menu-open';
+export const ACTIVE_MENU_EVENT = 'taube-menu-open';
 
 export function computeContextMenuPosition(
   x: number,

@@ -1,4 +1,4 @@
-BirdSQL 0.1.5
+Taube 0.1.5
 
 The workspace now gives the SQL editor and database explorer more room by default. Toolbars adapt to narrow panes, connection names stay readable, and empty states explain the next step.
 

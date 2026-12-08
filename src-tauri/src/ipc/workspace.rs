@@ -118,7 +118,7 @@ fn workspace_title<R: Runtime>(window: &WebviewWindow<R>, workspace: &WorkspaceS
         .iter()
         .find(|project| project.id == workspace.active_project_id)
     {
-        let _ = window.set_title(&format!("{} — BirdSQL", project.name));
+        let _ = window.set_title(&format!("{} — Taube", project.name));
     }
 }
 
@@ -286,7 +286,7 @@ fn project_window<R: Runtime>(
     state.bind(&label, id)?;
     let builder =
         tauri::WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::App("index.html".into()))
-            .title(format!("{} — BirdSQL", project.name))
+            .title(format!("{} — Taube", project.name))
             .inner_size(1380.0, 900.0)
             .min_inner_size(900.0, 650.0)
             .center();

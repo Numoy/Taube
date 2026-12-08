@@ -132,7 +132,7 @@ function completionIcon(completion: Completion) {
   icon.setAttribute('viewBox', '0 0 16 16');
   icon.setAttribute('width', '16');
   icon.setAttribute('height', '16');
-  icon.setAttribute('class', `birdsql-completion-icon birdsql-completion-${type}`);
+  icon.setAttribute('class', `taube-completion-icon taube-completion-${type}`);
   icon.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   path.setAttribute('d', shapes[type] ?? shapes.text);
@@ -159,7 +159,7 @@ export function completionExtensions(
       defaultKeymap: false,
       interactionDelay: 0,
       icons: false,
-      tooltipClass: () => 'birdsql-sql-completion',
+      tooltipClass: () => 'taube-sql-completion',
       addToOptions: [{ render: completionIcon, position: 20 }],
     }),
   ];

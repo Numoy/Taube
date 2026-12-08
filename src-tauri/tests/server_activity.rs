@@ -1,9 +1,9 @@
 #[allow(dead_code)]
 mod support;
 
-use fieldwork_lib::database::{BackendSignal, DatabaseService};
 use std::time::Duration;
 use support::PostgresFixture;
+use taube_lib::database::{BackendSignal, DatabaseService};
 
 #[tokio::test]
 async fn activity_lists_backends_and_signals_only_through_writable_sources() {

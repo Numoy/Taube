@@ -43,9 +43,9 @@ test('isolated Test Connection leaves the connected workspace and saved profiles
   const calls = await page.evaluate(() => {
     const fixture = (
       window as unknown as {
-        __fieldworkTest: { connected: unknown[]; testedConnections: { password: string }[] };
+        __taubeTest: { connected: unknown[]; testedConnections: { password: string }[] };
       }
-    ).__fieldworkTest;
+    ).__taubeTest;
     return { connected: fixture.connected.length, tested: fixture.testedConnections };
   });
   expect(calls.connected).toBe(1);
@@ -84,8 +84,8 @@ test('Apply preserves actual storage failures and prevents connection after a fa
   await dialog.getByLabel('Connection name', { exact: true }).fill('Failed save');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailWorkspaceSave(value: boolean): void } }
-    ).__fieldworkTest.setFailWorkspaceSave(true),
+      window as unknown as { __taubeTest: { setFailWorkspaceSave(value: boolean): void } }
+    ).__taubeTest.setFailWorkspaceSave(true),
   );
   await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('Disk is full');
@@ -93,8 +93,8 @@ test('Apply preserves actual storage failures and prevents connection after a fa
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest
-          .connected.length,
+        (window as unknown as { __taubeTest: { connected: unknown[] } }).__taubeTest.connected
+          .length,
     ),
   ).toBe(0);
 });
@@ -106,8 +106,8 @@ test('pending Apply locks configuration and Escape cannot close a busy dialog', 
   await dialog.getByLabel('Connection name', { exact: true }).fill('Busy source');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { holdWorkspaceSaves(): void } }
-    ).__fieldworkTest.holdWorkspaceSaves(),
+      window as unknown as { __taubeTest: { holdWorkspaceSaves(): void } }
+    ).__taubeTest.holdWorkspaceSaves(),
   );
   await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(dialog.getByLabel('Host', { exact: true })).toBeDisabled();
@@ -117,8 +117,8 @@ test('pending Apply locks configuration and Escape cannot close a busy dialog', 
   await expect(dialog).toBeVisible();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { releaseWorkspaceSaves(): void } }
-    ).__fieldworkTest.releaseWorkspaceSaves(),
+      window as unknown as { __taubeTest: { releaseWorkspaceSaves(): void } }
+    ).__taubeTest.releaseWorkspaceSaves(),
   );
   await expect(dialog.getByLabel('Host', { exact: true })).toBeEnabled();
   await expect(dialog.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
@@ -174,12 +174,12 @@ test('SSH test approval retries the probe without saving secrets or replacing th
   const calls = await page.evaluate(() => {
     const fixture = (
       window as unknown as {
-        __fieldworkTest: {
+        __taubeTest: {
           connected: unknown[];
           testedConnections: { ssh: { hostKeyFingerprint: string } }[];
         };
       }
-    ).__fieldworkTest;
+    ).__taubeTest;
     return { connected: fixture.connected.length, tested: fixture.testedConnections };
   });
   expect(calls.connected).toBe(1);
@@ -203,8 +203,8 @@ test('Escape protects dirty edits and keeps failed Apply details inside the conf
   await expect(confirmation).toBeVisible();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailWorkspaceSave(value: boolean): void } }
-    ).__fieldworkTest.setFailWorkspaceSave(true),
+      window as unknown as { __taubeTest: { setFailWorkspaceSave(value: boolean): void } }
+    ).__taubeTest.setFailWorkspaceSave(true),
   );
   await confirmation.getByRole('button', { name: 'Apply changes', exact: true }).click();
   await expect(confirmation.getByRole('alert')).toContainText('Disk is full');

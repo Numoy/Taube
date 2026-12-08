@@ -1,6 +1,6 @@
 # Query sessions and data workflows
 
-BirdSQL keeps query execution, result capabilities and transactions attached to their owning PostgreSQL session.
+Taube keeps query execution, result capabilities and transactions attached to their owning PostgreSQL session.
 
 ## Sessions and execution
 
@@ -16,7 +16,7 @@ Execution checks connection health before sending SQL. An idle connection can re
 
 ## Database filters and loaded-row search
 
-When you run a query or script, BirdSQL retains up to 5,000 rows per statement within a shared 32 MiB display budget. The grid shows how many rows fit and how many PostgreSQL returned. If a server page exceeds the budget, choose a smaller page size or select fewer columns.
+When you run a query or script, Taube retains up to 5,000 rows per statement within a shared 32 MiB display budget. The grid shows how many rows fit and how many PostgreSQL returned. If a server page exceeds the budget, choose a smaller page size or select fewer columns.
 
 The result toolbar's **Database row filters** button opens column conditions for results that support server paging. Conditions support equality, inequality, comparisons, inclusive ranges, literal contains, IS NULL and IS NOT NULL. All conditions are combined with AND. Contains is case-sensitive and treats SQL-pattern characters as ordinary text. Values are parameters cast to the actual database column type; the filter UI does not accept SQL expressions.
 
@@ -64,7 +64,7 @@ Choose comma, tab or semicolon separation, whether the first row contains names,
 
 Choose **Add new rows** or, for clipboard data, **Replace cells from selection**. Replacing cells must fit the available loaded rows and columns and cannot target a deleted row. Excess rows are never silently dropped: switch to Add new rows or select a suitable destination. The preview displays the first ten rows but validates and stages the entire accepted input.
 
-An unquoted NULL marker defaults to `\N`; an optional unquoted DEFAULT marker can be configured. Quoted markers remain literal strings. Empty fields default to empty strings. Enable **Unquoted empty fields are SQL NULL (BirdSQL CSV exports)** when importing BirdSQL's CSV null/empty convention; quoted empty fields still remain empty strings.
+An unquoted NULL marker defaults to `\N`; an optional unquoted DEFAULT marker can be configured. Quoted markers remain literal strings. Empty fields default to empty strings. Enable **Unquoted empty fields are SQL NULL (Taube CSV exports)** when importing Taube's CSV null/empty convention; quoted empty fields still remain empty strings.
 
 Malformed quoting, unequal field counts, invalid mapped values and limit violations reject the import before any rows are staged. Limits are 32 MiB of input, 500,000 fields, 5,000 imported data rows and 5,000 total changed rows in one submission, including existing drafts. Use smaller files or PostgreSQL backup/restore tools for larger data transfers.
 
@@ -76,7 +76,7 @@ Connecting or expanding a source first loads schema and relation names. Table co
 
 Responses are scoped to the source identity, project generation and catalog version. Refresh invalidates older requests. Saved catalog caches are marked stale after restart and refreshed before live details are added. Recognized DDL marks the catalog stale; refresh waits until the transaction finishes. Imported sources with unresolved connection settings require review before metadata connections.
 
-Autocomplete can initially offer relation names while columns are still loading. Explorer search can search loaded column/routine details; it is not a server-wide search across every unloaded column. The query assistant still requests complete metadata when needed for its schema context. External schema changes are discovered by an explicit refresh or a later relevant metadata load; BirdSQL does not subscribe to PostgreSQL DDL notifications.
+Autocomplete can initially offer relation names while columns are still loading. Explorer search can search loaded column/routine details; it is not a server-wide search across every unloaded column. The query assistant still requests complete metadata when needed for its schema context. External schema changes are discovered by an explicit refresh or a later relevant metadata load; Taube does not subscribe to PostgreSQL DDL notifications.
 
 The shared SQL document analysis provides statement boundaries, scope information and lexical diagnostics to editor features. It combines the PostgreSQL grammar with the loaded catalog to resolve supported SQL scopes and names.
 

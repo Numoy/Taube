@@ -1,11 +1,55 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <defs><filter id="shadow" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse"><feDropShadow dx="0" dy="18" stdDeviation="19" flood-color="#091F26" flood-opacity=".25"/></filter></defs>
-  <rect x="96" y="96" width="832" height="832" rx="190" fill="#19434D" filter="url(#shadow)"/>
-  <rect x="97" y="97" width="830" height="830" rx="189" fill="none" stroke="#75B9B5" stroke-opacity=".2" stroke-width="2"/>
-  <g transform="translate(-20 9)">
-    <path d="m281 650 139-159c-7-108 70-192 172-192 73 0 133 40 157 102l76 35-85 24c-21 114-117 182-236 170l-114 99 17-131Z" fill="#E5FFF5"/>
-    <path d="m740 401 85 35-85 24Z" fill="#7EDCC5"/>
-    <circle cx="662" cy="386" r="13" fill="#19434D"/>
-    <path d="M470 443h153a15 15 0 0 1 0 30H457a74 74 0 0 1 13-30Zm-24 67h129a15 15 0 0 1 0 30H455a95 95 0 0 1-9-30Zm28 65h61a15 15 0 0 1 0 30h-33a96 96 0 0 1-28-30Z" fill="#19434D"/>
+  <defs>
+    <filter id="shadow" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="18" stdDeviation="19" flood-color="#091F26" flood-opacity=".28"/>
+    </filter>
+    <linearGradient id="tile-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#215561"/>
+      <stop offset="100%" stop-color="#13353E"/>
+    </linearGradient>
+    <linearGradient id="neck-sheen" x1="0" y1="0.3" x2="1" y2="0.7">
+      <stop offset="0%" stop-color="#B089D6"/>
+      <stop offset="52%" stop-color="#6DD5BE"/>
+      <stop offset="100%" stop-color="#8AE3CC"/>
+    </linearGradient>
+    <linearGradient id="key-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E5A235"/>
+      <stop offset="100%" stop-color="#B67115"/>
+    </linearGradient>
+    <path id="pigeon-silhouette" d="M582 232c33 0 56 21 61 50 1 12-1 22-4 32-1 14 5 29 14 48 15 31 24 59 24 96 0 85-62 144-160 144-42 0-76-12-104-32l68-14c48-12 76-40 76-82 0-42-29-73-79-83l-26-5c14-14 34-33 48-56 16-26 28-98 82-98Z"/>
+    <clipPath id="body-clip">
+      <use href="#pigeon-silhouette"/>
+    </clipPath>
+    <path id="pigeon-wing" d="M472 404c52 8 84 40 84 80 0 40-33 66-82 66H296l144-142c10-5 20-6 32-4Z"/>
+    <clipPath id="wing-clip">
+      <use href="#pigeon-wing"/>
+    </clipPath>
+  </defs>
+  <rect x="96" y="96" width="832" height="832" rx="190" fill="url(#tile-bg)" filter="url(#shadow)"/>
+  <rect x="97" y="97" width="830" height="830" rx="189" fill="none" stroke="#75B9B5" stroke-opacity=".22" stroke-width="2"/>
+  <g transform="translate(8 30)">
+    <path d="M358 552h112l-138 110h-68l94-110Z" fill="#5D7786"/>
+    <path d="M500 598l18 96M548 595l6 99" fill="none" stroke="#E07466" stroke-width="16" stroke-linecap="round"/>
+    <path d="M494 694h34M546 694h36" fill="none" stroke="#E07466" stroke-width="15" stroke-linecap="round"/>
+    <path d="M636 276c24 2 44 10 56 24-18 6-36 7-56 4Z" fill="#2A3E48"/>
+    <ellipse cx="643" cy="279" rx="7" ry="4.5" fill="#EFFAF7"/>
+    <use href="#pigeon-silhouette" fill="#E6F4F0"/>
+    <g clip-path="url(#body-clip)">
+      <path d="M460 220h210v134H460Z" fill="#8EA6B4"/>
+      <path d="M488 326c50 22 116 16 172-12l16 32c-56 28-128 32-198 10Z" fill="url(#neck-sheen)"/>
+      <path d="M494 348c44 48 92 66 130 66 20 0 34-18 42-46" fill="none" stroke="url(#key-gold)" stroke-width="11" stroke-linecap="round"/>
+    </g>
+    <g fill="url(#key-gold)">
+      <path fill-rule="evenodd" d="M624 410a23 23 0 1 0 0 46 23 23 0 0 0 0-46Zm0 13a10 10 0 1 1 0 20 10 10 0 0 1 0-20Z"/>
+      <rect x="617" y="451" width="14" height="72" rx="5.5"/>
+      <rect x="626" y="486" width="24" height="13" rx="4"/>
+      <rect x="626" y="505" width="18" height="13" rx="4"/>
+    </g>
+    <circle cx="598" cy="276" r="13" fill="#E9B95B"/>
+    <circle cx="598" cy="276" r="7" fill="#132931"/>
+    <use href="#pigeon-wing" fill="#DFEFEA"/>
+    <g clip-path="url(#wing-clip)">
+      <path d="M352 454h192M316 502h220" fill="none" stroke="#1E3C46" stroke-width="15"/>
+    </g>
   </g>
 </svg>

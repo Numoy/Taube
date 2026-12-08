@@ -469,7 +469,7 @@ export function AiSettings({
                     <p>
                       {savedKey && key === ''
                         ? 'Saving will remove the session key from this endpoint.'
-                        : 'Optional session key stays in memory until BirdSQL quits. Use a reference to persist after restart.'}
+                        : 'Optional session key stays in memory until Taube quits. Use a reference to persist after restart.'}
                     </p>
                   </>
                 ) : (
@@ -479,7 +479,7 @@ export function AiSettings({
                       <input
                         aria-label="AI secret reference"
                         placeholder={
-                          auth === 'environment' ? 'BIRDSQL_AI_API_KEY' : 'op://vault/item/field'
+                          auth === 'environment' ? 'TAUBE_AI_API_KEY' : 'op://vault/item/field'
                         }
                         value={reference}
                         disabled={busy}
@@ -504,7 +504,7 @@ export function AiSettings({
                       </label>
                     )}
                     <p>
-                      Only the reference is saved. BirdSQL resolves its value locally when needed.
+                      Only the reference is saved. Taube resolves its value locally when needed.
                     </p>
                   </>
                 )}

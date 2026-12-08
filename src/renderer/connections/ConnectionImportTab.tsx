@@ -127,7 +127,7 @@ export function ConnectionImportTab({
           </label>
           <p className="credential-note">
             Copies only the selected sources’ database and SSH credentials from DataGrip’s macOS
-            Keychain entries into BirdSQL’s Keychain. macOS may ask you to allow access. Exported
+            Keychain entries into Taube’s Keychain. macOS may ask you to allow access. Exported
             settings may require the original DataGrip installation.
           </p>
           {preview.warnings.map((warning, index) => (

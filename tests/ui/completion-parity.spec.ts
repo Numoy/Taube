@@ -13,8 +13,7 @@ async function complete(page: Page) {
 async function noExecution(page: Page) {
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
 }
@@ -30,7 +29,7 @@ test('the completion popup stays open during multi-character typing and uses com
   await expect(popup(page)).toBeVisible();
   await expect(selected(page)).toHaveText('customers');
   const option = popup(page).locator('li[aria-selected="true"]');
-  await expect(option.locator('.birdsql-completion-class')).toBeVisible();
+  await expect(option.locator('.taube-completion-class')).toBeVisible();
   await expect(option.locator('.cm-completionDetail')).not.toHaveText('');
   const bounds = await option.boundingBox();
   expect(bounds!.height).toBeLessThanOrEqual(25);
@@ -164,7 +163,7 @@ test('routine completion displays its signature, places the caret inside parenth
   await editorText(page, sql, sql.indexOf(' FROM'));
   await complete(page);
   await expect(selected(page)).toHaveText('customer_label');
-  await expect(popup(page).locator('.birdsql-completion-function')).toHaveCount(2);
+  await expect(popup(page).locator('.taube-completion-function')).toHaveCount(2);
   await expect(page.locator('.cm-completionInfo')).toContainText('id integer');
   await expect
     .poll(() =>
@@ -404,9 +403,7 @@ test('completion suppresses comments and string literals and rebinds cached meta
   }
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { connected: unknown[] } }).__fieldworkTest
-          .connected,
+      () => (window as unknown as { __taubeTest: { connected: unknown[] } }).__taubeTest.connected,
     ),
   ).toEqual([]);
   await noExecution(page);
@@ -494,8 +491,7 @@ test('completion floats above Services with clickable lower rows and cleans up w
   await expect(popup(page)).not.toBeVisible();
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual(['SELECT 1;']);
 });

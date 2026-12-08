@@ -167,7 +167,7 @@ export function GridImportDialog({
               checked={emptyAsNull}
               onChange={(event) => setEmptyAsNull(event.target.checked)}
             />
-            Unquoted empty fields are SQL NULL (BirdSQL CSV exports)
+            Unquoted empty fields are SQL NULL (Taube CSV exports)
           </label>
           <p>
             {emptyAsNull

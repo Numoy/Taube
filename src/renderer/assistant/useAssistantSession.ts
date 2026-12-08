@@ -122,7 +122,7 @@ export function useAssistantSession<Target>(options: AssistantSessionOptions<Tar
         else value();
       })
       .catch(() => {
-        throw new Error('AI response streaming could not connect. Reopen BirdSQL to retry.');
+        throw new Error('AI response streaming could not connect. Reopen Taube to retry.');
       });
     void streamReady.current.catch(() => undefined);
     return () => {

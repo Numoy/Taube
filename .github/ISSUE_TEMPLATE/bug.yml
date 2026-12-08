@@ -1,16 +1,16 @@
 name: Bug report
-description: Report a BirdSQL problem with steps that another person can try.
+description: Report a Taube problem with steps that another person can try.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Use invented data for examples. Remove passwords, private hostnames and production SQL from logs or screenshots. For a security or credential disclosure, use the [private reporting channel](https://github.com/Numoy/BirdSQL/blob/main/SECURITY.md).
+        Use invented data for examples. Remove passwords, private hostnames and production SQL from logs or screenshots. For a security or credential disclosure, use the [private reporting channel](https://github.com/Numoy/Taube/blob/main/SECURITY.md).
   - type: input
     id: versions
     attributes:
       label: Versions
-      description: Include the BirdSQL version from Help → About BirdSQL, your macOS version, and the PostgreSQL version if relevant. For a source build, also include the Build value from that dialog.
+      description: Include the Taube version from Help → About Taube, your macOS version, and the PostgreSQL version if relevant. For a source build, also include the Build value from that dialog.
   - type: textarea
     id: reproduce
     attributes:
@@ -22,6 +22,6 @@ body:
     id: result
     attributes:
       label: Expected and observed behavior
-      description: Include the error wording or SQLSTATE if BirdSQL shows one.
+      description: Include the error wording or SQLSTATE if Taube shows one.
     validations:
       required: true

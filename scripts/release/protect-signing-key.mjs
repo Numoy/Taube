@@ -3,20 +3,19 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-if (process.platform !== 'darwin')
-  throw new Error('BirdSQL signing-key protection requires macOS.');
+if (process.platform !== 'darwin') throw new Error('Taube signing-key protection requires macOS.');
 const args = process.argv.slice(2);
 if (args.length !== 1 || !['inspect', 'harden'].includes(args[0]))
   throw new Error('Use yarn node scripts/release/protect-signing-key.mjs inspect|harden.');
-const pin = JSON.parse(readFileSync(resolve('.birdsql-signing.json'), 'utf8'));
+const pin = JSON.parse(readFileSync(resolve('.taube-signing.json'), 'utf8'));
 if (
-  pin.name !== 'BirdSQL Local Signing' ||
+  pin.name !== 'Taube Local Signing' ||
   !/^[A-Fa-f0-9]{40}$/.test(pin.identity) ||
   typeof pin.keychain !== 'string' ||
   !pin.keychain.startsWith('/')
 )
-  throw new Error('The dedicated BirdSQL signing identity configuration is invalid.');
-const directory = mkdtempSync(join(tmpdir(), 'birdsql-signing-policy-'));
+  throw new Error('The dedicated Taube signing identity configuration is invalid.');
+const directory = mkdtempSync(join(tmpdir(), 'taube-signing-policy-'));
 try {
   const utility = join(directory, 'signing-key-access');
   execFileSync(

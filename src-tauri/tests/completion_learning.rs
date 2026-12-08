@@ -1,6 +1,6 @@
-use fieldwork_lib::completion_learning::CompletionLearning;
 use std::fs;
 use std::sync::Arc;
+use taube_lib::completion_learning::CompletionLearning;
 
 fn key(value: usize) -> String {
     format!("{value:032x}")

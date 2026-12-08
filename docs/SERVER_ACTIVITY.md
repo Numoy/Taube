@@ -13,7 +13,7 @@ Select a backend, then:
 - **Cancel query** calls `pg_cancel_backend`. The session stays connected.
 - **Terminate session…** needs a second confirming click and calls `pg_terminate_backend`. The session is closed and its open transaction rolled back.
 
-Both need the PostgreSQL privileges for the target backend (same role, `pg_signal_backend`, or superuser). BirdSQL enforces the source’s read-only setting in PostgreSQL session management and disables both controls in the monitor. The list is read again after each signal. A signal can target one of BirdSQL's own console sessions; that console then reports its lost query or connection in the usual way.
+Both need the PostgreSQL privileges for the target backend (same role, `pg_signal_backend`, or superuser). Taube enforces the source’s read-only setting in PostgreSQL session management and disables both controls in the monitor. The list is read again after each signal. A signal can target one of Taube's own console sessions; that console then reports its lost query or connection in the usual way.
 
 ## Verification
 

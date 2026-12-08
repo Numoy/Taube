@@ -1,4 +1,4 @@
-BirdSQL 0.3.6
+Taube 0.3.6
 
 Getting Started guides new workspaces through PostgreSQL connections, DataGrip import and optional AI setup. Reopen it from Help at any time.
 Support Diagnostics previews and saves a technical report without SQL, database contents, connection details, passwords, paths or logs. Reports stay local until you share them.

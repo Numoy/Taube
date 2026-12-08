@@ -14,14 +14,14 @@ export function UpdateDialog({ updates }: { updates: ReturnType<typeof useUpdate
   const message = !status.enabled
     ? 'In-app updates are available in the public macOS build.'
     : {
-        idle: 'Check whether a newer version of BirdSQL is available.',
+        idle: 'Check whether a newer version of Taube is available.',
         checking: 'Checking for updates…',
-        current: 'BirdSQL is up to date.',
-        available: `BirdSQL ${status.availableVersion} is available.`,
+        current: 'Taube is up to date.',
+        available: `Taube ${status.availableVersion} is available.`,
         downloading: 'Downloading and verifying the update…',
-        ready: `BirdSQL ${status.availableVersion} is ready to install.`,
+        ready: `Taube ${status.availableVersion} is ready to install.`,
         preparing: 'Saving all project windows before restarting…',
-        installing: 'Installing the update and restarting BirdSQL…',
+        installing: 'Installing the update and restarting Taube…',
         error: 'The update could not be completed.',
       }[status.phase];
   return (
@@ -32,10 +32,10 @@ export function UpdateDialog({ updates }: { updates: ReturnType<typeof useUpdate
         className="confirm-dialog update-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="BirdSQL Updates"
+        aria-label="Taube Updates"
       >
         <div className="update-header">
-          <h2>BirdSQL Updates</h2>
+          <h2>Taube Updates</h2>
           <p className="update-version">Installed version {status.currentVersion}</p>
         </div>
         <div className="update-content">
@@ -62,7 +62,7 @@ export function UpdateDialog({ updates }: { updates: ReturnType<typeof useUpdate
           )}
           {status.phase === 'ready' && (
             <p>
-              BirdSQL will save all project windows and restart. Finish pending queries, grid edits
+              Taube will save all project windows and restart. Finish pending queries, grid edits
               and transactions before installing.
             </p>
           )}

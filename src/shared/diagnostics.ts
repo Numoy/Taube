@@ -1,5 +1,5 @@
 export interface SupportDiagnostics {
-  format: 'birdsql-diagnostics';
+  format: 'taube-diagnostics';
   version: 1;
   appVersion: string;
   revision: string | null;

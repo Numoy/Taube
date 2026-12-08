@@ -78,8 +78,8 @@ impl Default for UpdateStatus {
             downloaded: 0,
             total: None,
             error: None,
-            enabled: cfg!(all(target_os = "macos", birdsql_credential_broker))
-                && option_env!("BIRDSQL_DISTRIBUTION_SIGNER").is_some(),
+            enabled: cfg!(all(target_os = "macos", taube_credential_broker))
+                && option_env!("TAUBE_DISTRIBUTION_SIGNER").is_some(),
         }
     }
 }
@@ -201,7 +201,7 @@ async fn check_for_release(
             });
         }
         Err(error) => {
-            eprintln!("BirdSQL update check failed: {error}");
+            eprintln!("Taube update check failed: {error}");
             return Err(failure(
                 app,
                 "Could not check for updates. Try again later.",
@@ -257,7 +257,7 @@ pub async fn download(app: tauri::AppHandle<impl tauri::Runtime>) -> Result<Upda
     );
     let bytes = tokio::select! {
         result = operation => result.map_err(|error| {
-            eprintln!("BirdSQL update download/signature verification failed: {error}");
+            eprintln!("Taube update download/signature verification failed: {error}");
             failure(&app, "The update could not be downloaded or its signature could not be verified. Your current version is unchanged.", false)
         })?,
         () = stop.notified() => return Err(failure(&app, "The update exceeds the supported download size.", false)),
@@ -277,8 +277,8 @@ pub async fn download(app: tauri::AppHandle<impl tauri::Runtime>) -> Result<Upda
     .await
     .map_err(|_| failure(&app, "The update could not be validated.", false))?;
     package.bytes = Some(checked.map_err(|error| {
-        eprintln!("BirdSQL update package validation failed: {error}");
-        failure(&app, "The update did not pass BirdSQL's application and credential-helper checks. Your current version is unchanged.", false)
+        eprintln!("Taube update package validation failed: {error}");
+        failure(&app, "The update did not pass Taube's application and credential-helper checks. Your current version is unchanged.", false)
     })?);
     publish(&app, |s| {
         s.phase = "ready";
@@ -320,8 +320,8 @@ pub fn prepare(app: &tauri::AppHandle<impl tauri::Runtime>) -> Result<(), String
     }
     let executable =
         std::env::current_exe().map_err(|_| "The running application path is unavailable.")?;
-    if executable != Path::new("/Applications/BirdSQL.app/Contents/MacOS/fieldwork") {
-        return Err("Move BirdSQL into Applications, quit it, then reopen it from Applications before installing updates.".into());
+    if executable != Path::new("/Applications/Taube.app/Contents/MacOS/taube") {
+        return Err("Move Taube into Applications, quit it, then reopen it from Applications before installing updates.".into());
     }
     current.phase = "preparing";
     current.error = None;
@@ -381,7 +381,7 @@ pub fn install_and_restart<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
             other => {
                 let mut retained = false;
                 if let Ok((package, Err(error))) = other {
-                    eprintln!("BirdSQL update installation failed: {error}");
+                    eprintln!("Taube update installation failed: {error}");
                     *state.package.lock().await = Some(package);
                     retained = true;
                 }
@@ -408,7 +408,7 @@ fn unpack_archive(bytes: &[u8], directory: &Path) -> Result<(), String> {
             .path()
             .map_err(|_| "Invalid update archive path.")?
             .into_owned();
-        if path.components().next() != Some(Component::Normal("BirdSQL.app".as_ref()))
+        if path.components().next() != Some(Component::Normal("Taube.app".as_ref()))
             || path
                 .components()
                 .any(|part| !matches!(part, Component::Normal(_)))
@@ -497,19 +497,19 @@ fn run_command_with_timeout(
     })
 }
 
-#[cfg(birdsql_credential_broker)]
+#[cfg(taube_credential_broker)]
 fn verify_release_archive(bytes: &[u8], version: &str) -> Result<(), String> {
-    let signer = option_env!("BIRDSQL_DISTRIBUTION_SIGNER")
+    let signer = option_env!("TAUBE_DISTRIBUTION_SIGNER")
         .ok_or("This build cannot install public updates.")?;
     verify_archive(
         bytes,
         version,
         signer,
-        include_bytes!(concat!(env!("OUT_DIR"), "/birdsql-credentials")),
+        include_bytes!(concat!(env!("OUT_DIR"), "/taube-credentials")),
     )
 }
 
-#[cfg(not(birdsql_credential_broker))]
+#[cfg(not(taube_credential_broker))]
 fn verify_release_archive(_bytes: &[u8], _version: &str) -> Result<(), String> {
     Err("This build does not contain the public credential helper.".into())
 }
@@ -529,8 +529,8 @@ pub fn verify_archive(
     let directory =
         tempfile::tempdir().map_err(|_| "Cannot create the update verification folder.")?;
     unpack_archive(bytes, directory.path())?;
-    let app = directory.path().join("BirdSQL.app");
-    let helper = app.join("Contents/Helpers/birdsql-credentials");
+    let app = directory.path().join("Taube.app");
+    let helper = app.join("Contents/Helpers/taube-credentials");
     let mut actual = Vec::new();
     std::fs::File::open(&helper)
         .map_err(|_| "The update is missing its credential helper.")?
@@ -541,8 +541,8 @@ pub fn verify_archive(
         return Err("The update changed the frozen credential helper.".into());
     }
     for (key, expected) in [
-        ("CFBundleIdentifier", "local.fieldwork.postgres"),
-        ("CFBundleExecutable", "fieldwork"),
+        ("CFBundleIdentifier", "local.taube.postgres"),
+        ("CFBundleExecutable", "taube"),
         ("CFBundleShortVersionString", version),
     ] {
         let mut cmd = Command::new("/usr/libexec/PlistBuddy");
@@ -561,7 +561,7 @@ pub fn verify_archive(
         }
     }
     let requirement = format!(
-        "=identifier \"local.fieldwork.postgres\" and anchor apple generic and certificate leaf = H\"{signer}\""
+        "=identifier \"local.taube.postgres\" and anchor apple generic and certificate leaf = H\"{signer}\""
     );
     for (command, args) in [
         (
@@ -579,7 +579,7 @@ pub fn verify_archive(
         )?;
         if !result.status.success() {
             return Err(
-                "The update is not accepted as the expected notarized BirdSQL application.".into(),
+                "The update is not accepted as the expected notarized Taube application.".into(),
             );
         }
     }
@@ -611,9 +611,9 @@ mod tests {
     fn downloaded_archives_cannot_replace_foreign_paths_links_or_privileged_files() {
         for bytes in [
             archive("Other.app/file", tar::EntryType::Regular, 0o644, false),
-            archive("BirdSQL.app/link", tar::EntryType::Symlink, 0o777, false),
-            archive("BirdSQL.app/file", tar::EntryType::Regular, 0o4755, false),
-            archive("BirdSQL.app/file", tar::EntryType::Regular, 0o644, true),
+            archive("Taube.app/link", tar::EntryType::Symlink, 0o777, false),
+            archive("Taube.app/file", tar::EntryType::Regular, 0o4755, false),
+            archive("Taube.app/file", tar::EntryType::Regular, 0o644, true),
             b"invalid gzip".to_vec(),
         ] {
             let directory = tempfile::tempdir().unwrap();
@@ -621,11 +621,11 @@ mod tests {
         }
         let directory = tempfile::tempdir().unwrap();
         unpack_archive(
-            &archive("BirdSQL.app/file", tar::EntryType::Regular, 0o644, false),
+            &archive("Taube.app/file", tar::EntryType::Regular, 0o644, false),
             directory.path(),
         )
         .unwrap();
-        assert!(directory.path().join("BirdSQL.app/file").is_file());
+        assert!(directory.path().join("Taube.app/file").is_file());
     }
 
     #[test]
@@ -639,7 +639,7 @@ mod tests {
             assert!(!secure_url(&url.parse().unwrap()));
         }
         assert!(secure_url(
-            &"https://example.com/releases/BirdSQL.app.tar.gz"
+            &"https://example.com/releases/Taube.app.tar.gz"
                 .parse()
                 .unwrap()
         ));

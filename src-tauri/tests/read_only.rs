@@ -1,9 +1,9 @@
 mod support;
 
-use fieldwork_lib::database::{DatabaseService, TlsMode};
-use fieldwork_lib::grid::{GridChange, GridDirection, GridSort};
 use serde_json::json;
 use support::PostgresFixture;
+use taube_lib::database::{DatabaseService, TlsMode};
+use taube_lib::grid::{GridChange, GridDirection, GridSort};
 
 #[tokio::test]
 async fn read_only_sessions_reject_writes_and_policy_overrides_but_keep_paging() {
@@ -145,9 +145,7 @@ async fn read_only_result_keeps_the_display_limit_explanation_and_export_token()
 
 #[tokio::test]
 async fn read_only_restore_is_rejected_before_reading_files_or_credentials() {
-    use fieldwork_lib::pg_tools::{
-        BackupContent, BackupFile, BackupFormat, RestoreOptions, restore,
-    };
+    use taube_lib::pg_tools::{BackupContent, BackupFile, BackupFormat, RestoreOptions, restore};
     let (fixture, _) = PostgresFixture::start().await;
     let mut config = fixture.config.clone();
     config.read_only = true;

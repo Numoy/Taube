@@ -1,11 +1,9 @@
 mod support;
 
-use fieldwork_lib::database::{DatabaseService, TlsMode};
-use fieldwork_lib::grid::{
-    GridCell, GridChange, GridDirection, GridRestoreSpec, GridSort, GridValue,
-};
 use serde_json::json;
 use support::PostgresFixture;
+use taube_lib::database::{DatabaseService, TlsMode};
+use taube_lib::grid::{GridCell, GridChange, GridDirection, GridRestoreSpec, GridSort, GridValue};
 
 #[tokio::test]
 async fn serialized_recipe_restores_original_query_page_sort_and_editability_on_a_fresh_session() {
@@ -139,12 +137,10 @@ async fn rejected_restoration_never_executes_mutating_or_mismatched_queries_and_
     invalid.limit = 5001;
     assert!(service.restore_grid_result(invalid).await.is_err());
     let mut missing_sort = spec.clone();
-    missing_sort
-        .sort
-        .push(fieldwork_lib::grid::GridRestoreSort {
-            column: "gone".into(),
-            direction: GridDirection::Asc,
-        });
+    missing_sort.sort.push(taube_lib::grid::GridRestoreSort {
+        column: "gone".into(),
+        direction: GridDirection::Asc,
+    });
     assert!(service.restore_grid_result(missing_sort).await.is_err());
     assert_eq!(service.transaction_status().await.unwrap().state, "idle");
     let actual = service

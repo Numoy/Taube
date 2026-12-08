@@ -11,7 +11,7 @@ interface InlineWorkspaceHost {
   __TAURI_INTERNALS__: {
     invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
   };
-  __fieldworkTest: {
+  __taubeTest: {
     setAssistantReady(): void;
     setAiInlineText(text: string): void;
     holdAiInline(): void;
@@ -30,11 +30,11 @@ const ghost = (page: Page) => page.locator('.cm-ai-suggestion');
 const editor = (page: Page) => page.getByRole('textbox', { name: 'SQL editor', exact: true });
 const count = (page: Page) =>
   page.evaluate(
-    () => (window as unknown as InlineWorkspaceHost).__fieldworkTest.aiInlineRequests.length,
+    () => (window as unknown as InlineWorkspaceHost).__taubeTest.aiInlineRequests.length,
   );
 async function ready(page: Page, text: string) {
   await page.evaluate((text) => {
-    const fixture = (window as unknown as InlineWorkspaceHost).__fieldworkTest;
+    const fixture = (window as unknown as InlineWorkspaceHost).__taubeTest;
     fixture.setAssistantReady();
     fixture.setAiInlineText(text);
   }, text);
@@ -44,7 +44,7 @@ async function ready(page: Page, text: string) {
 }
 async function noExecution(page: Page) {
   expect(
-    await page.evaluate(() => (window as unknown as InlineWorkspaceHost).__fieldworkTest.executed),
+    await page.evaluate(() => (window as unknown as InlineWorkspaceHost).__taubeTest.executed),
   ).toEqual([]);
 }
 
@@ -58,7 +58,7 @@ test('typing in the workspace builds a source-bound AI request and accepts an un
   await expect.poll(() => count(page)).toBe(1);
   await expect(ghost(page)).toContainText('WHERE c.id > 0;');
   const pending = await page.evaluate(
-    () => (window as unknown as InlineWorkspaceHost).__fieldworkTest.aiInlineRequests[0],
+    () => (window as unknown as InlineWorkspaceHost).__taubeTest.aiInlineRequests[0],
   );
   expect(pending.provider).toEqual({ kind: 'local', modelId: 'qwen-coder-7b' });
   expect(pending.request).toMatchObject({
@@ -91,7 +91,7 @@ test('workspace completion uses the SQL suffix for schema context and preserves 
   await expect.poll(() => count(page)).toBe(1);
   await expect(ghost(page)).toContainText('AS customer_id');
   const request = await page.evaluate(
-    () => (window as unknown as InlineWorkspaceHost).__fieldworkTest.aiInlineRequests[0].request,
+    () => (window as unknown as InlineWorkspaceHost).__taubeTest.aiInlineRequests[0].request,
   );
   expect(request.prefix).toBe('SELECT id ');
   expect(request.suffix).toBe(' FROM public.customers;');
@@ -122,7 +122,7 @@ test('workspace schema completion retains Tab priority over an automatic AI cand
   await expect(editor(page)).toHaveText('SELECT * FROM public');
   await expect(ghost(page)).toHaveCount(0);
   await page.evaluate(() =>
-    (window as unknown as InlineWorkspaceHost).__fieldworkTest.setAiInlineText('.customers'),
+    (window as unknown as InlineWorkspaceHost).__taubeTest.setAiInlineText('.customers'),
   );
   await page.keyboard.type(' ');
   await expect(ghost(page)).toContainText('.customers');
@@ -139,7 +139,7 @@ test('chat takes priority over pending inline work and typing resumes automatic 
   await connect(page);
   await ready(page, 'AS one');
   await page.evaluate(() => {
-    const fixture = (window as unknown as InlineWorkspaceHost).__fieldworkTest;
+    const fixture = (window as unknown as InlineWorkspaceHost).__taubeTest;
     fixture.holdAiInline();
     fixture.holdAiChat();
   });
@@ -152,14 +152,14 @@ test('chat takes priority over pending inline work and typing resumes automatic 
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as InlineWorkspaceHost).__fieldworkTest.getAiInlineCancels(),
+        (window as unknown as InlineWorkspaceHost).__taubeTest.getAiInlineCancels(),
       ),
     )
     .toBeGreaterThan(0);
   await expect
     .poll(() =>
       page.evaluate(
-        () => (window as unknown as InlineWorkspaceHost).__fieldworkTest.aiChatRequests.length,
+        () => (window as unknown as InlineWorkspaceHost).__taubeTest.aiChatRequests.length,
       ),
     )
     .toBe(1);
@@ -172,7 +172,7 @@ test('chat takes priority over pending inline work and typing resumes automatic 
   await page.clock.resume();
   await expect(ghost(page)).toHaveCount(0);
   await page.evaluate(() =>
-    (window as unknown as InlineWorkspaceHost).__fieldworkTest.releaseAiChat({
+    (window as unknown as InlineWorkspaceHost).__taubeTest.releaseAiChat({
       text: 'This query returns the number one.',
       sql: null,
     }),
@@ -218,7 +218,7 @@ test('late workspace responses cannot cross document, connection, or tab changes
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as InlineWorkspaceHost).__fieldworkTest.aiInlineRequests[2].request
+        (window as unknown as InlineWorkspaceHost).__taubeTest.aiInlineRequests[2].request
           .connectionId,
     ),
   ).toBeNull();

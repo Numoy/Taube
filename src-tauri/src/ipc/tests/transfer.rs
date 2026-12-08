@@ -36,7 +36,7 @@ fn replacing_csv_preserves_existing_permissions_and_metadata() {
         metadata_command("/bin/chmod", &["+a", "everyone deny execute"]);
         metadata_command(
             "/usr/bin/xattr",
-            &["-w", "com.birdsql.test-note", "preserved"],
+            &["-w", "com.taube.test-note", "preserved"],
         );
         metadata_command("/bin/ls", &["-le"])
             .lines()
@@ -66,7 +66,7 @@ fn replacing_csv_preserves_existing_permissions_and_metadata() {
             .collect::<Vec<_>>();
         assert_eq!(replaced_acl, original_acl);
         assert_eq!(
-            metadata_command("/usr/bin/xattr", &["-p", "com.birdsql.test-note"]),
+            metadata_command("/usr/bin/xattr", &["-p", "com.taube.test-note"]),
             "preserved\n"
         );
     }

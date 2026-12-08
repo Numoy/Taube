@@ -1,3 +1,3 @@
-BirdSQL 0.1.9
+Taube 0.1.9
 
 The tool-window sidebars now have more space around their buttons. Database, History and Data Sources icons are centered, with matching spacing for Files and Structure on the right.

@@ -233,7 +233,7 @@ async fn prepared_downloads_survive_a_cancel_and_cannot_install_from_the_test_ex
     assert!(
         prepare(app)
             .unwrap_err()
-            .contains("Move BirdSQL into Applications")
+            .contains("Move Taube into Applications")
     );
     assert_eq!(
         state
@@ -248,8 +248,8 @@ async fn prepared_downloads_survive_a_cancel_and_cannot_install_from_the_test_ex
     );
 }
 
-const HELPER: &str = "BirdSQL.app/Contents/Helpers/birdsql-credentials";
-const PLIST: &str = "BirdSQL.app/Contents/Info.plist";
+const HELPER: &str = "Taube.app/Contents/Helpers/taube-credentials";
+const PLIST: &str = "Taube.app/Contents/Info.plist";
 
 fn bundle(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut archive = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
@@ -300,9 +300,9 @@ fn a_bundle_must_match_the_advertised_version_identifier_and_executable() {
     let signer = "0".repeat(40);
     let helper = b"fixture-helper";
     for (id, name, version) in [
-        ("example.fixture", "fieldwork", "1.0.0"),
-        ("local.fieldwork.postgres", "fixture", "1.0.0"),
-        ("local.fieldwork.postgres", "fieldwork", "0.9.0"),
+        ("example.fixture", "taube", "1.0.0"),
+        ("local.taube.postgres", "fixture", "1.0.0"),
+        ("local.taube.postgres", "taube", "0.9.0"),
     ] {
         let plist = format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -333,7 +333,7 @@ fn unpack_archive_rejects_gzip_bombs_exceeding_expansion_limit() {
     builder
         .append_data(
             &mut header,
-            "BirdSQL.app/Contents/MacOS/fieldwork",
+            "Taube.app/Contents/MacOS/taube",
             std::io::repeat(0).take(oversized),
         )
         .unwrap();

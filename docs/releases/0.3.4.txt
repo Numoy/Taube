@@ -1,4 +1,4 @@
-BirdSQL 0.3.4
+Taube 0.3.4
 
 AI chat can inspect relevant database metadata in bounded steps, searching table names, column names and descriptions before preparing a query.
 Schema context includes available table/column comments, enum values and complete composite unique keys. A compact list highlights columns matching the request, and clarification replies name real columns without inventing SQL.

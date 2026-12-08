@@ -11,7 +11,7 @@ interface TransferHost {
   __TAURI_INTERNALS__: {
     invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
   };
-  __fieldworkTest: {
+  __taubeTest: {
     executed: string[];
     connected: unknown[];
     credentialSaves: unknown[];
@@ -23,7 +23,7 @@ interface TransferHost {
 
 function packageFixture(): PortableProject {
   return {
-    format: 'birdsql-project',
+    format: 'taube-project',
     version: 1,
     preferences: {
       theme: 'light',
@@ -211,10 +211,10 @@ test('importing through Projects remaps every identity and opens drafts without 
   const trace = await page.evaluate(() => {
     const host = window as unknown as TransferHost;
     return {
-      executed: host.__fieldworkTest.executed,
-      connected: host.__fieldworkTest.connected,
-      credentialSaves: host.__fieldworkTest.credentialSaves,
-      credentialLoads: host.__fieldworkTest.credentialLoads,
+      executed: host.__taubeTest.executed,
+      connected: host.__taubeTest.connected,
+      credentialSaves: host.__taubeTest.credentialSaves,
+      credentialLoads: host.__taubeTest.credentialLoads,
       workspace: JSON.parse(localStorage.getItem('test-workspace')!) as WorkspaceState,
     };
   });
@@ -245,10 +245,10 @@ test('imported preferences require opt-in and a separate project window preserve
     const host = window as unknown as TransferHost;
     return {
       created: host.projectTransfers.find((call) => call.command === 'create_project')!.args!,
-      windows: host.__fieldworkTest.openedWindows,
-      preferences: JSON.parse(localStorage.getItem('birdsql-preferences')!),
+      windows: host.__taubeTest.openedWindows,
+      preferences: JSON.parse(localStorage.getItem('taube-preferences')!),
       workspace: JSON.parse(localStorage.getItem('test-workspace')!) as WorkspaceState,
-      executed: host.__fieldworkTest.executed,
+      executed: host.__taubeTest.executed,
     };
   });
   expect(result.created.separateWindow).toBe(true);
@@ -271,8 +271,8 @@ test('a persisted import closes successfully when its new window fails and opens
   await installTransferMock(page, packageFixture());
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailProjectWindow(value: boolean): void } }
-    ).__fieldworkTest.setFailProjectWindow(true),
+      window as unknown as { __taubeTest: { setFailProjectWindow(value: boolean): void } }
+    ).__taubeTest.setFailProjectWindow(true),
   );
   const dialog = await openTransfer(page, 'Import');
   await dialog.getByLabel('Open in a new window').check();
@@ -293,7 +293,7 @@ test('a persisted import closes successfully when its new window fails and opens
     return {
       creates: host.projectTransfers.filter((call) => call.command === 'create_project').length,
       workspace: JSON.parse(localStorage.getItem('test-workspace')!) as WorkspaceState,
-      executed: host.__fieldworkTest.executed,
+      executed: host.__taubeTest.executed,
     };
   });
   expect(result.creates).toBe(1);

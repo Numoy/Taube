@@ -1,4 +1,4 @@
-BirdSQL 0.1.2
+Taube 0.1.2
 
 Adds an on-device query builder with a one-time Qwen coding-model download. Choose a compact 1.1 GB model or a higher-quality 4.7 GB model.
 

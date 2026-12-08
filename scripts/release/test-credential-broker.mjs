@@ -15,24 +15,21 @@ if (
 const installed = arguments_.includes('--installed-helper');
 const distribution = arguments_.includes('--distribution');
 const config = JSON.parse(
-  readFileSync(
-    resolve(distribution ? '.birdsql-distribution.json' : '.birdsql-signing.json'),
-    'utf8',
-  ),
+  readFileSync(resolve(distribution ? '.taube-distribution.json' : '.taube-signing.json'), 'utf8'),
 );
 const identity = config.identity;
 if (!/^[A-Fa-f0-9]{40}$/.test(identity)) throw new Error('The pinned signing identity is invalid.');
-const temporary = mkdtempSync(join(tmpdir(), 'birdsql-broker-test-'));
+const temporary = mkdtempSync(join(tmpdir(), 'taube-broker-test-'));
 const keychain = join(
   homedir(),
   'Library/Keychains',
-  `birdsql-synthetic-broker-${randomUUID()}.keychain`,
+  `taube-synthetic-broker-${randomUUID()}.keychain`,
 );
 const password = `synthetic-only-${randomUUID()}`;
-const identifier = installed ? 'local.fieldwork.postgres' : 'local.birdsql.credential-parent-probe';
+const identifier = installed ? 'local.taube.postgres' : 'local.taube.credential-parent-probe';
 const service = installed
-  ? 'local.fieldwork.postgres.birdsql.credentials.v1'
-  : 'local.birdsql.credential-broker-synthetic';
+  ? 'local.taube.postgres.taube.credentials.v1'
+  : 'local.taube.credential-broker-synthetic';
 const ownedId = randomUUID();
 const account = JSON.stringify(
   installed
@@ -42,7 +39,7 @@ const account = JSON.stringify(
 const bundle = join(temporary, 'Fixture.app');
 const contents = join(bundle, 'Contents');
 const executable = join(contents, 'MacOS/parent');
-const helper = join(contents, 'Helpers/birdsql-credentials');
+const helper = join(contents, 'Helpers/taube-credentials');
 const run = (command, args, options = {}) =>
   execFileSync(command, args, { encoding: 'utf8', stdio: 'pipe', ...options });
 const sign = (path, id, options = []) =>
@@ -98,7 +95,7 @@ try {
   const parentSource = join(temporary, 'Parent.swift');
   writeFileSync(
     parentSource,
-    `import Foundation\nlet input = FileHandle.standardInput.readDataToEndOfFile()\nlet process = Process()\nprocess.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Helpers/birdsql-credentials")\nlet source = Pipe()\nlet destination = Pipe()\nprocess.standardInput = source\nprocess.standardOutput = destination\nprocess.standardError = FileHandle.nullDevice\ntry process.run()\ntry? source.fileHandleForWriting.write(contentsOf: input)\ntry? source.fileHandleForWriting.close()\nlet response = destination.fileHandleForReading.readDataToEndOfFile()\nprocess.waitUntilExit()\nvar result = (try? JSONSerialization.jsonObject(with: response) as? [String: Any]) ?? ["status": -1]\n#if SECOND\nresult["parentBuild"] = 2\n#else\nresult["parentBuild"] = 1\n#endif\nFileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: result))\n`,
+    `import Foundation\nlet input = FileHandle.standardInput.readDataToEndOfFile()\nlet process = Process()\nprocess.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Helpers/taube-credentials")\nlet source = Pipe()\nlet destination = Pipe()\nprocess.standardInput = source\nprocess.standardOutput = destination\nprocess.standardError = FileHandle.nullDevice\ntry process.run()\ntry? source.fileHandleForWriting.write(contentsOf: input)\ntry? source.fileHandleForWriting.close()\nlet response = destination.fileHandleForReading.readDataToEndOfFile()\nprocess.waitUntilExit()\nvar result = (try? JSONSerialization.jsonObject(with: response) as? [String: Any]) ?? ["status": -1]\n#if SECOND\nresult["parentBuild"] = 2\n#else\nresult["parentBuild"] = 1\n#endif\nFileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: result))\n`,
   );
   const first = join(temporary, 'parent1');
   const second = join(temporary, 'parent2');
@@ -106,7 +103,7 @@ try {
   swift([parentSource], second, ['-D', 'SECOND']);
   if (installed) {
     const original = resolve(
-      distribution ? config.helper : '.tools/birdsql-credentials/birdsql-credentials',
+      distribution ? config.helper : '.tools/taube-credentials/taube-credentials',
     );
     assert.match(config.brokerHash ?? '', /^[a-f0-9]{64}$/);
     assert.equal(hash(original), config.brokerHash);
@@ -119,8 +116,8 @@ try {
       configuration,
       `enum BrokerConfiguration {\nstatic let parentIdentifier = ${JSON.stringify(identifier)}\nstatic let certificateSHA1 = ${JSON.stringify(identity)}\nstatic let service = ${JSON.stringify(service)}\nstatic let keychainPath: String? = ${JSON.stringify(keychain)}\nstatic let userInteractionAllowed = false\n}\n`,
     );
-    swift([resolve('src-tauri/broker/BirdSQLCredentials.swift'), configuration], helper);
-    sign(helper, 'local.birdsql.credential-broker-test');
+    swift([resolve('src-tauri/broker/TaubeCredentials.swift'), configuration], helper);
+    sign(helper, 'local.taube.credential-broker-test');
   }
   const frozenHash = hash(helper);
   copyFileSync(first, executable);
@@ -157,7 +154,7 @@ try {
   ]) {
     assert.equal(invoke(value).status, -50);
   }
-  sign(bundle, 'local.birdsql.wrong-parent');
+  sign(bundle, 'local.taube.wrong-parent');
   assert.equal(invoke(request('read')).status, -25293);
   sign(bundle, identifier);
   const entitlements = join(temporary, 'unsafe.plist');

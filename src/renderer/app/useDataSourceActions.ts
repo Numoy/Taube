@@ -550,7 +550,7 @@ export function useDataSourceActions(
     } catch {
       if (generation !== projectGeneration.current) return false;
       lastConnectFailure.current = {
-        message: 'Could not reach the database service. Restart BirdSQL and try again.',
+        message: 'Could not reach the database service. Restart Taube and try again.',
       };
       setConnectError(lastConnectFailure.current.message);
       return false;

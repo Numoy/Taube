@@ -20,7 +20,7 @@ test('database explorer selection preserves editor SQL and keyboard opening matc
     'FROM "public"."customers"',
   );
   await expect(page.locator('.result-grid')).toBeVisible();
-  await page.screenshot({ path: 'BirdSQL-parity-workbench.png' });
+  await page.screenshot({ path: 'Taube-parity-workbench.png' });
   await page.getByRole('button', { name: 'public', exact: true }).click();
   await page.keyboard.press('Shift+Escape');
   await expect(
@@ -33,7 +33,7 @@ test('compact tool windows and connection controls remain visible in both themes
 }) => {
   await connect(page);
   await page.getByRole('button', { name: 'Switch to light theme' }).click();
-  await page.screenshot({ path: 'BirdSQL-parity-light.png' });
+  await page.screenshot({ path: 'Taube-parity-light.png' });
   await page.setViewportSize({ width: 900, height: 680 });
   await expect(page.getByRole('button', { name: 'Explorer', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -45,10 +45,10 @@ test('compact tool windows and connection controls remain visible in both themes
   await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeInViewport();
-  await page.screenshot({ path: 'BirdSQL-parity-connections.png' });
+  await page.screenshot({ path: 'Taube-parity-connections.png' });
   await page.getByRole('button', { name: 'SSH/SSL', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeInViewport();
-  await page.screenshot({ path: 'BirdSQL-parity-ssh.png' });
+  await page.screenshot({ path: 'Taube-parity-ssh.png' });
 });
 
 test('native macOS chrome uses the pane switcher and system-menu fallback', async ({ page }) => {
@@ -66,9 +66,9 @@ test('native macOS chrome uses the pane switcher and system-menu fallback', asyn
   await expect(
     page.getByRole('complementary', { name: 'Files tool window', exact: true }),
   ).toBeVisible();
-  await page.screenshot({ path: 'BirdSQL-parity-native-chrome.png' });
+  await page.screenshot({ path: 'Taube-parity-native-chrome.png' });
   await page.getByRole('button', { name: 'Find Action', exact: true }).click();
   await page.getByLabel('Search actions', { exact: true }).fill('Reformat');
   await expect(page.getByRole('option', { name: /Reformat Code/ })).toBeInViewport();
-  await page.screenshot({ path: 'BirdSQL-parity-find-action.png' });
+  await page.screenshot({ path: 'Taube-parity-find-action.png' });
 });

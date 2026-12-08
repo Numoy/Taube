@@ -41,14 +41,14 @@ test('native pin and close commands target the active console while context pin 
   );
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('file.closeUnpinnedTabs'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('file.closeUnpinnedTabs'),
   );
   await expect(page.getByRole('tab', { name: 'Query 2.sql', exact: true })).toHaveCount(0);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('file.pinTab'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('file.pinTab'),
   );
   await expect(page.locator('.query-tab.pinned')).toHaveCount(0);
 });
@@ -60,14 +60,14 @@ test('folding and line-column navigation preserve SQL and never execute statemen
   await editorText(page, sql, 0);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('code.foldAll'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('code.foldAll'),
   );
   await expect(page.locator('.cm-foldPlaceholder')).toHaveCount(1);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('code.unfoldAll'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('code.unfoldAll'),
   );
   await expect(page.locator('.cm-foldPlaceholder')).toHaveCount(0);
   await page.keyboard.press('Meta+l');
@@ -80,8 +80,7 @@ test('folding and line-column navigation preserve SQL and never execute statemen
   await expect(page.getByRole('textbox', { name: 'SQL editor' })).toContainText('SELECT 2;');
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
 });
@@ -132,7 +131,7 @@ test('a delayed clipboard paste cannot insert into a SQL document changed during
         invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
       };
       __releasePaste(): void;
-      __fieldworkTest: { emitMenuAction(id: string): void };
+      __taubeTest: { emitMenuAction(id: string): void };
     };
     const original = host.__TAURI_INTERNALS__.invoke;
     host.__TAURI_INTERNALS__.invoke = (command, args) =>
@@ -141,7 +140,7 @@ test('a delayed clipboard paste cannot insert into a SQL document changed during
             host.__releasePaste = () => resolve('stale clipboard');
           })
         : original(command, args);
-    host.__fieldworkTest.emitMenuAction('edit.paste');
+    host.__taubeTest.emitMenuAction('edit.paste');
   });
   await page.keyboard.insertText(' -- latest');
   await page.evaluate(() => (window as unknown as { __releasePaste(): void }).__releasePaste());
@@ -162,9 +161,7 @@ test('Find Action restores the SQL selection before Copy and Go-to Cancel restor
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe("SELECT 'selected SQL';");

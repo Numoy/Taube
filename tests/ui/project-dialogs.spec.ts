@@ -17,8 +17,8 @@ test('project switcher groups current and recent projects and retains speed sear
   await popup.getByRole('textbox', { name: 'Find project', exact: true }).fill('Def');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('view.toggleTheme'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('view.toggleTheme'),
   );
   await expect(popup.getByRole('textbox', { name: 'Find project', exact: true })).toHaveValue(
     'Def',
@@ -151,7 +151,7 @@ test('Manage Projects opens a selected project in a new window and scopes rename
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { openedWindows: string[] } }).__fieldworkTest
+        (window as unknown as { __taubeTest: { openedWindows: string[] } }).__taubeTest
           .openedWindows,
     ),
   ).toHaveLength(1);
@@ -166,8 +166,8 @@ test('a failed project save remains inside its dialog and pending saves prevent 
   await dialog.getByRole('textbox', { name: 'Project name', exact: true }).fill('Recovery');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailWorkspaceSave(value: boolean): void } }
-    ).__fieldworkTest.setFailWorkspaceSave(true),
+      window as unknown as { __taubeTest: { setFailWorkspaceSave(value: boolean): void } }
+    ).__taubeTest.setFailWorkspaceSave(true),
   );
   await dialog.getByRole('button', { name: 'Create Project', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('Disk is full');
@@ -177,9 +177,9 @@ test('a failed project save remains inside its dialog and pending saves prevent 
   await page.evaluate(() => {
     const fixture = (
       window as unknown as {
-        __fieldworkTest: { setFailWorkspaceSave(value: boolean): void; holdWorkspaceSaves(): void };
+        __taubeTest: { setFailWorkspaceSave(value: boolean): void; holdWorkspaceSaves(): void };
       }
-    ).__fieldworkTest;
+    ).__taubeTest;
     fixture.setFailWorkspaceSave(false);
     fixture.holdWorkspaceSaves();
   });
@@ -190,8 +190,8 @@ test('a failed project save remains inside its dialog and pending saves prevent 
   await expect(dialog).toBeVisible();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { releaseWorkspaceSaves(): void } }
-    ).__fieldworkTest.releaseWorkspaceSaves(),
+      window as unknown as { __taubeTest: { releaseWorkspaceSaves(): void } }
+    ).__taubeTest.releaseWorkspaceSaves(),
   );
   await expect(dialog).not.toBeVisible();
   await expect(projects(page)).toContainText('Recovery');
@@ -222,8 +222,8 @@ test('a saved project with a failed new window is visible in both windows and ca
     .toBe("SELECT 'keep other draft';");
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailProjectWindow(value: boolean): void } }
-    ).__fieldworkTest.setFailProjectWindow(true),
+      window as unknown as { __taubeTest: { setFailProjectWindow(value: boolean): void } }
+    ).__taubeTest.setFailProjectWindow(true),
   );
   await projects(page).click();
   await page.getByRole('menuitem', { name: 'New Project…', exact: true }).click();
@@ -263,7 +263,7 @@ test('a saved project with a failed new window is visible in both windows and ca
       __TAURI_INTERNALS__: {
         invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
       };
-      __fieldworkTest: { emitEvent(name: string): void };
+      __taubeTest: { emitEvent(name: string): void };
       projectReload: { pending: boolean; release(): void };
     };
     const invoke = host.__TAURI_INTERNALS__.invoke;
@@ -279,7 +279,7 @@ test('a saved project with a failed new window is visible in both windows and ca
       }
       return response;
     };
-    host.__fieldworkTest.emitEvent('projects-changed');
+    host.__taubeTest.emitEvent('projects-changed');
   });
   await expect
     .poll(() =>
@@ -359,8 +359,8 @@ test('project changes arriving while another window takes focus reach the origin
     .toBe(true);
   await second.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('file.renameProject'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('file.renameProject'),
   );
   const dialog = second.getByRole('dialog', { name: 'Rename Project' });
   await dialog.getByLabel('Project name', { exact: true }).fill('Reporting');
@@ -404,7 +404,7 @@ test('project changes arriving while another window takes focus reach the origin
     )
     .toBe(true);
   await second.evaluate(() =>
-    (window as unknown as { flushBirdSqlCoverage?: () => Promise<void> }).flushBirdSqlCoverage?.(),
+    (window as unknown as { flushTaubeCoverage?: () => Promise<void> }).flushTaubeCoverage?.(),
   );
   await second.close();
 });
@@ -414,8 +414,8 @@ test('retrying a saved project window reuses its identity and clears the warning
 }) => {
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailProjectWindow(value: boolean): void } }
-    ).__fieldworkTest.setFailProjectWindow(true),
+      window as unknown as { __taubeTest: { setFailProjectWindow(value: boolean): void } }
+    ).__taubeTest.setFailProjectWindow(true),
   );
   await projects(page).click();
   await page.getByRole('menuitem', { name: 'New Project…', exact: true }).click();
@@ -435,14 +435,14 @@ test('retrying a saved project window reuses its identity and clears the warning
   ).not.toBeVisible();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailProjectWindow(value: boolean): void } }
-    ).__fieldworkTest.setFailProjectWindow(false),
+      window as unknown as { __taubeTest: { setFailProjectWindow(value: boolean): void } }
+    ).__taubeTest.setFailProjectWindow(false),
   );
   await warning.getByRole('button', { name: 'Retry new window', exact: true }).click();
   await expect(warning).not.toBeVisible();
   const saved = await page.evaluate(() => ({
     workspace: JSON.parse(localStorage.getItem('test-workspace')!) as WorkspaceState,
-    opened: (window as unknown as { __fieldworkTest: { openedWindows: string[] } }).__fieldworkTest
+    opened: (window as unknown as { __taubeTest: { openedWindows: string[] } }).__taubeTest
       .openedWindows,
   }));
   expect(saved.workspace.projects).toHaveLength(2);

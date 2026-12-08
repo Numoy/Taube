@@ -1,4 +1,4 @@
-# Working on BirdSQL
+# Working on Taube
 
 Use the [contributor guide](CONTRIBUTING.md) to set up the toolchain and choose tests. The [architecture guide](docs/ARCHITECTURE.md) explains how windows, sessions and result tabs own their state.
 
@@ -12,11 +12,11 @@ Use the [contributor guide](CONTRIBUTING.md) to set up the toolchain and choose 
 
 ## Compatibility
 
-Keep the `local.fieldwork.postgres` application identifier and the internal `fieldwork` names. Existing installations depend on them. Preserve SQL files, projects, connection metadata and Keychain entries when changing persistence or diagnosing an issue.
+Keep the `local.taube.postgres` application identifier and the internal `taube` names. Existing installations depend on them. Preserve SQL files, projects, connection metadata and Keychain entries when changing persistence or diagnosing an issue.
 
 The signed credential helper validates its parent. Keep its source, signed bytes, signing identity and Keychain access controls intact across routine updates. If the helper is missing, restore the pinned copy from the signing Mac. [Signing and state transfer](docs/SIGNING_AND_STATE.md)
 
-Use an isolated app for native tests and preserve the working session. Quit the installed app normally before replacing it at `/Applications/BirdSQL.app`. Unregister temporary app copies after testing. Keep signing material, private configuration, application state, native screenshots and verification logs outside Git.
+Use an isolated app for native tests and preserve the working session. Quit the installed app normally before replacing it at `/Applications/Taube.app`. Unregister temporary app copies after testing. Keep signing material, private configuration, application state, native screenshots and verification logs outside Git.
 
 ## Releases
 

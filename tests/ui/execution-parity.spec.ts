@@ -55,8 +55,7 @@ async function prepare(page: Page) {
 
 async function executions(page: Page) {
   return page.evaluate(
-    () =>
-      (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+    () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
   );
 }
 
@@ -89,14 +88,14 @@ async function failExecution(page: Page, deferred = false) {
       __TAURI_INTERNALS__: {
         invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
       };
-      __fieldworkTest: { executed: string[] };
+      __taubeTest: { executed: string[] };
       releaseExecution?: () => void;
     };
     const original = fixture.__TAURI_INTERNALS__.invoke;
     fixture.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command !== 'execute_query') return original(command, args);
       const sql = String(args?.sql);
-      fixture.__fieldworkTest.executed.push(sql);
+      fixture.__taubeTest.executed.push(sql);
       if (deferred)
         await new Promise<void>((resolve) => {
           fixture.releaseExecution = resolve;
@@ -180,7 +179,7 @@ test('the script preference runs the document from a blank caret and respects a 
   page,
 }) => {
   await page.evaluate(() =>
-    localStorage.setItem('birdsql-preferences', JSON.stringify({ executionBehavior: 'script' })),
+    localStorage.setItem('taube-preferences', JSON.stringify({ executionBehavior: 'script' })),
   );
   await prepare(page);
   const sql = 'SELECT 1;\n\nSELECT 2;';

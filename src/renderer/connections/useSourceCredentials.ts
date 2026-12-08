@@ -160,7 +160,7 @@ export function useSourceCredentials(
             ok: false as const,
             error: {
               message:
-                'Settings were retained, but BirdSQL could not reload passwords from macOS Keychain. Retry importing saved passwords.',
+                'Settings were retained, but Taube could not reload passwords from macOS Keychain. Retry importing saved passwords.',
             },
           };
       }

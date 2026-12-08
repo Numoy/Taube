@@ -17,22 +17,22 @@ import { readBuildInfo, verifyBuildInfo } from '../../scripts/build-info.mjs';
 
 const roots: string[] = [];
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-version-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-version-'));
   roots.push(root);
   mkdirSync(join(root, 'src-tauri'));
   mkdirSync(join(root, 'docs/releases'), { recursive: true });
-  writeFileSync(join(root, 'package.json'), '{"name":"birdsql","version":"0.1.14"}');
+  writeFileSync(join(root, 'package.json'), '{"name":"taube","version":"0.1.14"}');
   writeFileSync(
     join(root, 'src-tauri/tauri.conf.json'),
-    '{"identifier":"local.fieldwork.postgres","version":"0.1.14"}',
+    '{"identifier":"local.taube.postgres","version":"0.1.14"}',
   );
   writeFileSync(
     join(root, 'src-tauri/Cargo.toml'),
-    '[package]\nname = "fieldwork"\nversion = "0.1.14"\n',
+    '[package]\nname = "taube"\nversion = "0.1.14"\n',
   );
   writeFileSync(
     join(root, 'src-tauri/Cargo.lock'),
-    '[[package]]\nname = "fieldwork"\nversion = "0.1.14"\n\n[[package]]\nname = "other"\nversion = "0.1.14"\n',
+    '[[package]]\nname = "taube"\nversion = "0.1.14"\n\n[[package]]\nname = "other"\nversion = "0.1.14"\n',
   );
   writeFileSync(join(root, 'docs/releases/0.1.14.txt'), 'Historical release');
   return root;
@@ -67,7 +67,7 @@ describe('release identity', () => {
     );
     expect(
       JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8')).identifier,
-    ).toBe('local.fieldwork.postgres');
+    ).toBe('local.taube.postgres');
     expect(() => setVersion('0.1.14', root)).toThrow('cannot be reused');
     writeFileSync(join(root, 'docs/releases/0.1.20.txt'), 'Other Mac release');
     expect(() => setVersion('0.1.19', root)).toThrow('cannot be reused');
@@ -76,7 +76,7 @@ describe('release identity', () => {
     const root = fixture();
     writeFileSync(
       join(root, 'src-tauri/Cargo.toml'),
-      '[package]\nname = "fieldwork"\nversion = "0.1.13"\n',
+      '[package]\nname = "taube"\nversion = "0.1.13"\n',
     );
     expect(() => setVersion('0.1.15', root)).toThrow('versions differ');
     expect(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version).toBe('0.1.14');
@@ -85,15 +85,15 @@ describe('release identity', () => {
     const root = fixture();
     expect(() => setVersion('01.2.3', root)).toThrow('numeric major.minor.patch');
     for (const file of ['package.json', 'src-tauri/tauri.conf.json']) {
-      writeFileSync(join(root, file), '{"name":"birdsql","version":"01.2.3"}');
+      writeFileSync(join(root, file), '{"name":"taube","version":"01.2.3"}');
     }
     writeFileSync(
       join(root, 'src-tauri/Cargo.toml'),
-      '[package]\nname = "fieldwork"\nversion = "01.2.3"\n',
+      '[package]\nname = "taube"\nversion = "01.2.3"\n',
     );
     writeFileSync(
       join(root, 'src-tauri/Cargo.lock'),
-      '[[package]]\nname = "fieldwork"\nversion = "01.2.3"\n',
+      '[[package]]\nname = "taube"\nversion = "01.2.3"\n',
     );
     expect(() => checkVersions(root)).toThrow('versions differ');
   });
@@ -158,7 +158,7 @@ describe('release identity', () => {
       dirty: false,
       sourceHash: 'b'.repeat(64),
     };
-    writeFileSync(join(resources, 'BirdSQL-build.json'), JSON.stringify(record));
+    writeFileSync(join(resources, 'Taube-build.json'), JSON.stringify(record));
     expect(() => verifyBuildInfo(root, record)).not.toThrow();
     expect(() => verifyBuildInfo(root, { ...record, revision: 'c'.repeat(40) })).toThrow(
       'source identity',

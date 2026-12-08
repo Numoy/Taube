@@ -25,7 +25,7 @@ const CREDENTIAL_DESTINATION_KEYS: [&str; 3] = ["host", "port", "ssh"];
 const MCP_ACCESS_KEYS: [&str; 5] = ["host", "port", "database", "user", "ssh"];
 pub const DATABASE_TOOLS: [&str; 3] = ["list_tables", "describe_table", "run_query"];
 const DATABASE_TOOLS_NEED_APPLICATION: &str =
-    "Database tools run only through the running BirdSQL application. Open BirdSQL and retry.";
+    "Database tools run only through the running Taube application. Open Taube and retry.";
 const LIST_TABLES_SQL: &str = "SELECT n.nspname AS schema, c.relname AS name, CASE c.relkind WHEN 'r' THEN 'table' WHEN 'p' THEN 'partitioned table' WHEN 'v' THEN 'view' WHEN 'm' THEN 'materialized view' ELSE 'foreign table' END AS kind, obj_description(c.oid, 'pg_class') AS comment FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\\_toast%' AND n.nspname NOT LIKE 'pg\\_temp%' ORDER BY 1, 2";
 const DESCRIBE_TABLE_SQL: &str = "SELECT a.attname AS column, format_type(a.atttypid, a.atttypmod) AS type, NOT a.attnotnull AS nullable, pg_get_expr(d.adbin, d.adrelid) AS default, (SELECT string_agg(pg_get_constraintdef(c.oid), '; ') FROM pg_constraint c WHERE c.conrelid = a.attrelid AND a.attnum = ANY (c.conkey)) AS constraints, col_description(a.attrelid, a.attnum) AS comment FROM pg_attribute a JOIN pg_class r ON r.oid = a.attrelid JOIN pg_namespace n ON n.oid = r.relnamespace LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum WHERE n.nspname = $1 AND r.relname = $2 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum";
 
@@ -80,7 +80,7 @@ fn closed_project<'a>(
     let project = &mut workspace.projects[index];
     if open.contains(&project.id) {
         return Err(format!(
-            "“{}” is open in a BirdSQL window, which would overwrite this change. Switch that window to another project or close it, then retry.",
+            "“{}” is open in a Taube window, which would overwrite this change. Switch that window to another project or close it, then retry.",
             project.name
         ));
     }
@@ -165,21 +165,21 @@ fn save_connection(project: &mut ProjectWorkspace, arguments: &Value) -> Result<
             || (original["readOnly"] == true && config["readOnly"] != true)
             || (original["environment"] == "production" && config["environment"] != "production")
         {
-            return Err("Change the TLS mode of an existing connection, or lift its read-only or production marking, in BirdSQL.".into());
+            return Err("Change the TLS mode of an existing connection, or lift its read-only or production marking, in Taube.".into());
         }
         if original["mcpAccess"] == true
             && MCP_ACCESS_KEYS
                 .iter()
                 .any(|key| original[*key] != config[*key])
         {
-            return Err("MCP clients may read this connection's database. Change its host, port, database, user or SSH tunnel in BirdSQL.".into());
+            return Err("MCP clients may read this connection's database. Change its host, port, database, user or SSH tunnel in Taube.".into());
         }
         if !original["credentialSources"].is_null()
             && CREDENTIAL_DESTINATION_KEYS
                 .iter()
                 .any(|key| original[*key] != config[*key])
         {
-            return Err("This connection reads its credentials from a password manager or environment variable. Change its host, port or SSH tunnel in BirdSQL.".into());
+            return Err("This connection reads its credentials from a password manager or environment variable. Change its host, port or SSH tunnel in Taube.".into());
         }
     }
     let config: ConnectionConfig = serde_json::from_value(config)
@@ -261,7 +261,7 @@ fn remove_tab(project: &mut ProjectWorkspace, id: &str) -> Result<(), String> {
         || project.tabs[index].transaction_interrupted
     {
         return Err(
-            "This tab holds recovered unsent row edits. Review and close it in BirdSQL.".into(),
+            "This tab holds recovered unsent row edits. Review and close it in Taube.".into(),
         );
     }
     project.tabs.remove(index);
@@ -394,7 +394,7 @@ pub fn shared_database(
     let source = &project.profiles[connection_index(project, text(arguments, "connection")?)?];
     if !source.config.mcp_access {
         return Err(format!(
-            "“{}” is not shared with MCP clients. In BirdSQL, open Data Sources and enable “Allow MCP clients to read this database” for it.",
+            "“{}” is not shared with MCP clients. In Taube, open Data Sources and enable “Allow MCP clients to read this database” for it.",
             source.config.name
         ));
     }
@@ -457,7 +457,7 @@ fn tools() -> Value {
         "searchPath": { "type": ["string", "null"] },
         "ssh": {
             "type": ["object", "null"],
-            "description": "SSH tunnel endpoint. Authentication is configured in BirdSQL.",
+            "description": "SSH tunnel endpoint. Authentication is configured in Taube.",
             "properties": {
                 "enabled": { "type": "boolean" },
                 "host": { "type": "string" },
@@ -479,8 +479,8 @@ fn tools() -> Value {
     saved_tab["project"] = project.clone();
     saved_tab["tab"] =
         json!({ "type": "string", "description": "Id of the tab to edit. Omit to add one." });
-    let closed = "Fails while the project is open in a BirdSQL window.";
-    let shared = "Requires BirdSQL to be running and a connection whose mcpAccess the user enabled in BirdSQL. Runs in a separate read-only transaction; the rows are returned to this client.";
+    let closed = "Fails while the project is open in a Taube window.";
+    let shared = "Requires Taube to be running and a connection whose mcpAccess the user enabled in Taube. Runs in a separate read-only transaction; the rows are returned to this client.";
     let database = json!({ "project": project, "connection": { "type": "string", "description": "Connection id or name." } });
     let mut described = database.clone();
     described["schema"] = json!({ "type": "string" });
@@ -506,7 +506,7 @@ fn tools() -> Value {
         },
         {
             "name": "list_projects",
-            "description": "List BirdSQL projects and whether each is open in a window.",
+            "description": "List Taube projects and whether each is open in a window.",
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
@@ -516,7 +516,7 @@ fn tools() -> Value {
         },
         {
             "name": "create_project",
-            "description": "Create a project, optionally with connections and SQL tabs. Passwords cannot be set; the user enters them in BirdSQL. Nothing is executed.",
+            "description": "Create a project, optionally with connections and SQL tabs. Passwords cannot be set; the user enters them in Taube. Nothing is executed.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

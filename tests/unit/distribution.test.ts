@@ -20,9 +20,9 @@ const config = {
   channel: 'developer-id',
   identity: 'A'.repeat(40),
   teamId: 'ABCDEFGHIJ',
-  notaryProfile: 'BirdSQL-Distribution',
+  notaryProfile: 'Taube-Distribution',
   arch: 'arm64',
-  identifier: 'local.fieldwork.postgres',
+  identifier: 'local.taube.postgres',
   helper: distributionHelper,
   sourceHash: digest('source'),
   brokerHash: digest('helper'),
@@ -49,8 +49,8 @@ describe('public macOS release boundary', () => {
     expect(env.APPLE_SIGNING_IDENTITY).toBe(config.identity);
     expect(env.APPLE_PASSWORD).toBeUndefined();
     expect(env.APPLE_API_KEY).toBeUndefined();
-    expect(env.CARGO_TARGET_DIR).toBe('/fixture/.tools/birdsql-distribution/target');
-    expect(env.BIRDSQL_CREDENTIAL_BROKER).toBe(`/fixture/${distributionHelper}`);
+    expect(env.CARGO_TARGET_DIR).toBe('/fixture/.tools/taube-distribution/target');
+    expect(env.TAUBE_CREDENTIAL_BROKER).toBe(`/fixture/${distributionHelper}`);
     expect(env.CARGO_BUILD_JOBS).toBe('2');
   });
   it('rejects signer/path/architecture changes and local build overrides', () => {
@@ -68,23 +68,23 @@ describe('public macOS release boundary', () => {
     expect(() => validateDistributionConfig(config, 'x64')).toThrow('Apple Silicon');
     for (const name of [
       'TAURI_CONFIG',
-      'BIRDSQL_CREDENTIAL_BROKER',
-      'BIRDSQL_CREDENTIAL_BROKER_SHA256',
+      'TAUBE_CREDENTIAL_BROKER',
+      'TAUBE_CREDENTIAL_BROKER_SHA256',
     ])
       expect(() => distributionEnvironment(config, { [name]: 'override' })).toThrow('overrides');
   });
   it('never regenerates a missing/changed frozen public helper or changed helper source', () => {
-    const root = mkdtempSync(join(tmpdir(), 'birdsql-distribution-'));
+    const root = mkdtempSync(join(tmpdir(), 'taube-distribution-'));
     roots.push(root);
     mkdirSync(join(root, 'src-tauri/broker'), { recursive: true });
-    mkdirSync(join(root, '.tools/birdsql-distribution/credentials'), { recursive: true });
-    writeFileSync(join(root, '.birdsql-distribution.json'), JSON.stringify(config));
-    writeFileSync(join(root, 'src-tauri/broker/BirdSQLCredentials.swift'), 'source');
+    mkdirSync(join(root, '.tools/taube-distribution/credentials'), { recursive: true });
+    writeFileSync(join(root, '.taube-distribution.json'), JSON.stringify(config));
+    writeFileSync(join(root, 'src-tauri/broker/TaubeCredentials.swift'), 'source');
     expect(() => loadDistribution(root)).toThrow('Restore');
     writeFileSync(join(root, distributionHelper), 'modified');
     expect(() => loadDistribution(root)).toThrow('Restore');
     writeFileSync(join(root, distributionHelper), 'helper');
-    writeFileSync(join(root, 'src-tauri/broker/BirdSQLCredentials.swift'), 'changed source');
+    writeFileSync(join(root, 'src-tauri/broker/TaubeCredentials.swift'), 'changed source');
     expect(() => loadDistribution(root)).toThrow('migration');
     expect(execFileSync).not.toHaveBeenCalled();
   });
@@ -118,16 +118,16 @@ describe('public macOS release boundary', () => {
     );
   });
   it('ships upstream credits, nested native notices and the exact source archive for a crate', () => {
-    const root = mkdtempSync(join(tmpdir(), 'birdsql-notices-'));
+    const root = mkdtempSync(join(tmpdir(), 'taube-notices-'));
     roots.push(root);
     function write(path: string, value: string) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), value);
     }
     write('package.json', JSON.stringify({ dependencies: { icons: '1.0.0' } }));
-    const applicationLicense = 'MIT License\n\nCopyright (c) BirdSQL contributors\n';
+    const applicationLicense = 'MIT License\n\nCopyright (c) Taube contributors\n';
     write('LICENSE', applicationLicense);
-    write('THIRD_PARTY_NOTICES.md', 'BirdSQL third-party notices');
+    write('THIRD_PARTY_NOTICES.md', 'Taube third-party notices');
     write('src-tauri/models/LICENSE-QWEN.txt', 'Optional model license');
     write('third-party/bindings/LICENSE', 'Binding author credit');
     write('patches/appdmg-LICENSE.txt', 'Installer tool credit');
@@ -160,7 +160,7 @@ describe('public macOS release boundary', () => {
     const newerCrate = { ...crate, version: '2.0.0' };
     vi.mocked(execFileSync).mockReturnValue(JSON.stringify({ packages: [newerCrate, crate] }));
     const notices = thirdPartyNotices(root, {});
-    expect(notices.startsWith(`BirdSQL application code license\n\n${applicationLicense}`)).toBe(
+    expect(notices.startsWith(`Taube application code license\n\n${applicationLicense}`)).toBe(
       true,
     );
     for (const credit of [
@@ -201,7 +201,7 @@ describe('public macOS release boundary', () => {
     );
     expect(() => thirdPartyNotices(root, {})).toThrow('bundled llama.cpp license is missing');
 
-    const emptyRoot = mkdtempSync(join(tmpdir(), 'birdsql-dist-missing-'));
+    const emptyRoot = mkdtempSync(join(tmpdir(), 'taube-dist-missing-'));
     roots.push(emptyRoot);
     expect(() => loadDistribution(emptyRoot)).toThrow('distribution:setup');
   });

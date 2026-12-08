@@ -9,7 +9,7 @@ import type {
 import { connect, editorText, expect, test } from './fixture';
 
 interface Host {
-  __fieldworkTest: {
+  __taubeTest: {
     aiChatRequests: { provider: AiProvider; request: AiChatRequest }[];
     aiInlineRequests: { provider: AiInlineProvider }[];
     emitMenuAction(action: string): void;
@@ -30,7 +30,7 @@ interface Host {
 }
 const panel = (page: Page) => page.getByRole('region', { name: 'AI chat', exact: true });
 const requests = (page: Page) =>
-  page.evaluate(() => (window as unknown as Host).__fieldworkTest.aiChatRequests);
+  page.evaluate(() => (window as unknown as Host).__taubeTest.aiChatRequests);
 
 const tabNames = {
   local: /Local/,
@@ -40,9 +40,7 @@ const tabNames = {
 } as const;
 
 async function select(page: Page, id: keyof typeof tabNames) {
-  await page.evaluate(() =>
-    (window as unknown as Host).__fieldworkTest.emitMenuAction('ai.settings'),
-  );
+  await page.evaluate(() => (window as unknown as Host).__taubeTest.emitMenuAction('ai.settings'));
   const settings = page.getByRole('dialog', { name: 'AI settings' });
   await settings.getByRole('tab', { name: tabNames[id] }).click();
   return settings;
@@ -58,7 +56,7 @@ test('installed assistants require their own grant, use only their conversation 
 }) => {
   await connect(page);
   await editorText(page, "SELECT 'fixture literal' FROM public.customers;");
-  await page.evaluate(() => (window as unknown as Host).__fieldworkTest.setAssistantReady());
+  await page.evaluate(() => (window as unknown as Host).__taubeTest.setAssistantReady());
   await expect(
     panel(page).getByRole('button', { name: 'Select table structures for AI context' }),
   ).toHaveCount(0);
@@ -140,19 +138,15 @@ test('installed assistants require their own grant, use only their conversation 
   expect(resumed.request.messages.map((message) => message.content)).not.toContain('For Google.');
   await expect(chat.getByRole('button', { name: 'New AI chat' })).toBeEnabled();
 
-  await page.evaluate(() =>
-    (window as unknown as Host).__fieldworkTest.setAiInlineText('AS fixture'),
-  );
+  await page.evaluate(() => (window as unknown as Host).__taubeTest.setAiInlineText('AS fixture'));
   await editorText(page, 'SELECT 42');
   await page.keyboard.type(' ');
   await expect(page.locator('.cm-ai-suggestion')).toContainText('AS fixture');
   const inlineRequests = await page.evaluate(
-    () => (window as unknown as Host).__fieldworkTest.aiInlineRequests,
+    () => (window as unknown as Host).__taubeTest.aiInlineRequests,
   );
   expect(inlineRequests.at(-1)?.provider).toEqual({ kind: 'local', modelId: 'qwen-coder-7b' });
-  expect(await page.evaluate(() => (window as unknown as Host).__fieldworkTest.executed)).toEqual(
-    [],
-  );
+  expect(await page.evaluate(() => (window as unknown as Host).__taubeTest.executed)).toEqual([]);
 });
 
 test('unified Claude Code chat supports inline provider switching, inline approval, table pinning, and applying SQL', async ({
@@ -183,7 +177,7 @@ test('unified Claude Code chat supports inline provider switching, inline approv
   ).toContainText('1 table');
 
   await page.evaluate(() =>
-    (window as unknown as Host).__fieldworkTest.setAiChatResponse({
+    (window as unknown as Host).__taubeTest.setAiChatResponse({
       text: 'Select display names.\n\n```sql\nSELECT display_name FROM public.customers;\n```',
     }),
   );
@@ -220,7 +214,7 @@ test('unified Claude Code chat supports inline provider switching, inline approv
           : item,
       ),
     };
-    host.__fieldworkTest.setInstalledAssistantStatus(updated);
+    host.__taubeTest.setInstalledAssistantStatus(updated);
   });
   await expect(chat).toContainText('Sign in required');
   await expect(chat).toContainText('claude auth login');
@@ -232,7 +226,7 @@ test('another window can choose and approve Google while Codex completes this wi
   const settings = await select(page, 'codex');
   await settings.getByRole('button', { name: 'Allow OpenAI Codex', exact: true }).click();
   await settings.getByRole('button', { name: 'Done' }).click();
-  await page.evaluate(() => (window as unknown as Host).__fieldworkTest.holdAiChat());
+  await page.evaluate(() => (window as unknown as Host).__taubeTest.holdAiChat());
   await send(page, 'Finish this Codex turn.');
   await expect.poll(async () => (await requests(page)).length).toBe(1);
 
@@ -243,23 +237,23 @@ test('another window can choose and approve Google while Codex completes this wi
   await otherSettings.getByRole('button', { name: 'Allow Google Antigravity' }).click();
   await otherSettings.getByRole('button', { name: 'Done' }).click();
   await page.evaluate(() =>
-    (window as unknown as Host).__fieldworkTest.releaseAiChat({
+    (window as unknown as Host).__taubeTest.releaseAiChat({
       text: 'Finished in the original window.',
     }),
   );
   await expect(panel(page).getByRole('log')).toContainText('Finished in the original window.');
   expect(
-    await page.evaluate(() => (window as unknown as Host).__fieldworkTest.getAiChatCancels()),
+    await page.evaluate(() => (window as unknown as Host).__taubeTest.getAiChatCancels()),
   ).toBe(0);
   await expect(panel(page)).toContainText('OpenAI Codex');
 
-  await page.evaluate(() => (window as unknown as Host).__fieldworkTest.holdAiChat());
+  await page.evaluate(() => (window as unknown as Host).__taubeTest.holdAiChat());
   await send(page, 'Revoke this Codex turn.');
   await expect.poll(async () => (await requests(page)).length).toBe(2);
   const revoke = await select(sibling, 'codex');
   await revoke.getByRole('button', { name: 'Revoke OpenAI Codex access' }).click();
   await expect
-    .poll(() => page.evaluate(() => (window as unknown as Host).__fieldworkTest.getAiChatCancels()))
+    .poll(() => page.evaluate(() => (window as unknown as Host).__taubeTest.getAiChatCancels()))
     .toBe(1);
   await expect(panel(page).getByRole('log')).toContainText(
     'Stopped. This response was not applied.',
@@ -277,7 +271,7 @@ test('revoking an installed assistant during chat cancels the request and ignore
     'Set up local AI',
   );
   await page.evaluate(() => {
-    const fixture = (window as unknown as Host).__fieldworkTest;
+    const fixture = (window as unknown as Host).__taubeTest;
     fixture.holdAiChat();
     fixture.setLateAiChatCancel(true);
   });
@@ -291,13 +285,13 @@ test('revoking an installed assistant during chat cancels the request and ignore
       approved: false,
       expectedRevision: former.revision,
     });
-    host.__fieldworkTest.emitEvent('installed-assistants-changed', former);
+    host.__taubeTest.emitEvent('installed-assistants-changed', former);
   });
   await expect
-    .poll(() => page.evaluate(() => (window as unknown as Host).__fieldworkTest.getAiChatCancels()))
+    .poll(() => page.evaluate(() => (window as unknown as Host).__taubeTest.getAiChatCancels()))
     .toBe(1);
   await page.evaluate(() =>
-    (window as unknown as Host).__fieldworkTest.releaseAiChat({
+    (window as unknown as Host).__taubeTest.releaseAiChat({
       text: 'Stale content from a revoked request',
     }),
   );
@@ -313,7 +307,7 @@ test('reports missing or unauthenticated CLIs, copies login commands, and recove
 }) => {
   await page.evaluate(() => {
     const host = window as unknown as Host;
-    host.__fieldworkTest.setInstalledAssistantStatus({
+    host.__taubeTest.setInstalledAssistantStatus({
       revision: 3,
       providers: [
         {

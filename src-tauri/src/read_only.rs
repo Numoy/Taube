@@ -11,7 +11,7 @@ pub(super) fn denied() -> AppError {
     AppError {
         code: Some("25006".into()),
         message: "This connection is read only.".into(),
-        detail: Some("BirdSQL blocks SQL writes, transaction-mode changes, row edits and restores for this data source.".into()),
+        detail: Some("Taube blocks SQL writes, transaction-mode changes, row edits and restores for this data source.".into()),
         hint: Some("Use a writable data source for changes. PostgreSQL role privileges remain the database-wide permission boundary.".into()),
         position: None,
     }

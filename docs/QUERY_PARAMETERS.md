@@ -1,6 +1,6 @@
 # Query parameters
 
-When the SQL about to run contains named parameters such as `:customer_id`, BirdSQL asks for their values first. This applies to Execute, Execute All, the statement chooser, Explain and Analyze. Nothing is sent until **Run** is clicked; **Cancel** runs nothing.
+When the SQL about to run contains named parameters such as `:customer_id`, Taube asks for their values first. This applies to Execute, Execute All, the statement chooser, Explain and Analyze. Nothing is sent until **Run** is clicked; **Cancel** runs nothing.
 
 Each parameter is one of:
 
@@ -8,11 +8,11 @@ Each parameter is one of:
 - **SQL**: inserted exactly as typed, for lists (`1, 2, 3`), expressions or identifiers. This is not escaped.
 - **NULL**.
 
-A parameter used several times is asked once. **Run as written** sends the original text unchanged. Values are remembered per console tab until BirdSQL quits; they are not saved to the project.
+A parameter used several times is asked once. **Run as written** sends the original text unchanged. Values are remembered per console tab until Taube quits; they are not saved to the project.
 
 ## What counts as a parameter
 
-A name starts with a colon followed by a letter or underscore, then letters, digits or underscores. Array constructors can contain parameters, as in `ARRAY[:first, :second]`. BirdSQL skips PostgreSQL array slices such as `a[1:n]` and `a[:n]`, casts (`::`), named argument assignments (`:=`), positional parameters (`$1`), string literals, quoted identifiers, comments and dollar-quoted bodies.
+A name starts with a colon followed by a letter or underscore, then letters, digits or underscores. Array constructors can contain parameters, as in `ARRAY[:first, :second]`. Taube skips PostgreSQL array slices such as `a[1:n]` and `a[:n]`, casts (`::`), named argument assignments (`:=`), positional parameters (`$1`), string literals, quoted identifiers, comments and dollar-quoted bodies.
 
 ## Limits
 

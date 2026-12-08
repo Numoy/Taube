@@ -11,7 +11,7 @@ describe('external credential source validation', () => {
       }),
     ).toBeNull();
     expect(
-      secretSourceError({ provider: 'environment', variable: 'BIRDSQL_DB_PASSWORD_2' }),
+      secretSourceError({ provider: 'environment', variable: 'TAUBE_DB_PASSWORD_2' }),
     ).toBeNull();
   });
   test('rejects malformed references, option queries and shell expressions', () => {

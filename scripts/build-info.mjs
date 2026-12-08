@@ -9,9 +9,7 @@ export function readBuildInfo(root = process.cwd(), { allowSourceArchive = false
   const version = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).version;
   if (!existsSync(resolve(root, '.git'))) {
     if (allowSourceArchive) return { version, revision: 'archive', dirty: false, sourceHash: '' };
-    throw new Error(
-      'Packaging BirdSQL requires a Git checkout to record its exact source revision.',
-    );
+    throw new Error('Packaging Taube requires a Git checkout to record its exact source revision.');
   }
   const revision = git(['rev-parse', 'HEAD']).trim();
   const dirty = git(['status', '--porcelain', '--untracked-files=normal']).length > 0;
@@ -54,7 +52,7 @@ export function readBuildInfo(root = process.cwd(), { allowSourceArchive = false
 
 export function verifyBuildInfo(app, record) {
   const signed = JSON.parse(
-    readFileSync(resolve(app, 'Contents/Resources/BirdSQL-build.json'), 'utf8'),
+    readFileSync(resolve(app, 'Contents/Resources/Taube-build.json'), 'utf8'),
   );
   if (
     !/^\d+\.\d+\.\d+$/.test(signed.version) ||

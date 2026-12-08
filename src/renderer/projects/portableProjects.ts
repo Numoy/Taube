@@ -41,7 +41,7 @@ export function portableProject(
     selectedPinnedResultId: null,
   }));
   return {
-    format: 'birdsql-project',
+    format: 'taube-project',
     version: 1,
     preferences,
     project: {
@@ -60,8 +60,8 @@ export function portableProject(
 }
 
 export function importedProject(packageValue: PortableProject, name: string): ProjectWorkspace {
-  if (packageValue.format !== 'birdsql-project' || packageValue.version !== 1)
-    throw new Error('This BirdSQL project format is not supported.');
+  if (packageValue.format !== 'taube-project' || packageValue.version !== 1)
+    throw new Error('This Taube project format is not supported.');
   const project = portableProject(packageValue.project, {}).project;
   const sources = new Map(project.profiles.map((profile) => [profile.id, crypto.randomUUID()]));
   const sessions = new Map<string, string>();

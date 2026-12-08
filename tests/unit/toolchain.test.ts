@@ -18,10 +18,10 @@ describe('native toolchain child environment', () => {
     vi.stubEnv('GGML_METAL_NO_RESIDENCY', '0');
     vi.stubEnv('SDKROOT', '');
     vi.stubEnv('CMAKE_OSX_SYSROOT', '');
-    vi.stubEnv('BIRDSQL_TEST_CONTEXT', 'preserved');
+    vi.stubEnv('TAUBE_TEST_CONTEXT', 'preserved');
     const environment = toolchainEnvironment();
     expect(environment.GGML_METAL_NO_RESIDENCY).toBe('1');
-    expect(environment.BIRDSQL_TEST_CONTEXT).toBe('preserved');
+    expect(environment.TAUBE_TEST_CONTEXT).toBe('preserved');
     expect(environment.SDKROOT).toBe('/fixture/MacOSX.sdk');
     expect(environment.CMAKE_OSX_SYSROOT).toBe('/fixture/MacOSX.sdk');
     expect(process.env.GGML_METAL_NO_RESIDENCY).toBe('0');

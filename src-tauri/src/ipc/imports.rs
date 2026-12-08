@@ -100,7 +100,7 @@ pub fn migrate_datagrip_passwords(
             .join(&identity);
         let path = directory.join("projects.json");
         if !path.is_file() {
-            return Err("Open a BirdSQL project and import its DataGrip settings first.".into());
+            return Err("Open a Taube project and import its DataGrip settings first.".into());
         }
         let workspace = projects::load_workspace(&path, &directory.join("connections.json"))?;
         let project = workspace

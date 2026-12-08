@@ -73,9 +73,9 @@ async function traffic(page: Page) {
   return page.evaluate(() => {
     const fixture = (
       window as unknown as {
-        __fieldworkTest: { connected: unknown[]; introspected: unknown[]; executed: unknown[] };
+        __taubeTest: { connected: unknown[]; introspected: unknown[]; executed: unknown[] };
       }
-    ).__fieldworkTest;
+    ).__taubeTest;
     return [fixture.connected.length, fixture.introspected.length, fixture.executed.length];
   });
 }
@@ -101,9 +101,7 @@ test('large catalogs render a bounded window and keyboard navigation reaches off
   await expect
     .poll(() =>
       page.evaluate(() =>
-        (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-          -1,
-        ),
+        (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
       ),
     )
     .toBe('"public"."table_04999"."id"');

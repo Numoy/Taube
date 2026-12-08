@@ -198,7 +198,7 @@ fn managed_codex_rules_block_forced_tools_and_alternate_destinations() {
         let envelope = json!({"configRequirements":{"requirements":policy}});
         assert!(codex::check_requirements(&envelope.to_string()).is_err());
     }
-    let valid = json!({"configRequirements":{"requirements":{"featureRequirements":{"hooks":false},"modelProvider":"openai","allowedPermissionProfiles":{"birdsql":true},"feedback":false}}});
+    let valid = json!({"configRequirements":{"requirements":{"featureRequirements":{"hooks":false},"modelProvider":"openai","allowedPermissionProfiles":{"taube":true},"feedback":false}}});
     assert!(codex::check_requirements(&valid.to_string()).is_ok());
     assert!(codex::check_requirements("{}").is_err());
 }
@@ -306,7 +306,7 @@ fi
 async fn claude_auth_status_parses_logged_in_state_and_filters_environment() {
     for key in [
         "PGPASSWORD",
-        "BIRDSQL_CREDENTIAL_BROKER",
+        "TAUBE_CREDENTIAL_BROKER",
         "TAURI_SIGNING_PRIVATE_KEY",
         "DATABASE_URL",
         "GITHUB_TOKEN",
@@ -741,7 +741,7 @@ print('{"type":"result","is_error":false,"result":"SELECT 1;"}', flush=True)
 fn private_chat_workspace_uses_restricted_permissions() {
     let dir = super::private_chat_workspace().unwrap();
     let name = dir.path().file_name().unwrap().to_str().unwrap();
-    assert!(name.starts_with("birdsql-chat-"));
+    assert!(name.starts_with("taube-chat-"));
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

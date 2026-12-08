@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "BirdSQL",
+  "productName": "Taube",
   "version": "0.3.9",
-  "identifier": "local.fieldwork.postgres",
+  "identifier": "local.taube.postgres",
   "build": {
     "beforeDevCommand": "yarn build",
     "beforeBuildCommand": "yarn build",
@@ -12,7 +12,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "BirdSQL",
+        "title": "Taube",
         "width": 1380,
         "height": 900,
         "minWidth": 900,
@@ -43,9 +43,9 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERFREUwMzU5ODYwOUUwRDcKUldUWDRBbUdXUVBlM2hpcm9RODJHbkFUbS9FSkhGMDRKZTVKT3JxWGlDTkVDT0VOb2VnUkM5R2QK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNDMzNGRUNCRUQ4N0U4OUQKUldTZDZJZnR5LzR6UFA5VnNhQm14bHB6WXhGRmV6enEzMll5WVgxdzFTdTlEWG5LMER1d2JySW8K",
       "endpoints": [
-        "https://marvinmaerz.com/downloads/birdsql/latest.json"
+        "https://marvinmaerz.com/downloads/taube/latest.json"
       ],
       "requireSignedVersion": true
     }

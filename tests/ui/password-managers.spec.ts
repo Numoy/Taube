@@ -18,8 +18,8 @@ test('1Password chooser saves a reference and connects without copying a passwor
   await expect(dialog).not.toBeVisible();
   const configs = await page.evaluate(
     () =>
-      (window as unknown as { __fieldworkTest: { connected: Record<string, unknown>[] } })
-        .__fieldworkTest.connected,
+      (window as unknown as { __taubeTest: { connected: Record<string, unknown>[] } }).__taubeTest
+        .connected,
   );
   expect(configs.at(-1)?.password).toBe('');
   expect(configs.at(-1)?.credentialSources).toEqual({

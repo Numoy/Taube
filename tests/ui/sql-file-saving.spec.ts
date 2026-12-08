@@ -38,8 +38,7 @@ test('typing during a SQL file save keeps the new draft and advances its disk ba
   const savedFiles = () =>
     page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { savedFiles: unknown[] } }).__fieldworkTest
-          .savedFiles,
+        (window as unknown as { __taubeTest: { savedFiles: unknown[] } }).__taubeTest.savedFiles,
     );
   const path = '/fixture/loaded.sql';
   const firstSave = { path, sql: 'SELECT 8;', baseline: { path, sql: 'SELECT 7;\n' } };

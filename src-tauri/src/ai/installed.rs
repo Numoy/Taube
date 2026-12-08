@@ -199,7 +199,7 @@ impl Session {
 
 pub(super) fn private_chat_workspace() -> Result<tempfile::TempDir, String> {
     let mut builder = tempfile::Builder::new();
-    builder.prefix("birdsql-chat-");
+    builder.prefix("taube-chat-");
     #[cfg(unix)]
     builder.permissions(std::fs::Permissions::from_mode(0o700));
     builder
@@ -243,7 +243,7 @@ pub(crate) async fn generate(
 
 pub(crate) async fn check_auth(provider: &str, program: &Path) -> (Option<bool>, Option<String>) {
     let mut builder = tempfile::Builder::new();
-    builder.prefix("birdsql-auth-");
+    builder.prefix("taube-auth-");
     #[cfg(unix)]
     builder.permissions(std::fs::Permissions::from_mode(0o700));
     let Ok(work) = builder.tempdir() else {

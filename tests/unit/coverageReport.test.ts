@@ -6,7 +6,7 @@ import coverage from 'istanbul-lib-coverage';
 import { combinedCoverage, reportCoverage } from '../../scripts/coverage-report.mjs';
 
 it('merges hits by original line and keeps uncovered files in the gate', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-coverage-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-coverage-'));
   const file = join(root, 'src/query.ts');
   const unused = join(root, 'src/unused.ts');
   const hits = (path: string, first: number, second: number) => ({
@@ -54,7 +54,7 @@ it('merges hits by original line and keeps uncovered files in the gate', async (
 });
 
 it('fails the report when executable source or release scripts are absent from coverage', () => {
-  const root = mkdtempSync(join(tmpdir(), 'birdsql-coverage-inventory-'));
+  const root = mkdtempSync(join(tmpdir(), 'taube-coverage-inventory-'));
   try {
     for (const folder of ['src/models', 'scripts/examples', 'tools'])
       mkdirSync(join(root, folder), { recursive: true });

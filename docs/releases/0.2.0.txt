@@ -1,4 +1,4 @@
-BirdSQL 0.2.0
+Taube 0.2.0
 
 Browse referenced and referencing rows through database filters, including composite foreign keys. Inspect rows vertically and use the same typed editing, draft and transaction controls.
 

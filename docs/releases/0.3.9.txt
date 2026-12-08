@@ -1,4 +1,4 @@
-BirdSQL 0.3.9
+Taube 0.3.9
 
 Installed Claude Code now uses the SQL chat panel alongside Codex and Antigravity. Review the recipient and shared context before sending, and pin table structures for an external assistant. Local models continue to provide inline SQL suggestions.
 

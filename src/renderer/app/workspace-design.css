@@ -443,7 +443,7 @@
   white-space: nowrap;
 }
 .workbench .run-button > svg {
-  --birdsql-run-icon: currentColor;
+  --taube-run-icon: currentColor;
   color: inherit;
   width: 11px;
 }

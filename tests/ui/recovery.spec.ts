@@ -12,7 +12,7 @@ for (const message of ['Owned startup failure', ''])
       });
     }, message);
     await page.goto('/');
-    await expect(page.getByRole('alert')).toContainText('BirdSQL could not open this workspace');
+    await expect(page.getByRole('alert')).toContainText('Taube could not open this workspace');
     await expect(page.getByRole('alert')).toContainText(
       message || 'The workspace could not be rendered.',
     );

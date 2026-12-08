@@ -585,7 +585,7 @@ export function PgToolsDialog({
                 : restoring
                   ? 'Restoring database…'
                   : 'Backing up database…'}{' '}
-              Keep BirdSQL open until this finishes.
+              Keep Taube open until this finishes.
             </p>
           )}
           {error && (

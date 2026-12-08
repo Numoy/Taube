@@ -10,14 +10,14 @@ const state = (page: Page) =>
     () =>
       (
         window as unknown as {
-          __fieldworkTest: {
+          __taubeTest: {
             connected: ConnectionConfig[];
             executed: string[];
             credentialSaves: { secrets: CredentialSecrets }[];
             credentialDeletes: string[];
           };
         }
-      ).__fieldworkTest,
+      ).__taubeTest,
   );
 
 async function importSource(page: Page, xml = '<data-sources><data-source /></data-sources>') {
@@ -68,8 +68,8 @@ test('database and SSH passwords restore after restart and lazy execution waits 
   await page.reload();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { holdCredentialLoads(): void } }
-    ).__fieldworkTest.holdCredentialLoads(),
+      window as unknown as { __taubeTest: { holdCredentialLoads(): void } }
+    ).__taubeTest.holdCredentialLoads(),
   );
   await editorText(page, 'SELECT 19;');
   await page.getByRole('button', { name: 'Run query', exact: false }).click();
@@ -77,8 +77,8 @@ test('database and SSH passwords restore after restart and lazy execution waits 
   expect((await state(page)).connected).toHaveLength(0);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { releaseCredentialLoads(): void } }
-    ).__fieldworkTest.releaseCredentialLoads(),
+      window as unknown as { __taubeTest: { releaseCredentialLoads(): void } }
+    ).__taubeTest.releaseCredentialLoads(),
   );
   await expect.poll(async () => (await state(page)).connected.length).toBe(1);
   const connected = (await state(page)).connected[0];
@@ -146,8 +146,8 @@ test('Keychain save failure blocks Connect and retains exact draft passwords for
   await dialog(page).getByLabel('Password', { exact: true }).fill(databasePassword);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailCredentials(value: boolean): void } }
-    ).__fieldworkTest.setFailCredentials(true),
+      window as unknown as { __taubeTest: { setFailCredentials(value: boolean): void } }
+    ).__taubeTest.setFailCredentials(true),
   );
   await dialog(page).getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(dialog(page).getByRole('alert')).toContainText('Keychain is locked');
@@ -155,8 +155,8 @@ test('Keychain save failure blocks Connect and retains exact draft passwords for
   expect((await state(page)).connected).toHaveLength(0);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailCredentials(value: boolean): void } }
-    ).__fieldworkTest.setFailCredentials(false),
+      window as unknown as { __taubeTest: { setFailCredentials(value: boolean): void } }
+    ).__taubeTest.setFailCredentials(false),
   );
   await dialog(page).getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(dialog(page)).not.toBeVisible();
@@ -229,8 +229,8 @@ test('failed Keychain load leaves stored passwords intact and Properties require
   await page.reload();
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailCredentials(value: boolean): void } }
-    ).__fieldworkTest.setFailCredentials(true),
+      window as unknown as { __taubeTest: { setFailCredentials(value: boolean): void } }
+    ).__taubeTest.setFailCredentials(true),
   );
   await page
     .getByRole('button', { name: 'Properties for Imported PostgreSQL', exact: true })
@@ -245,8 +245,8 @@ test('failed Keychain load leaves stored passwords intact and Properties require
   expect((await state(page)).credentialSaves).toHaveLength(0);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailCredentials(value: boolean): void } }
-    ).__fieldworkTest.setFailCredentials(false),
+      window as unknown as { __taubeTest: { setFailCredentials(value: boolean): void } }
+    ).__taubeTest.setFailCredentials(false),
   );
   await page
     .getByRole('button', { name: 'Properties for Imported PostgreSQL', exact: true })
@@ -329,8 +329,8 @@ test('unresolved SSH import expansion requests settings and never introspects th
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { introspected: unknown[] } }).__fieldworkTest
-          .introspected.length,
+        (window as unknown as { __taubeTest: { introspected: unknown[] } }).__taubeTest.introspected
+          .length,
     ),
   ).toBe(0);
   expect((await state(page)).connected).toHaveLength(0);
@@ -341,8 +341,8 @@ test('unresolved SSH import expansion requests settings and never introspects th
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { introspected: unknown[] } }).__fieldworkTest
-          .introspected.length,
+        (window as unknown as { __taubeTest: { introspected: unknown[] } }).__taubeTest.introspected
+          .length,
     ),
   ).toBe(0);
 });
@@ -353,8 +353,8 @@ test('failed project persistence during source removal restores the deleted Keyc
   await saveSshSource(page);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailWorkspaceSave(value: boolean): void } }
-    ).__fieldworkTest.setFailWorkspaceSave(true),
+      window as unknown as { __taubeTest: { setFailWorkspaceSave(value: boolean): void } }
+    ).__taubeTest.setFailWorkspaceSave(true),
   );
   await dialog(page).getByRole('button', { name: 'Remove saved data source', exact: true }).click();
   await dialog(page).getByRole('button', { name: 'Remove', exact: true }).click();
@@ -364,8 +364,8 @@ test('failed project persistence during source removal restores the deleted Keyc
     .toBe(databasePassword);
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { setFailWorkspaceSave(value: boolean): void } }
-    ).__fieldworkTest.setFailWorkspaceSave(false),
+      window as unknown as { __taubeTest: { setFailWorkspaceSave(value: boolean): void } }
+    ).__taubeTest.setFailWorkspaceSave(false),
   );
   await dialog(page).getByRole('button', { name: 'Close connection dialog', exact: true }).click();
   await page.reload();
@@ -458,8 +458,8 @@ test('lazy SSH host-key failure retains its fingerprint and approval retries onl
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { __fieldworkTest: { introspected: unknown[] } }).__fieldworkTest
-          .introspected.length,
+        (window as unknown as { __taubeTest: { introspected: unknown[] } }).__taubeTest.introspected
+          .length,
     ),
   ).toBe(1);
 });

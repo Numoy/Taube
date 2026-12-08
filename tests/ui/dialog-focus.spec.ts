@@ -52,10 +52,10 @@ test('unsaved changes start on Cancel and keep destructive choices inside the di
 test('About and completion settings isolate the workspace and toolbar', async ({ page }) => {
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('help.about'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('help.about'),
   );
-  const about = page.getByRole('dialog', { name: 'About BirdSQL', exact: true });
+  const about = page.getByRole('dialog', { name: 'About Taube', exact: true });
   const close = about.getByRole('button', { name: 'Close about' });
   await expect(close).toBeFocused();
   await page.keyboard.press('Tab');
@@ -63,16 +63,16 @@ test('About and completion settings isolate the workspace and toolbar', async ({
   await expect(page.locator('.workspace-body')).toHaveAttribute('inert', '');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('file.newQuery'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('file.newQuery'),
   );
   await expect(page.locator('.query-tab')).toHaveCount(1);
   await expect(about).toBeVisible();
   await page.keyboard.press('Escape');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('code.completionSettings'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('code.completionSettings'),
   );
   await expect(
     page.getByRole('dialog', { name: 'SQL Completion Settings', exact: true }),
@@ -118,8 +118,8 @@ test('updates and completion settings restore the focused opener', async ({ page
     await page.evaluate(
       (id) =>
         (
-          window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-        ).__fieldworkTest.emitMenuAction(id),
+          window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+        ).__taubeTest.emitMenuAction(id),
       command,
     );
     await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
@@ -172,8 +172,8 @@ test('failed lazy dialog can close after retry and restore the workspace', async
   await expect(page.getByRole('textbox', { name: 'SQL editor' })).toContainText('SELECT 42;');
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('file.newQuery'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('file.newQuery'),
   );
   await expect(page.locator('.query-tab')).toHaveCount(2);
   expect(rejectedRequests).toBe(1);
@@ -192,10 +192,10 @@ test('inline dialogs validate, dismiss on backdrop or close button, and duplicat
 
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('help.about'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('help.about'),
   );
-  const about = page.getByRole('dialog', { name: 'About BirdSQL', exact: true });
+  const about = page.getByRole('dialog', { name: 'About Taube', exact: true });
   await expect(about).toBeVisible();
   await page.locator('.modal-backdrop').click({ position: { x: 8, y: 8 } });
   await expect(about).toHaveCount(0);
@@ -207,8 +207,8 @@ test('inline dialogs validate, dismiss on backdrop or close button, and duplicat
 
   await page.evaluate(() =>
     (
-      window as unknown as { __fieldworkTest: { emitMenuAction(id: string): void } }
-    ).__fieldworkTest.emitMenuAction('code.completionSettings'),
+      window as unknown as { __taubeTest: { emitMenuAction(id: string): void } }
+    ).__taubeTest.emitMenuAction('code.completionSettings'),
   );
   const completionDialog = page.getByRole('dialog', {
     name: 'SQL Completion Settings',

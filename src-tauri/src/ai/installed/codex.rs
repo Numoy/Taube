@@ -67,14 +67,14 @@ pub(super) async fn auth_status(program: &Path, work: &Path) -> (Option<bool>, O
 
 const SETTINGS: &[&str] = &[
     r#"approval_policy="never""#,
-    r#"default_permissions="birdsql""#,
-    r#"permissions.birdsql.filesystem={":root"="deny"}"#,
-    "permissions.birdsql.network.enabled=false",
+    r#"default_permissions="taube""#,
+    r#"permissions.taube.filesystem={":root"="deny"}"#,
+    "permissions.taube.network.enabled=false",
     r#"model_provider="openai""#,
     r#"chatgpt_base_url="https://chatgpt.com/backend-api/""#,
     r#"web_search="disabled""#,
     "project_doc_max_bytes=0",
-    r#"instructions="Use only the text provided by BirdSQL.""#,
+    r#"instructions="Use only the text provided by Taube.""#,
     "tools.experimental_request_user_input.enabled=false",
     "skills.include_instructions=false",
     "skills.bundled.enabled=false",
@@ -195,11 +195,11 @@ pub(super) fn check_requirements(envelope: &str) -> Result<(), String> {
     let incompatible_permissions = policy
         .default_permissions
         .as_deref()
-        .is_some_and(|p| p != "birdsql")
+        .is_some_and(|p| p != "taube")
         || policy
             .allowed_permission_profiles
             .as_ref()
-            .is_some_and(|p| p.get("birdsql") != Some(&true))
+            .is_some_and(|p| p.get("taube") != Some(&true))
         || policy
             .allowed_approval_policies
             .as_ref()
@@ -208,7 +208,7 @@ pub(super) fn check_requirements(envelope: &str) -> Result<(), String> {
         .otel
         .is_some_and(|o| o.log_user_prompt == Some(true) || o.log_agent_responses == Some(true));
     if forces_tools || alternate_provider || incompatible_permissions || records_text {
-        return Err("Your organization’s Codex policy conflicts with BirdSQL’s text-only chat settings. Use a provider approved by your administrator.".into());
+        return Err("Your organization’s Codex policy conflicts with Taube’s text-only chat settings. Use a provider approved by your administrator.".into());
     }
     Ok(())
 }
@@ -265,8 +265,7 @@ async fn exec(program: &Path, work: &Path) -> Result<Command, String> {
                 .any(|line| line.split_whitespace().next() == Some("shell_tool"))
         {
             return Err(
-                "Update Codex CLI. This version cannot enforce BirdSQL’s text-only settings."
-                    .into(),
+                "Update Codex CLI. This version cannot enforce Taube’s text-only settings.".into(),
             );
         }
         let features: Vec<String> = OPTIONAL_FEATURES

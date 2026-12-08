@@ -7,9 +7,9 @@ node_modules/
 .tools/
 src-tauri/target/
 src-tauri/gen/
-.birdsql-signing.json
-.birdsql-distribution.json
-.birdsql-updater.json
+.*-signing.json
+.*-distribution.json
+.*-updater.json
 *.p8
 .DS_Store
 .env*
@@ -41,8 +41,7 @@ src-tauri/gen/
 /verification/
 /verification*.json
 /*VERIFICATION.json
-/BirdSQL-*.png
-/Fieldwork-*.png
+/*.png
 /README.txt
 /DESIGN.txt
 /PARITY-REVIEW.txt

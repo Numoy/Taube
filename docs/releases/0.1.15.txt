@@ -1,4 +1,4 @@
-BirdSQL 0.1.15
+Taube 0.1.15
 
 Independent query sessions now track their own operations and cancellation.
 Filter supported table results in PostgreSQL with consistent sorting, paging and counts.

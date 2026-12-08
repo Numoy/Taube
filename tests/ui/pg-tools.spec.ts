@@ -6,7 +6,7 @@ interface ToolHost {
   __TAURI_INTERNALS__: {
     invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
   };
-  __fieldworkTest: { emitMenuAction(id: string): void; executed: string[] };
+  __taubeTest: { emitMenuAction(id: string): void; executed: string[] };
   pgRequests: {
     command: string;
     args?: {
@@ -119,9 +119,9 @@ test('backup supports all contents and formats with exact context scopes and kee
     config: { database: 'postgres' },
     options: { scope: { kind: 'table', schema: 'public', table: 'customers' }, content: 'all' },
   });
-  expect(
-    await page.evaluate(() => (window as unknown as ToolHost).__fieldworkTest.executed),
-  ).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as ToolHost).__taubeTest.executed)).toEqual(
+    [],
+  );
   expect((await requests(page)).some((item) => item.command === 'disconnect_database')).toBe(false);
 });
 
@@ -189,7 +189,7 @@ test('pending tools block duplicate and native actions and can be cancelled', as
   await page.keyboard.press('Escape');
   await page.evaluate(() => {
     for (const action of ['run.statement', 'file.restoreDatabase', 'file.newQuery'])
-      (window as unknown as ToolHost).__fieldworkTest.emitMenuAction(action);
+      (window as unknown as ToolHost).__taubeTest.emitMenuAction(action);
   });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel operation' }).click();
@@ -198,9 +198,9 @@ test('pending tools block duplicate and native actions and can be cancelled', as
   const calls = await requests(page);
   expect(calls.map((item) => item.command)).toEqual(['backup_database', 'cancel_database_tool']);
   expect(calls[0].args?.requestId).toBe(calls[1].args?.requestId);
-  expect(
-    await page.evaluate(() => (window as unknown as ToolHost).__fieldworkTest.executed),
-  ).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as ToolHost).__taubeTest.executed)).toEqual(
+    [],
+  );
 });
 
 test('chooser cancellation and restore errors retain selection without automatic retries', async ({

@@ -67,8 +67,7 @@ test('loaded schema marks missing alias columns and ambiguous references without
   await expect(page.locator('.cm-sql-warning')).toHaveCount(0);
   expect(
     await page.evaluate(
-      () =>
-        (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest.executed,
+      () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
     ),
   ).toEqual([]);
 });

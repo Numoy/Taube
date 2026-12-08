@@ -61,7 +61,7 @@ export class DialogErrorBoundary extends Component<
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
-    console.error('BirdSQL dialog render error:', error, info.componentStack);
+    console.error('Taube dialog render error:', error, info.componentStack);
   }
 
   render() {

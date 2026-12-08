@@ -27,9 +27,7 @@ test('restart preserves unsent row changes for review without replaying SQL or s
   await dialog.getByRole('button', { name: 'Copy Recovery JSON', exact: true }).click();
   expect(
     await page.evaluate(() =>
-      (window as unknown as { __fieldworkTest: { copied: string[] } }).__fieldworkTest.copied.at(
-        -1,
-      ),
+      (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
     ),
   ).toContain('Recover this 🦆');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();

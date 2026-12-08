@@ -2,7 +2,7 @@
 
 ## GitHub checks
 
-Pull requests and pushes to `main` run **Verify BirdSQL** on macOS. The job installs dependencies from the lockfiles, starts disposable PostgreSQL fixtures for backend integration tests, and runs the WebKit suite. Signing credentials and live database connections are unnecessary for this workflow.
+Pull requests and pushes to `main` run **Verify Taube** on macOS. The job installs dependencies from the lockfiles, starts disposable PostgreSQL fixtures for backend integration tests, and runs the WebKit suite. Signing credentials and live database connections are unnecessary for this workflow.
 
 When the repository becomes public, GitHub runs the macOS verification suite, the full OSV dependency inventory and both CodeQL analyses against the default branch. Each workflow also supports a manual run from the Actions tab.
 
@@ -16,19 +16,19 @@ On a Mac with the [development toolchain](NEW_MAC.md), run the following from th
 
 ```sh
 yarn install --immutable
-FIELDWORK_POSTGRES_BIN="$(brew --prefix postgresql@17)/bin" RUST_TEST_THREADS=2 CARGO_BUILD_JOBS=2 yarn verify
+TAUBE_POSTGRES_BIN="$(brew --prefix postgresql@17)/bin" RUST_TEST_THREADS=2 CARGO_BUILD_JOBS=2 yarn verify
 yarn exec playwright install webkit
 yarn test:ui
 ```
 
-`yarn verify` checks the 1,000-line file limit, version consistency, Prettier formatting, TypeScript, ESLint, frontend tests, the production renderer build, Rust formatting, strict all-target Clippy and Rust tests. The renderer is built before compiling Tauri so it can be embedded. Set `FIELDWORK_POSTGRES_BIN` to a directory containing `initdb`, `pg_ctl`, `psql`, `pg_dump` and `pg_restore`. PostgreSQL fixtures own their temporary clusters, databases and ports. No running PostgreSQL service or saved credentials are needed. Run WebKit after native compilation to keep resource use bounded.
+`yarn verify` checks the 1,000-line file limit, version consistency, Prettier formatting, TypeScript, ESLint, frontend tests, the production renderer build, Rust formatting, strict all-target Clippy and Rust tests. The renderer is built before compiling Tauri so it can be embedded. Set `TAUBE_POSTGRES_BIN` to a directory containing `initdb`, `pg_ctl`, `psql`, `pg_dump` and `pg_restore`. PostgreSQL fixtures own their temporary clusters, databases and ports. No running PostgreSQL service or saved credentials are needed. Run WebKit after native compilation to keep resource use bounded.
 
 Examples for a change to SQL selection or result ownership:
 
 ```sh
 yarn test tests/unit/sqlStatements.test.ts tests/unit/sqlExecutionOptions.test.ts tests/unit/resultTabs.test.ts
 yarn test:ui tests/ui/grid-tab-isolation.spec.ts tests/ui/execution-parity.spec.ts
-FIELDWORK_POSTGRES_BIN="$(brew --prefix postgresql@17)/bin" RUST_TEST_THREADS=2 CARGO_BUILD_JOBS=2 yarn rust test --manifest-path src-tauri/Cargo.toml --test live_results
+TAUBE_POSTGRES_BIN="$(brew --prefix postgresql@17)/bin" RUST_TEST_THREADS=2 CARGO_BUILD_JOBS=2 yarn rust test --manifest-path src-tauri/Cargo.toml --test live_results
 ```
 
 ## File size and coverage
@@ -41,7 +41,7 @@ For release-independent coverage on macOS, install the LLVM tools for the projec
 rustup component add llvm-tools-preview
 cargo install cargo-llvm-cov --version 0.9.2 --locked
 yarn build
-FIELDWORK_POSTGRES_BIN="$(brew --prefix postgresql@17)/bin" yarn test:coverage:rust
+TAUBE_POSTGRES_BIN="$(brew --prefix postgresql@17)/bin" yarn test:coverage:rust
 yarn exec playwright install webkit
 yarn test:coverage
 yarn coverage:changed origin/main
@@ -74,7 +74,7 @@ The default suites use fake assistant processes and disposable database fixtures
 A separate ignored probe sends one message, `Return SELECT 1`, through the installed Codex CLI. It uses the signed-in ChatGPT account and may send its global Codex instructions to OpenAI. Run it only with that account holder’s approval:
 
 ```sh
-BIRDSQL_TEST_CODEX_LIVE=1 yarn rust test --locked --manifest-path src-tauri/Cargo.toml --lib ai::tests::signed_in_codex_answers_one_synthetic_message -- --ignored --exact
+TAUBE_TEST_CODEX_LIVE=1 yarn rust test --locked --manifest-path src-tauri/Cargo.toml --lib ai::tests::signed_in_codex_answers_one_synthetic_message -- --ignored --exact
 ```
 
 ## Published Apple Silicon artifacts
@@ -83,5 +83,5 @@ These checksums identify the signed and notarized 0.3.6 release from 24 November
 
 | Public artifact | SHA-256 |
 | --- | --- |
-| [Apple Silicon DMG](https://marvinmaerz.com/downloads/birdsql/BirdSQL-0.3.6-macos-arm64.dmg) | `7fff3dce6fd99f14da56a30674344371058681579224ee60bdd98dbdf2c90a33` |
-| [Signed updater archive](https://marvinmaerz.com/downloads/birdsql/BirdSQL-0.3.6-macos-arm64.app.tar.gz) | `458b794989dbfbcb682cc8392a42649494e1ebeae77acb2cae04c9aa7d61b724` |
+| [Apple Silicon DMG](https://marvinmaerz.com/downloads/taube/Taube-0.3.6-macos-arm64.dmg) | `7fff3dce6fd99f14da56a30674344371058681579224ee60bdd98dbdf2c90a33` |
+| [Signed updater archive](https://marvinmaerz.com/downloads/taube/Taube-0.3.6-macos-arm64.app.tar.gz) | `458b794989dbfbcb682cc8392a42649494e1ebeae77acb2cae04c9aa7d61b724` |

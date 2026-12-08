@@ -1,8 +1,8 @@
 use super::support::PostgresFixture;
 use super::{token, value};
-use fieldwork_lib::database::{DatabaseService, TlsMode};
-use fieldwork_lib::grid::GridChange;
 use serde_json::json;
+use taube_lib::database::{DatabaseService, TlsMode};
+use taube_lib::grid::GridChange;
 
 #[tokio::test]
 async fn live_grid_actions_leave_manual_transactions_available_for_rollback() {
@@ -320,7 +320,7 @@ async fn terminated_query_sessions_report_lost_work_and_allow_reconnection() {
 async fn terminated_control_sessions_still_allow_explicit_rollback_of_live_grid_writes() {
     let (fixture, service) = PostgresFixture::start().await;
     service.execute("CREATE TABLE control_edits (id integer PRIMARY KEY, note text); INSERT INTO control_edits VALUES (1, 'before')".into()).await.unwrap();
-    let pids = service.execute("SELECT pid FROM pg_stat_activity WHERE application_name = 'BirdSQL' AND pid <> pg_backend_pid()".into()).await.unwrap();
+    let pids = service.execute("SELECT pid FROM pg_stat_activity WHERE application_name = 'Taube' AND pid <> pg_backend_pid()".into()).await.unwrap();
     assert_eq!(pids.statements[0].rows.len(), 1);
     let control = pids.statements[0].rows[0][0]
         .as_str()
@@ -471,7 +471,7 @@ async fn canceling_a_locked_grid_submission_restores_the_previous_sql_transactio
     );
     let canceling = async {
         for _ in 0..100 {
-            let waiting = observer.execute("SELECT count(*) FROM pg_stat_activity WHERE application_name = 'BirdSQL' AND wait_event_type = 'Lock' AND query LIKE 'UPDATE %locked_edits%'".into()).await.unwrap();
+            let waiting = observer.execute("SELECT count(*) FROM pg_stat_activity WHERE application_name = 'Taube' AND wait_event_type = 'Lock' AND query LIKE 'UPDATE %locked_edits%'".into()).await.unwrap();
             if waiting.statements[0].rows[0][0] != json!("0") {
                 assert!(service.cancel().await.unwrap());
                 return;
@@ -622,7 +622,7 @@ async fn submit_grid_clears_stale_notices_and_dead_idle_control_recovers() {
     observer.connect(fixture.config.clone()).await.unwrap();
     let terminated = observer
         .execute(format!(
-            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND pid <> {query_pid} AND application_name LIKE 'BirdSQL%'"
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND pid <> {query_pid} AND application_name LIKE 'Taube%'"
         ))
         .await
         .unwrap();
@@ -666,7 +666,7 @@ async fn losing_control_keeps_manual_writes_until_explicit_commit_or_rollback() 
             assert!(service.execute("SELECT 1 / 0".into()).await.is_err());
         }
         let killed: bool = observer.query_one(
-            "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE application_name = 'BirdSQL' AND state = 'idle'",
+            "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE application_name = 'Taube' AND state = 'idle'",
             &[],
         ).await.unwrap().get(0);
         assert!(killed);

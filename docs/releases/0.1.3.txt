@@ -1,6 +1,6 @@
-BirdSQL 0.1.3
+Taube 0.1.3
 
-Adds 1Password-backed database and SSH credentials, with a vault/item/field chooser and saved secret references. Passwords resolve when connecting and stay out of BirdSQL workspace files and the webview.
+Adds 1Password-backed database and SSH credentials, with a vault/item/field chooser and saved secret references. Passwords resolve when connecting and stay out of Taube workspace files and the webview.
 
 Adds a 1Password SSH-agent preset and process-environment credential sources for other password managers and launchers. Existing manual macOS Keychain credentials are retained when linking a provider, and remain available when switching back.
 

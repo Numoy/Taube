@@ -1,10 +1,10 @@
 mod support;
 
-use fieldwork_lib::database::{DatabaseService, TlsMode};
-use fieldwork_lib::grid::{GridDirection, GridFilter, GridFilterOperator, GridSort};
-use fieldwork_lib::result_export::{ExportFormat, ExportScope, ResultExportRequest};
 use serde_json::{Value, json};
 use support::PostgresFixture;
+use taube_lib::database::{DatabaseService, TlsMode};
+use taube_lib::grid::{GridDirection, GridFilter, GridFilterOperator, GridSort};
+use taube_lib::result_export::{ExportFormat, ExportScope, ResultExportRequest};
 
 fn filter(
     column: usize,
@@ -508,7 +508,7 @@ async fn export_preserves_session_role_row_security_and_timestamp_formatting() {
 #[tokio::test]
 async fn session_authorization_and_custom_rls_settings_survive_complete_export() {
     let (_fixture, service) = PostgresFixture::start().await;
-    service.execute("CREATE ROLE tenant_export NOLOGIN; CREATE TABLE tenant_rows(id integer PRIMARY KEY, note text); INSERT INTO tenant_rows VALUES(1,'first tenant'),(2,'second tenant'); ALTER TABLE tenant_rows ENABLE ROW LEVEL SECURITY; CREATE POLICY export_tenant ON tenant_rows USING(current_setting('birdsql.tenant', true) IS NULL OR id = current_setting('birdsql.tenant', true)::integer); GRANT SELECT ON tenant_rows TO tenant_export; SET birdsql.tenant = '2'; SET SESSION AUTHORIZATION tenant_export".into()).await.unwrap();
+    service.execute("CREATE ROLE tenant_export NOLOGIN; CREATE TABLE tenant_rows(id integer PRIMARY KEY, note text); INSERT INTO tenant_rows VALUES(1,'first tenant'),(2,'second tenant'); ALTER TABLE tenant_rows ENABLE ROW LEVEL SECURITY; CREATE POLICY export_tenant ON tenant_rows USING(current_setting('taube.tenant', true) IS NULL OR id = current_setting('taube.tenant', true)::integer); GRANT SELECT ON tenant_rows TO tenant_export; SET taube.tenant = '2'; SET SESSION AUTHORIZATION tenant_export".into()).await.unwrap();
     let result = service
         .open_table("public".into(), "tenant_rows".into())
         .await
@@ -553,7 +553,7 @@ async fn session_authorization_and_custom_rls_settings_survive_complete_export()
     let exported: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(exported["rows"], json!(computed.statements[0].rows));
     let context = service
-        .execute("SELECT session_user, current_user, current_setting('birdsql.tenant')".into())
+        .execute("SELECT session_user, current_user, current_setting('taube.tenant')".into())
         .await
         .unwrap();
     assert_eq!(

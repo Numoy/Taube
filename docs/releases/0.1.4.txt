@@ -1,4 +1,4 @@
-BirdSQL 0.1.4
+Taube 0.1.4
 
 Adds guided PostgreSQL connections for Supabase, Neon and Railway. Choose a service, paste its connection string, review the filled settings and connect. Generic PostgreSQL connections remain available.
 

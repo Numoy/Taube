@@ -38,7 +38,7 @@ impl Drop for ValidationLease {
                         connection
                             .control
                             .client
-                            .batch_execute("DEALLOCATE birdsql_assistant_check"),
+                            .batch_execute("DEALLOCATE taube_assistant_check"),
                     )
                     .await;
                 }
@@ -85,12 +85,12 @@ impl DatabaseService {
                     .collect();
                 client
                     .execute(
-                        &format!("DECLARE birdsql_read NO SCROLL CURSOR FOR {statement}"),
+                        &format!("DECLARE taube_read NO SCROLL CURSOR FOR {statement}"),
                         &parameters,
                     )
                     .await?;
                 client
-                    .simple_query(&format!("FETCH {} FROM birdsql_read", max_rows + 1))
+                    .simple_query(&format!("FETCH {} FROM taube_read", max_rows + 1))
                     .await
             }
             .await;
@@ -163,7 +163,7 @@ impl DatabaseService {
             .map(|name| grid::quote(name))
             .collect::<Vec<_>>()
             .join(", ");
-        let prepare_prefix = "PREPARE birdsql_assistant_check AS ";
+        let prepare_prefix = "PREPARE taube_assistant_check AS ";
         let result = timeout(METADATA_TIMEOUT, async {
             client.batch_execute("BEGIN READ ONLY; SET LOCAL statement_timeout = '3s'; SET LOCAL lock_timeout = '2s'").await?;
             client.query_one("SELECT pg_catalog.set_config('search_path', $1, true)", &[&path]).await?;
@@ -182,7 +182,7 @@ impl DatabaseService {
         rollback?;
         let cleanup = timeout(
             METADATA_TIMEOUT,
-            client.batch_execute("DEALLOCATE birdsql_assistant_check"),
+            client.batch_execute("DEALLOCATE taube_assistant_check"),
         )
         .await
         .map_err(|_| AppError::message("Cleaning up SQL validation timed out."))?;

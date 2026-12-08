@@ -153,7 +153,7 @@ pub(crate) fn connection_string(config: &ConnectionConfig, port: u16, tunneled: 
         ("sslmode", sslmode.into()),
         ("channel_binding", binding.into()),
         ("connect_timeout", "10".into()),
-        ("application_name", "BirdSQL PostgreSQL Tools".into()),
+        ("application_name", "Taube PostgreSQL Tools".into()),
     ];
     if tunneled {
         values.push(("hostaddr", "127.0.0.1".into()));

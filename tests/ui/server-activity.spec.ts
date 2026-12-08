@@ -107,9 +107,7 @@ test('a source-bound monitor leaves SQL editable and the selected backend surviv
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as { __fieldworkTest: { executed: string[] } }).__fieldworkTest
-            .executed,
+        () => (window as unknown as { __taubeTest: { executed: string[] } }).__taubeTest.executed,
       ),
     )
     .toContain('SELECT 7;');
