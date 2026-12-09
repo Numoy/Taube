@@ -1,0 +1,13 @@
+Taube 1.0.0
+
+First public release as Taube, formerly BirdSQL, with a new pigeon-and-key identity, updated macOS installer artwork, and a dedicated Taube update channel.
+
+Connect to PostgreSQL directly or over SSH with custom TLS roots, DataGrip import, and credentials stored in macOS Keychain, 1Password, or process environment variables. Keep separate projects with their own connections, saved SQL files, and query history.
+
+Write SQL with schema-aware completion, multi-console sessions, visual query plans, schema inspection, and migration diffs. Edit query results in place with explicit Submit, Commit, and Roll back controls, plus pg_dump backups, pg_restore restores, DDL export, and Server Activity monitoring.
+
+Optional AI assistance supports on-device local models for inline SQL suggestions and schema-grounded chat, alongside installed Claude Code, OpenAI Codex, and Google Antigravity with explicit recipient and context review and table pinning.
+
+Includes updated JavaScript and Rust dependencies, including tokio-postgres 0.7.19.
+
+Users moving from BirdSQL 0.3.x should install the Taube 1.0.0 DMG manually once to switch to the Taube application and update feed.
