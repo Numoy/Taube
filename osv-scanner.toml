@@ -1,0 +1,4 @@
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-06-13
+reason = "Transitive dependency via tauri-utils/serde_with and russh-util; Taube does not use chrono directly and no upstream replacement release is available yet."

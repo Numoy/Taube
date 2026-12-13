@@ -31,7 +31,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: '.node-version'
-          cache: 'yarn'
       - name: Install build and database tools
         run: |
           brew install postgresql@17 cmake

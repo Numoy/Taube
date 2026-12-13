@@ -48,5 +48,6 @@ jobs:
       scan-args: |-
         --offline
         --download-offline-databases
+        --config=src-tauri/osv-scanner.toml
         --lockfile=yarn.lock
         --lockfile=src-tauri/Cargo.lock
