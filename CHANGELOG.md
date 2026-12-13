@@ -2,6 +2,12 @@
 
 Notable changes for each Taube release. The signed update feed reads the per-version notes under [docs/releases](docs/releases).
 
+## 1.0.1
+
+Updates locked Rust dependencies to resolve security advisories in `p521` (0.14.1) and `serde_json` (1.0.157).
+
+Fixes CI Corepack setup for Yarn verification and updates CodeQL and OSV-Scanner configuration.
+
 ## 1.0.0
 
 First public release as Taube, formerly BirdSQL, with a new pigeon-and-key identity, updated macOS installer artwork, and a dedicated Taube update channel.

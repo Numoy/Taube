@@ -1,0 +1,5 @@
+Taube 1.0.1
+
+Updates locked Rust dependencies to resolve security advisories in p521 (0.14.1) and serde_json (1.0.157).
+
+Fixes CI Corepack setup for Yarn verification and updates CodeQL and OSV-Scanner configuration.
