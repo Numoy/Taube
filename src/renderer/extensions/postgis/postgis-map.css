@@ -1,0 +1,346 @@
+.postgis-map-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--editor);
+}
+
+.postgis-map-toolbar {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--side);
+  font-size: 12px;
+}
+
+.postgis-map-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.postgis-map-control select {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--editor);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.postgis-map-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.postgis-projection-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--editor);
+}
+
+.postgis-projection-toggle button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.postgis-projection-toggle button[aria-pressed='true'] {
+  background: var(--selection);
+  color: var(--strong);
+}
+
+.postgis-globe-backside {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.postgis-reproject-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.postgis-map-summary {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.postgis-map-error {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--error);
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.postgis-map-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.postgis-map-canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.postgis-map-canvas-wrap.interactive {
+  border-radius: 0;
+  cursor: grab;
+}
+
+.postgis-map-canvas-wrap.interactive:active {
+  cursor: grabbing;
+}
+
+.postgis-map-canvas-wrap.picking {
+  cursor: crosshair;
+}
+
+.postgis-map-canvas-wrap.picking:active {
+  cursor: crosshair;
+}
+
+.postgis-map-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+.postgis-map-hud {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #f8fafc;
+  font-size: 11px;
+  pointer-events: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.postgis-map-attribution {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.65);
+  color: #e2e8f0;
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.postgis-map-scalebar {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #f8fafc;
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.postgis-map-scalebar-line {
+  display: block;
+  height: 4px;
+  border: 1.5px solid #f8fafc;
+  border-top: 0;
+}
+
+.postgis-map-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--side);
+  font-size: 12px;
+}
+
+.postgis-map-selection-summary {
+  color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.postgis-map-selection-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.postgis-map-selection-actions .subtle-button,
+.postgis-cell-editor-toolbar .subtle-button {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.postgis-map-empty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.postgis-inspector-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.postgis-inspector-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.postgis-inspector-badge {
+  font-size: 11px;
+  color: var(--muted);
+  margin-right: auto;
+}
+
+.postgis-format-tabs {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.postgis-format-tabs button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+
+.postgis-format-tabs button[aria-selected='true'] {
+  background: var(--button-accent, var(--accent));
+  color: #ffffff;
+}
+
+.postgis-inspector-stats,
+.postgis-editor-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.postgis-metric-warning {
+  margin: 0;
+  font-size: 11px;
+  color: var(--warning, #d97706);
+}
+
+.postgis-cell-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.postgis-cell-editor-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.postgis-pick-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.postgis-pick-toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--strong);
+  background: var(--selection);
+}
+
+.postgis-cell-editor-map {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.postgis-cell-editor-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.postgis-inspector-code {
+  width: 100%;
+  resize: vertical;
+  font-family: Menlo, monospace;
+  font-size: 11px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--editor);
+  color: var(--text);
+}

@@ -1,7 +1,8 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { lazyNamed } from '../components/LazyDialog';
-import { emptyGridDraft, revertGridRows } from './gridDrafts';
+import { emptyGridDraft, gridCellValue, revertGridRows } from './gridDrafts';
+import { findColumnExtension, findResultExtensionViews } from '../extensions/registry';
 import type { GridImportPreview } from './GridImportDialog';
 import { type CellEditor, type EditableGridProps } from './gridTypes';
 import {
@@ -85,6 +86,8 @@ export default function EditableGrid(props: EditableGridProps) {
     setError,
     inspectorOpen,
     setInspectorOpen,
+    activeExtensionView,
+    setActiveExtensionView,
     focusFrame,
     selectionAnchor,
     viewportMeta,
@@ -320,6 +323,19 @@ export default function EditableGrid(props: EditableGridProps) {
     setCell,
   });
 
+  const extensionViews = findResultExtensionViews(statement, props.schema);
+  const resolvedExtensionView =
+    extensionViews.find((view) => view.id === activeExtensionView) ?? null;
+  const selectedColumnExtension = cell
+    ? findColumnExtension({
+        column: statement.columns[cell.column],
+        gridColumn: statement.edit?.columns[cell.column],
+        schema: props.schema,
+        sampleValues: selectedValue?.kind === 'value' ? [selectedValue.value] : undefined,
+      })
+    : null;
+  const selectedExtensionCopyFormats = selectedColumnExtension?.copyFormats ?? [];
+
   const tableActions = useGridTableActions({
     statement,
     serverPage,
@@ -356,6 +372,13 @@ export default function EditableGrid(props: EditableGridProps) {
     revertSelection: nav.revertSelection,
     changeSelectedCells: nav.changeSelectedCells,
     copySelection: clipboard.copySelection,
+    copyAsExtensionFormat: (formatId) => {
+      if (selectedValue?.kind !== 'value') return;
+      const format = selectedExtensionCopyFormats.find((item) => item.id === formatId);
+      const converted = format?.format(selectedValue.value);
+      if (converted) clipboard.copyText(converted);
+      else setError(`Could not convert this cell to ${format?.label ?? formatId}.`);
+    },
     pasteSelection: clipboard.pasteSelection,
     copyText: clipboard.copyText,
     addRow: nav.addRow,
@@ -387,6 +410,11 @@ export default function EditableGrid(props: EditableGridProps) {
     selectedCount,
     canExport: !!(props.onExportCsv || props.onExport),
     relatedEntries,
+    selectedExtensionCopyFormats: selectedExtensionCopyFormats.map(({ id, label }) => ({
+      id,
+      label,
+    })),
+    hasSelectedValue: selectedValue?.kind === 'value',
   });
   const columnEntries = buildColumnEntries(statement.columns, hiddenColumns, visibleColumns.length);
   const headerEntries = buildHeaderEntries({
@@ -502,6 +530,9 @@ export default function EditableGrid(props: EditableGridProps) {
         relatedEntries={relatedEntries}
         columnEntries={columnEntries}
         hiddenColumnsSize={hiddenColumns.size}
+        extensionViews={extensionViews.map(({ id, label }) => ({ id, label }))}
+        activeExtensionView={resolvedExtensionView?.id ?? null}
+        onSelectExtensionView={setActiveExtensionView}
         error={error}
         onAddRow={nav.addRow}
         onDeleteRows={nav.deleteRows}
@@ -528,50 +559,86 @@ export default function EditableGrid(props: EditableGridProps) {
         onClearServerFilters={(request) => void tableActions.loadServerPage(request)}
       />
       <div className="grid-record-workspace">
-        <GridTable
-          viewportRef={viewport}
-          cellsRef={cells}
-          internalFocusRef={internalFocus}
-          draggingRef={dragging}
-          dragMovedRef={dragMoved}
-          statement={statement}
-          editable={editable}
-          draft={draft}
-          rows={rows}
-          visibleColumns={visibleColumns}
-          columnSizes={columnSizes}
-          columnOffsets={columnOffsets}
-          rowSlots={rowSlots}
-          columnSlots={columnSlots}
-          rowHeight={rowHeight}
-          activeSort={activeSort}
-          serverPage={serverPage}
-          serverBlocked={serverBlocked}
-          selectionMode={selectionMode}
-          selected={selected}
-          columnSelection={columnSelection}
-          cell={cell}
-          editor={editor}
-          locked={locked}
-          search={search}
-          applySort={tableActions.applySort}
-          setHeaderContext={setHeaderContext}
-          selectRow={nav.selectRow}
-          isCellSelected={nav.isCellSelected}
-          selectCells={nav.selectCells}
-          focusAddress={nav.focusAddress}
-          setCell={setCell}
-          setContext={setContext}
-          startEdit={nav.startEdit}
-          changeDraft={changeDraft}
-          changeCell={nav.changeCell}
-          finishEditor={nav.finishEditor}
-          addRow={nav.addRow}
-        />
+        {resolvedExtensionView ? (
+          <Suspense fallback={null}>
+            <resolvedExtensionView.Component
+              statement={statement}
+              rows={rows.map((row) =>
+                statement.columns.map((_, colIdx) => {
+                  const value = gridCellValue(draft, row, colIdx, statement.rows);
+                  return value.kind === 'value' ? value.value : null;
+                }),
+              )}
+              selectedRowIndex={
+                selectedRow ? rows.findIndex((row) => row.id === selectedRow.id) : null
+              }
+              schema={props.schema}
+              host={props.extensionHost}
+              onSelectRow={(displayIndex) => {
+                const targetRow = rows[displayIndex];
+                if (targetRow) {
+                  nav.selectCells({ row: targetRow.id, column: cell?.column ?? 0 }, false, false);
+                }
+              }}
+              onInspectRow={(displayIndex) => {
+                const targetRow = rows[displayIndex];
+                if (targetRow) {
+                  nav.selectCells({ row: targetRow.id, column: cell?.column ?? 0 }, false, false);
+                  setInspectorOpen(true);
+                }
+              }}
+              onCopyText={clipboard.copyText}
+            />
+          </Suspense>
+        ) : (
+          <GridTable
+            viewportRef={viewport}
+            cellsRef={cells}
+            internalFocusRef={internalFocus}
+            draggingRef={dragging}
+            dragMovedRef={dragMoved}
+            statement={statement}
+            schema={props.schema}
+            editable={editable}
+            draft={draft}
+            rows={rows}
+            visibleColumns={visibleColumns}
+            columnSizes={columnSizes}
+            columnOffsets={columnOffsets}
+            rowSlots={rowSlots}
+            columnSlots={columnSlots}
+            rowHeight={rowHeight}
+            activeSort={activeSort}
+            serverPage={serverPage}
+            serverBlocked={serverBlocked}
+            selectionMode={selectionMode}
+            selected={selected}
+            columnSelection={columnSelection}
+            cell={cell}
+            editor={editor}
+            locked={locked}
+            search={search}
+            applySort={tableActions.applySort}
+            setHeaderContext={setHeaderContext}
+            selectRow={nav.selectRow}
+            isCellSelected={nav.isCellSelected}
+            selectCells={nav.selectCells}
+            focusAddress={nav.focusAddress}
+            setCell={setCell}
+            setContext={setContext}
+            startEdit={nav.startEdit}
+            changeDraft={changeDraft}
+            changeCell={nav.changeCell}
+            finishEditor={nav.finishEditor}
+            addRow={nav.addRow}
+          />
+        )}
         {inspectorOpen && (
           <Suspense fallback={null}>
             <RecordInspector
               statement={statement}
+              schema={props.schema}
+              extensionHost={props.extensionHost}
               row={selectedRow || null}
               draft={draft}
               rowNumber={
@@ -621,6 +688,8 @@ export default function EditableGrid(props: EditableGridProps) {
       />
       <GridDialogs
         statement={statement}
+        schema={props.schema}
+        extensionHost={props.extensionHost}
         editable={editable}
         draft={draft}
         allRows={allRows}

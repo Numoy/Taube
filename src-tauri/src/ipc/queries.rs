@@ -300,3 +300,29 @@ pub(crate) async fn cancel_query<R: Runtime>(
         .cancel()
         .await
 }
+
+#[tauri::command]
+pub(crate) async fn transform_postgis_geometries<R: Runtime>(
+    state: State<'_, ProjectWindows>,
+    window: WebviewWindow<R>,
+    session_id: Option<String>,
+    geometries: Vec<String>,
+    target_srid: i32,
+) -> Result<Vec<Option<String>>, AppError> {
+    state
+        .database_session(window.label(), session_id.as_deref())
+        .map_err(AppError::message)?
+        .transform_postgis_geometries(geometries, target_srid)
+        .await
+}
+
+#[tauri::command]
+pub(crate) async fn fetch_map_tile(
+    cache: State<'_, crate::map_tiles::MapTileCache>,
+    provider: String,
+    z: u8,
+    x: u32,
+    y: u32,
+) -> Result<String, AppError> {
+    cache.fetch_tile(&provider, z, x, y).await
+}

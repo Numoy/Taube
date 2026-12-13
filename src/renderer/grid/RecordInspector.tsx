@@ -9,13 +9,17 @@ import {
   Pencil,
   X,
 } from 'lucide-react';
-import type { StatementResult } from '../../shared/types';
+import type { SchemaInfo, StatementResult } from '../../shared/types';
+import type { ExtensionHostContext } from '../extensions/types';
+import { findColumnExtension } from '../extensions/registry';
 import type { GridDisplayRow, GridDraft } from './gridDrafts';
 import { gridCellValue, gridValueText } from './gridDrafts';
 import type { RelatedRecordChoice } from './relatedRecords';
 
 interface RecordInspectorProps {
   statement: StatementResult;
+  schema?: SchemaInfo | null;
+  extensionHost?: ExtensionHostContext;
   row: GridDisplayRow | null;
   draft: GridDraft;
   rowNumber: number;
@@ -121,6 +125,14 @@ export function RecordInspector(props: RecordInspectorProps) {
                 const value = gridCellValue(draft, row, index, statement.rows);
                 const text = gridValueText(value);
                 const modified = !!row.inserted || !!draft.updated[row.sourceIndex!]?.[index];
+                const extension = findColumnExtension({
+                  column,
+                  gridColumn: metadata,
+                  schema: props.schema,
+                  sampleValues: value.kind === 'value' ? [value.value] : undefined,
+                });
+                const InspectorPreview =
+                  value.kind === 'value' ? extension?.InspectorPreview : undefined;
                 const blocked =
                   props.readOnlyReason ||
                   (metadata?.generated
@@ -138,7 +150,7 @@ export function RecordInspector(props: RecordInspectorProps) {
                       <span title={column.name}>
                         <strong>{column.name}</strong>
                         <small>
-                          {metadata?.dataType ?? `Type OID ${column.dataTypeId}`}
+                          {metadata?.dataType ?? column.dataType ?? `Type OID ${column.dataTypeId}`}
                           {metadata?.primaryKey ? ' · Primary key' : ''}
                           {modified ? ' · Modified' : ''}
                         </small>
@@ -161,17 +173,28 @@ export function RecordInspector(props: RecordInspectorProps) {
                         <Pencil size={12} />
                       </button>
                     </div>
-                    <textarea
-                      aria-label={`${column.name} value`}
-                      readOnly
-                      value={text}
-                      className={value.kind === 'value' ? '' : 'record-inspector-sentinel'}
-                      rows={Math.min(
-                        6,
-                        Math.max(1, text.split('\n').length, Math.ceil(text.length / 48)),
-                      )}
-                      spellCheck={false}
-                    />
+                    {InspectorPreview && value.kind === 'value' ? (
+                      <InspectorPreview
+                        value={value.value}
+                        column={column}
+                        gridColumn={metadata}
+                        schema={props.schema}
+                        host={props.extensionHost}
+                        onCopy={props.onCopy}
+                      />
+                    ) : (
+                      <textarea
+                        aria-label={`${column.name} value`}
+                        readOnly
+                        value={text}
+                        className={value.kind === 'value' ? '' : 'record-inspector-sentinel'}
+                        rows={Math.min(
+                          6,
+                          Math.max(1, text.split('\n').length, Math.ceil(text.length / 48)),
+                        )}
+                        spellCheck={false}
+                      />
+                    )}
                   </section>
                 );
               })}

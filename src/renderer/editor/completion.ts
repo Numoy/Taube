@@ -14,6 +14,7 @@ import {
 import type { SchemaInfo } from '../../shared/types';
 import { completionExpectedTypes } from './completionContext';
 import { completionFingerprint, type CompletionPersonalization } from './completionLearning';
+import { installedExtensionPlugins } from '../extensions/registry';
 import { normalizeSqlType, typeCompatibility } from './sqlTypeInference';
 import { joinConditions, joinTargets } from './completionJoins';
 import {
@@ -80,6 +81,15 @@ export function sqlCompletionSource(
     )
       preferredSchemas.set(routine.name, routine.schema);
   }
+  const activePlugins = installedExtensionPlugins(metadata);
+  const priorityFunctions = new Set(
+    activePlugins.flatMap((plugin) =>
+      (plugin.completion?.priorityFunctions ?? []).map((fn) => fn.toLowerCase()),
+    ),
+  );
+  const demotePrefixes = activePlugins.flatMap((plugin) =>
+    (plugin.completion?.demotePrefixes ?? []).map((prefix) => prefix.toLowerCase()),
+  );
   const functionCandidates: Candidate[] = [];
   const functionKeys = new Set<string>();
   for (const routine of catalog) {
@@ -101,6 +111,12 @@ export function sqlCompletionSource(
       !routine.arguments
         ? '*'
         : routine.arguments;
+    const lowerName = routine.name.toLowerCase();
+    const extensionBoost = priorityFunctions.has(lowerName)
+      ? 4
+      : demotePrefixes.some((prefix) => lowerName.startsWith(prefix))
+        ? -10
+        : 0;
     functionCandidates.push({
       completion: {
         label,
@@ -116,7 +132,8 @@ export function sqlCompletionSource(
       arguments: routine.arguments,
       functionName: routine.name,
       dataType: routine.returnType,
-      priority: 35 + (accessible ? Math.max(0, 12 - path.indexOf(routine.schema)) : -15),
+      priority:
+        35 + (accessible ? Math.max(0, 12 - path.indexOf(routine.schema)) : -15) + extensionBoost,
     });
   }
   let lastDoc: EditorState['doc'] | null = null;

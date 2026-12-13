@@ -655,3 +655,27 @@
   margin-left: 12px;
   color: var(--accent);
 }
+.grid-view-switch {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  margin-right: 4px;
+}
+.grid-view-switch button {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+}
+.grid-view-switch button + button {
+  border-left: 1px solid var(--border);
+}
+.grid-view-switch button[aria-pressed='true'] {
+  background: var(--selection);
+  color: var(--strong);
+}

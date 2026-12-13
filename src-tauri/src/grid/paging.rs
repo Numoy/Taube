@@ -27,6 +27,7 @@ async fn prepare_page(
             .map(|column| ResultColumn {
                 name: column.name().into(),
                 data_type_id: column.type_().oid(),
+                data_type: None,
             })
             .collect(),
         ..StatementResult::default()
@@ -467,6 +468,7 @@ async fn read_page_inner(
                 .map(|(label, attribute)| ResultColumn {
                     name: label.clone(),
                     data_type_id: attribute.type_oid,
+                    data_type: Some(attribute.column.data_type.clone()),
                 })
                 .collect(),
             rows,

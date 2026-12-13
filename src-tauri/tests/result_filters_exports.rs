@@ -28,6 +28,7 @@ fn request(token: &str, format: ExportFormat) -> ResultExportRequest {
         token: Some(token.into()),
         columns: None,
         rows: None,
+        geometry_column: None,
     }
 }
 
@@ -398,6 +399,7 @@ async fn loaded_export_works_without_connection_and_validates_shape() {
             vec![json!(""), Value::Null],
             vec![json!("x\n\"y"), json!(1)],
         ]),
+        geometry_column: None,
     };
     let exported = service
         .export_result(request.clone(), &path, |_| {})
@@ -614,4 +616,72 @@ async fn dropping_export_future_cancels_and_rolls_back_before_releasing_its_sess
     assert_eq!(service.transaction_status().await.unwrap().state, "idle");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "original");
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn geojson_export_streams_feature_collection_for_selected_and_all_scopes() {
+    let (_fixture, service) = PostgresFixture::start().await;
+    let directory = tempfile::tempdir().unwrap();
+    let selected_path = directory.path().join("selected.geojson");
+    let point_ewkb = "0101000020E610000000000000000059C00000000000004040";
+    let selected_request = ResultExportRequest {
+        export_id: "geojson-selected".into(),
+        format: ExportFormat::Geojson,
+        scope: ExportScope::Selected,
+        token: None,
+        columns: Some(vec!["name".into(), "geom".into(), "name".into()]),
+        rows: Some(vec![
+            vec![json!("Alpha"), json!(point_ewkb), json!("Dup")],
+            vec![json!("Empty"), Value::Null, json!("None")],
+        ]),
+        geometry_column: Some(1),
+    };
+    let exported = service
+        .export_result(selected_request, &selected_path, |_| {})
+        .await
+        .unwrap();
+    assert_eq!(exported.rows, 2);
+    let parsed: Value = serde_json::from_slice(&std::fs::read(&selected_path).unwrap()).unwrap();
+    assert_eq!(parsed["type"], "FeatureCollection");
+    assert_eq!(
+        parsed["features"][0],
+        json!({
+            "type": "Feature",
+            "geometry": { "type": "Point", "coordinates": [-100.0, 32.0] },
+            "properties": { "name": "Alpha", "name_2": "Dup" }
+        })
+    );
+    assert_eq!(
+        parsed["features"][1],
+        json!({
+            "type": "Feature",
+            "geometry": Value::Null,
+            "properties": { "name": "Empty", "name_2": "None" }
+        })
+    );
+
+    service
+        .execute("CREATE TABLE spatial_rows (id integer PRIMARY KEY, label text, wkb text); INSERT INTO spatial_rows VALUES (1, 'Origin', '0101000020E610000000000000000000000000000000000000');".into())
+        .await
+        .unwrap();
+    let queried = service
+        .execute("SELECT id, label, wkb FROM spatial_rows".into())
+        .await
+        .unwrap();
+    let all_path = directory.path().join("all.geojson");
+    let mut all_request = request(
+        queried.statements[0].export_token.as_ref().unwrap(),
+        ExportFormat::Geojson,
+    );
+    all_request.geometry_column = Some(2);
+    service
+        .export_result(all_request, &all_path, |_| {})
+        .await
+        .unwrap();
+    let all_parsed: Value = serde_json::from_slice(&std::fs::read(&all_path).unwrap()).unwrap();
+    assert_eq!(all_parsed["features"][0]["geometry"]["type"], "Point");
+    assert_eq!(
+        all_parsed["features"][0]["properties"],
+        json!({"id": "1", "label": "Origin"})
+    );
 }

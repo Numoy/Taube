@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { GridColumn, GridValue } from '../../shared/types';
+import { findGridColumnExtension } from '../extensions/registry';
+import type { ExtensionHostContext } from '../extensions/types';
 import {
   formatGridJson,
   gridArrayDelimiter,
@@ -12,17 +14,27 @@ import { useDialogFocus } from '../components/useDialogFocus';
 export function GridCellDialog({
   column,
   initial,
+  extensionHost,
   onApply,
   onClose,
 }: {
   column: GridColumn;
   initial: GridValue;
+  extensionHost?: ExtensionHostContext;
   onApply(value: GridValue): void;
   onClose(): void;
 }) {
   const kind = gridEditorKind(column);
+  const extensionEditor =
+    kind === 'extension' ? findGridColumnExtension(column)?.cellEditor : undefined;
   const [mode, setMode] = useState(initial.kind);
-  const [text, setText] = useState(initial.kind === 'value' ? initial.value : '');
+  const [text, setText] = useState(() => {
+    if (initial.kind !== 'value') return '';
+    if (extensionEditor?.formatInitialValue) {
+      return extensionEditor.formatInitialValue(initial.value, column);
+    }
+    return initial.value;
+  });
   const [error, setError] = useState('');
   const dialog = useDialogFocus<HTMLFormElement>(true, { onEscape: onClose });
   const picker =
@@ -67,6 +79,7 @@ export function GridCellDialog({
     setText(value.replace('T', ' ') + (zone ? ` ${zone}` : ''));
     setError('');
   }
+  const ExtensionEditorComponent = extensionEditor?.Component;
   return (
     <div className="modal-backdrop">
       <form
@@ -131,6 +144,16 @@ export function GridCellDialog({
                     ))}
                   </select>
                 </label>
+              ) : ExtensionEditorComponent ? (
+                <ExtensionEditorComponent
+                  column={column}
+                  value={text}
+                  host={extensionHost}
+                  onChange={(next) => {
+                    setText(next);
+                    setError('');
+                  }}
+                />
               ) : (
                 <label>
                   {kind === 'array'

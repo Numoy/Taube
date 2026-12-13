@@ -21,6 +21,8 @@ describe('workspace preferences', () => {
         density: 'comfortable',
         defaultPageSize: 1000,
         executionBehavior: 'statement',
+        mapBasemap: 'carto-light',
+        mapProjection: 'globe',
       }),
     ).toEqual({
       theme: 'light',
@@ -28,6 +30,8 @@ describe('workspace preferences', () => {
       density: 'comfortable',
       defaultPageSize: 1000,
       executionBehavior: 'statement',
+      mapBasemap: 'carto-light',
+      mapProjection: 'globe',
     });
     for (const value of [
       null,
@@ -39,6 +43,8 @@ describe('workspace preferences', () => {
         density: 'huge',
         defaultPageSize: 1e9,
         executionBehavior: 'unsafe',
+        mapBasemap: 'unknown-provider',
+        mapProjection: '3d-mars',
       },
     ])
       expect(normalizePreferences(value)).toEqual(defaultPreferences);

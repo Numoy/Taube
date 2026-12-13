@@ -36,8 +36,18 @@ impl DatabaseService {
             return;
         }
         let inspected = grid::inspect(&connection.query.client, sql, result).await;
+        let described = if matches!(&inspected, Ok(None))
+            && crate::result_export::read_query(sql).is_some()
+            && !result.columns.is_empty()
+        {
+            grid::describe_result_columns(&connection.query.client, sql, result)
+                .await
+                .is_ok()
+        } else {
+            true
+        };
         if protected {
-            if inspected.is_err() {
+            if inspected.is_err() || !described {
                 let _ = connection
                     .query
                     .client

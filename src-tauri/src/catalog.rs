@@ -70,6 +70,7 @@ async fn summary(connection: &Connected) -> Result<SchemaInfo, AppError> {
     let schemas = connection.control.client.query(
         "SELECT nspname::text FROM pg_catalog.pg_namespace WHERE nspname NOT IN ('pg_catalog', 'information_schema') AND nspname NOT LIKE 'pg_toast%' AND nspname NOT LIKE 'pg_temp_%' AND pg_catalog.has_schema_privilege(oid, 'USAGE') ORDER BY nspname", &[],
     ).await?.iter().map(|row| row.get(0)).collect();
+    let extensions = super::introspect_extensions(connection).await?;
     let tables = connection.control.client.query(
         "SELECT n.nspname::text, c.relname::text, c.relkind::text,
         NULLIF(pg_catalog.left(pg_catalog.obj_description(c.oid, 'pg_class'), 1024), '') ||
@@ -88,6 +89,7 @@ async fn summary(connection: &Connected) -> Result<SchemaInfo, AppError> {
         routines: vec![],
         foreign_keys: vec![],
         types: vec![],
+        extensions,
         catalog: Some(CatalogState {
             complete: false,
             loaded_tables: vec![],
@@ -179,6 +181,7 @@ async fn details(
         routines,
         foreign_keys,
         types,
+        extensions: vec![],
         catalog: Some(CatalogState {
             complete: false,
             loaded_tables: relations

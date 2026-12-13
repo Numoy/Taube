@@ -14,7 +14,7 @@ mod sql;
 
 pub(crate) use cache::GridCache;
 pub(crate) use edits::{apply_changes, reload, validate_changes};
-pub(crate) use inspection::inspect;
+pub(crate) use inspection::{describe_result_columns, inspect};
 use paging::valid_filter_value;
 pub(crate) use paging::{
     export_query, initial_page, read_page, requested_page, restoration_spec, restore_page,

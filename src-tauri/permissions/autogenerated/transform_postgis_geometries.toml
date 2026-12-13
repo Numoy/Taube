@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-transform-postgis-geometries"
+description = "Enables the transform_postgis_geometries command without any pre-configured scope."
+commands.allow = ["transform_postgis_geometries"]
+
+[[permission]]
+identifier = "deny-transform-postgis-geometries"
+description = "Denies the transform_postgis_geometries command without any pre-configured scope."
+commands.deny = ["transform_postgis_geometries"]

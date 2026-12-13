@@ -12,6 +12,7 @@ struct ValidationLease {
     operation: Option<OperationGuard>,
     connection: Connected,
     active: bool,
+    cleanup_sql: Option<&'static str>,
 }
 
 impl Drop for ValidationLease {
@@ -23,6 +24,7 @@ impl Drop for ValidationLease {
             return;
         };
         let connection = self.connection.clone();
+        let cleanup_sql = self.cleanup_sql;
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             handle.spawn(async move {
                 let rolled_back = timeout(
@@ -32,13 +34,10 @@ impl Drop for ValidationLease {
                 .await;
                 if !matches!(rolled_back, Ok(Ok(()))) {
                     connection.control.driver.abort();
-                } else {
+                } else if let Some(sql) = cleanup_sql {
                     let _ = timeout(
                         METADATA_TIMEOUT,
-                        connection
-                            .control
-                            .client
-                            .batch_execute("DEALLOCATE taube_assistant_check"),
+                        connection.control.client.batch_execute(sql),
                     )
                     .await;
                 }
@@ -156,6 +155,7 @@ impl DatabaseService {
             operation: Some(operation),
             connection: connection.clone(),
             active: true,
+            cleanup_sql: Some("DEALLOCATE taube_assistant_check"),
         };
         let client = &lease.connection.control.client;
         let path = search_path
@@ -402,5 +402,54 @@ impl DatabaseService {
         } else {
             result
         })
+    }
+
+    pub async fn transform_postgis_geometries(
+        &self,
+        geometries: Vec<String>,
+        target_srid: i32,
+    ) -> Result<Vec<Option<String>>, AppError> {
+        if geometries.is_empty() || geometries.len() > 500 {
+            return Err(AppError::message(
+                "Transform between 1 and 500 geometries at a time.",
+            ));
+        }
+        if !(1..=999_999).contains(&target_srid) {
+            return Err(AppError::message("Choose a valid target SRID."));
+        }
+        let total_bytes: usize = geometries.iter().map(String::len).sum();
+        if total_bytes > 2 * 1024 * 1024 || geometries.iter().any(|value| value.contains('\0')) {
+            return Err(AppError::message(
+                "Geometry batch exceeds 2 MiB or contains invalid bytes.",
+            ));
+        }
+        let (operation, connection) = self.begin(Operation::Refresh)?;
+        let connection = connection
+            .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
+        let mut lease = ValidationLease {
+            operation: Some(operation),
+            connection: connection.clone(),
+            active: true,
+            cleanup_sql: None,
+        };
+        let client = &lease.connection.control.client;
+        let transformed = timeout(METADATA_TIMEOUT, async {
+            client
+                .batch_execute(
+                    "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = '8s'; SET LOCAL lock_timeout = '2s'",
+                )
+                .await?;
+            let result =
+                crate::extensions::postgis::transform_geometries(client, &geometries, target_srid)
+                    .await;
+            let rollback = client.batch_execute("ROLLBACK").await;
+            let output = result?;
+            rollback?;
+            Ok::<_, AppError>(output)
+        })
+        .await
+        .map_err(|_| AppError::message("Transforming PostGIS geometries timed out."))?;
+        lease.active = false;
+        transformed
     }
 }

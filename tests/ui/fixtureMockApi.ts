@@ -26,6 +26,7 @@ export interface MockFixtureState {
     schemas: string[];
     searchPath: string[];
     routines: unknown[];
+    extensions?: { name: string; schema: string; version: string; comment?: string }[];
     tables: {
       schema: string;
       name: string;
@@ -483,6 +484,12 @@ export function installTauriMockApi() {
         return undefined;
       }
       if (command === 'export_csv') return true;
+      if (command === 'transform_postgis_geometries') {
+        const geometries = (args?.geometries as string[] | undefined) ?? [];
+        return geometries.map(() => null);
+      }
+      if (command === 'fetch_map_tile')
+        return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
       return undefined;
     },
   };

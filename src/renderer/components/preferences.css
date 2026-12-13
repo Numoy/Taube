@@ -265,3 +265,56 @@
   border-radius: 0;
   background: transparent;
 }
+.extension-plugin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.extension-plugin-card {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--chrome);
+}
+.extension-plugin-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.extension-plugin-card-head strong {
+  color: var(--strong);
+  font-size: 13px;
+}
+.extension-plugin-card-head small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.extension-plugin-card p {
+  margin: 6px 0 10px;
+}
+.extension-capability-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.extension-capability-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--side);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.extension-plugin-settings {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+.extension-plugin-settings p:last-child {
+  margin-bottom: 0;
+}

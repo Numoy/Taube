@@ -97,4 +97,25 @@ describe('incremental catalog', () => {
     await queue.enqueue('one', 'new-target', { mode: 'full' }, later);
     expect(later).toHaveBeenCalledTimes(1);
   });
+
+  it('requests extension schemas during incremental catalog loading and preserves extensions on merge', () => {
+    const withExtensions: SchemaInfo = {
+      ...summary(),
+      extensions: [{ name: 'postgis', schema: 'extensions', version: '3.4.2' }],
+    };
+    const request = catalogForSql('SELECT * FROM customers', withExtensions);
+    expect(request?.mode).toBe('details');
+    if (request?.mode !== 'details') throw new Error('Expected catalog details');
+    expect(request.schemas).toEqual(['public', 'pg_catalog', 'extensions']);
+    const merged = mergeCatalogDetails(withExtensions, {
+      schemas: [],
+      searchPath: [],
+      tables: [],
+      routines: [],
+      catalog: { complete: false, loadedTables: [], loadedSchemas: ['extensions'] },
+    });
+    expect(merged.extensions).toEqual([
+      { name: 'postgis', schema: 'extensions', version: '3.4.2' },
+    ]);
+  });
 });

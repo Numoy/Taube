@@ -3,9 +3,11 @@ import type {
   ResultExportProgress,
   ResultExportRequest,
   ResultExportResult,
+  SchemaInfo,
   StatementResult,
   TransactionStatus,
 } from '../../shared/types';
+import type { ExtensionHostContext } from '../extensions/types';
 import type { EditableStatement, StatementResultPage } from './gridTypes';
 import { ContextMenu, type MenuEntry } from '../components/Menus';
 import { LazyDialog, lazyNamed } from '../components/LazyDialog';
@@ -21,6 +23,8 @@ import type { CellAddress, CellEditor } from './gridTypes';
 
 interface GridDialogsProps {
   statement: StatementResult;
+  schema?: SchemaInfo | null;
+  extensionHost?: ExtensionHostContext;
   editable: EditableStatement | undefined;
   draft: GridDraft;
   allRows: GridDisplayRow[];
@@ -66,6 +70,8 @@ interface GridDialogsProps {
 
 export function GridDialogs({
   statement,
+  schema,
+  extensionHost,
   editable,
   draft,
   allRows,
@@ -121,6 +127,7 @@ export function GridDialogs({
           <GridCellDialog
             column={editable.columns[dialogEditor.column]}
             initial={dialogEditor.initial}
+            extensionHost={extensionHost}
             onClose={() => onCloseCellDialog(dialogEditor)}
             onApply={(value) => {
               const row = allRows.find((row) => row.id === dialogEditor.row);
@@ -167,6 +174,8 @@ export function GridDialogs({
             }
             loaded={resultForRows().rows}
             columns={statement.columns.map((column) => column.name)}
+            statement={statement}
+            schema={schema}
             token={statement.exportToken ?? serverPage?.token}
             allUnavailable={
               locked ||

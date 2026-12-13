@@ -65,6 +65,7 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
         .manage(pg_tools::ToolOperations::default())
         .manage(ProjectWindows::default())
         .manage(updates::Updates::default())
+        .manage(map_tiles::MapTileCache::default())
         .invoke_handler(tauri::generate_handler![
             ipc::assistant::assistant_status,
             ipc::assistant::download_assistant_model,
@@ -118,6 +119,8 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
             ipc::queries::finish_transaction,
             ipc::queries::set_search_path,
             ipc::queries::cancel_query,
+            ipc::queries::transform_postgis_geometries,
+            ipc::queries::fetch_map_tile,
             ipc::queries::close_database_session,
             ipc::queries::database_session_statuses,
             ipc::imports::discover_datagrip,

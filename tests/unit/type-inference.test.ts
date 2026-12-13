@@ -524,4 +524,9 @@ describe('PostgreSQL expression and query type inference', () => {
     expect(expected('SELECT variadic_sum(VARIADIC |) FROM orders o')).toEqual(['integer[]']);
     expect(expected('SELECT variadic_sum(1, |) FROM orders o')).toEqual(['integer']);
   });
+  it('matches schema-qualified PostGIS geometry/geography types across routine arguments', () => {
+    expect(typeCompatibility('public.geometry(Point,4326)', 'geometry')).toBe(3);
+    expect(typeCompatibility('extensions.geography(Polygon,4326)', 'public.geography')).toBe(3);
+    expect(typeCompatibility('public.geometry', 'text')).toBe(-1);
+  });
 });

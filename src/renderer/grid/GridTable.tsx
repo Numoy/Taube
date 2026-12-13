@@ -1,7 +1,8 @@
 import type { MouseEvent, MutableRefObject, RefObject } from 'react';
 import { ArrowDown, ArrowUp, LockKeyhole } from 'lucide-react';
-import type { StatementResult } from '../../shared/types';
+import type { SchemaInfo, StatementResult } from '../../shared/types';
 import { ColumnIcon, PrimaryKeyIcon } from '../components/DatabaseIcons';
+import { findColumnExtension } from '../extensions/registry';
 import {
   gridCellValue,
   gridValueText,
@@ -23,6 +24,7 @@ interface GridTableProps {
   draggingRef: MutableRefObject<boolean>;
   dragMovedRef: MutableRefObject<boolean>;
   statement: StatementResult;
+  schema?: SchemaInfo | null;
   editable: EditableStatement | undefined;
   draft: GridDraft;
   rows: GridDisplayRow[];
@@ -64,6 +66,7 @@ export function GridTable({
   draggingRef,
   dragMovedRef,
   statement,
+  schema,
   editable,
   draft,
   rows,
@@ -99,6 +102,14 @@ export function GridTable({
 }: GridTableProps) {
   const firstRenderedRow = rowSlots.find((slot) => !slot.gap)?.index ?? 0;
   const firstRenderedColumn = visibleColumns[columnSlots.find((slot) => !slot.gap)?.index ?? 0];
+  const columnExtensions = statement.columns.map((column, index) =>
+    findColumnExtension({
+      column,
+      gridColumn: statement.edit?.columns[index],
+      schema,
+      sampleValues: statement.rows.slice(0, 8).map((row) => row[index]),
+    }),
+  );
   return (
     <div className="result-grid editable-grid" ref={viewportRef}>
       <div style={{ minHeight: (rows.length + 1) * rowHeight }}>
@@ -244,7 +255,16 @@ export function GridTable({
                       );
                     const columnIndex = visibleColumns[slot.index];
                     const column = statement.columns[columnIndex];
+                    const columnExtension = columnExtensions[columnIndex];
                     const value = gridCellValue(draft, row, columnIndex, statement.rows);
+                    const cellSummary =
+                      value.kind === 'value' && columnExtension?.formatCellSummary
+                        ? columnExtension.formatCellSummary(value.value, {
+                            column,
+                            gridColumn: statement.edit?.columns[columnIndex],
+                            schema,
+                          })
+                        : null;
                     const editing = editor?.row === row.id && editor.column === columnIndex;
                     const active = cell?.row === row.id && cell.column === columnIndex;
                     const modified =
@@ -290,7 +310,7 @@ export function GridTable({
                             : '',
                           columnSelection === columnIndex ? 'grid-column-selected' : '',
                         ].join(' ')}
-                        title={gridValueText(value)}
+                        title={cellSummary?.title ?? gridValueText(value)}
                         onFocus={() => {
                           if (
                             !internalFocusRef.current &&
@@ -396,7 +416,7 @@ export function GridTable({
                             }}
                           />
                         ) : (
-                          gridValueText(value)
+                          (cellSummary?.label ?? gridValueText(value))
                         )}
                       </td>
                     );

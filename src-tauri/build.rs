@@ -124,6 +124,8 @@ fn main() {
             "transaction_status",
             "finish_transaction",
             "cancel_query",
+            "transform_postgis_geometries",
+            "fetch_map_tile",
             "export_csv",
             "export_result",
             "cancel_result_export",

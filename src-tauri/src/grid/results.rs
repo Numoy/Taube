@@ -75,6 +75,7 @@ pub(super) async fn read_result_with_limit(
                             .map(|column| ResultColumn {
                                 name: column.name().to_owned(),
                                 data_type_id: 0,
+                                data_type: None,
                             })
                             .collect();
                     } else {

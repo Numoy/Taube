@@ -133,6 +133,16 @@ pub struct DatabaseTypeInfo {
     pub values: Vec<String>,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseExtensionInfo {
+    pub name: String,
+    pub schema: String,
+    pub version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SchemaInfo {
@@ -146,6 +156,8 @@ pub struct SchemaInfo {
     pub foreign_keys: Vec<ForeignKeyInfo>,
     #[serde(default)]
     pub types: Vec<DatabaseTypeInfo>,
+    #[serde(default)]
+    pub extensions: Vec<DatabaseExtensionInfo>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -153,6 +165,8 @@ pub struct SchemaInfo {
 pub struct ResultColumn {
     pub name: String,
     pub data_type_id: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_type: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

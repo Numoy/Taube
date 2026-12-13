@@ -1,4 +1,5 @@
 import type { RoutineInfo } from '../../shared/types';
+import { registeredExtensionUnqualifiedTypes } from '../extensions/registry';
 import type { SchemaIndex, SqlToken } from './completionScope';
 
 export interface RoutineArgument {
@@ -156,6 +157,13 @@ export function typeCompatibility(actual: string, expected: string): number {
     to = normalizeSqlType(expected);
   if (!from || !to || polymorphic.has(from) || polymorphic.has(to)) return 0;
   if (from === to) return 3;
+  const unqualifiedFrom = from.includes('.') ? from.slice(from.lastIndexOf('.') + 1) : from;
+  const unqualifiedTo = to.includes('.') ? to.slice(to.lastIndexOf('.') + 1) : to;
+  if (
+    unqualifiedFrom === unqualifiedTo &&
+    registeredExtensionUnqualifiedTypes().has(unqualifiedFrom)
+  )
+    return 3;
   if (from.endsWith('[]') || to.endsWith('[]'))
     return from.endsWith('[]') && to.endsWith('[]')
       ? typeCompatibility(from.slice(0, -2), to.slice(0, -2))

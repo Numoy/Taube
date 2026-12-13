@@ -151,6 +151,7 @@ export function DatabaseExplorer(props: DatabaseExplorerProps) {
       sourceId: row.sourceId,
       objectKind: row.kind,
       objectLabel: row.label,
+      dataType: row.dataType,
       schema: row.schema,
       reference: rowReference(row),
       renameId: row.kind === 'source' ? row.profile?.id : undefined,
@@ -381,6 +382,7 @@ export function DatabaseExplorer(props: DatabaseExplorerProps) {
           hasRefreshObject={!!props.onRefreshObject}
           selectedSource={selectedSource}
           selectedSchema={selectedSchema}
+          schemaInfo={menu.sourceId ? cache[menu.sourceId] : undefined}
           connection={props.connection}
           onClose={() => setMenu(null)}
           onHide={props.onHide}

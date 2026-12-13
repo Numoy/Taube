@@ -56,6 +56,9 @@ export function useGridSessionState({
   const [cell, setCell] = useState<CellAddress | null>(sameStatement ? sameStatement.cell : null);
   const [error, setErrorState] = useState(sameStatement ? sameStatement.error : '');
   const [inspectorOpen, setInspectorOpen] = useState(restored?.inspectorOpen ?? false);
+  const [activeExtensionView, setActiveExtensionView] = useState<string | null>(
+    restored?.activeExtensionView ?? null,
+  );
   const focusFrame = useRef<number | null>(null);
   const selectionAnchor = useRef<string | null>(
     sameStatement ? sameStatement.selectionAnchor : null,
@@ -99,6 +102,7 @@ export function useGridSessionState({
       scrollLeft: 0,
       error,
       inspectorOpen,
+      activeExtensionView,
     };
   });
   useLayoutEffect(
@@ -173,6 +177,8 @@ export function useGridSessionState({
     setError,
     inspectorOpen,
     setInspectorOpen,
+    activeExtensionView,
+    setActiveExtensionView,
     focusFrame,
     selectionAnchor,
     viewportMeta,
