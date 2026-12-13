@@ -132,6 +132,26 @@ fn decode_wkb_header(cursor: &mut WkbCursor<'_>) -> Option<(bool, u32, bool, boo
     Some((le, base_type, has_z, has_m))
 }
 
+fn parse_wkb_parts(
+    cursor: &mut WkbCursor<'_>,
+    le: bool,
+    depth: usize,
+    expected_type: &str,
+) -> Option<Vec<Value>> {
+    let count = cursor.read_u32(le)? as usize;
+    let mut parts = Vec::with_capacity(count.min(1024));
+    for _ in 0..count {
+        let child = parse_wkb_geometry(cursor, depth + 1)?;
+        if let Value::Object(mut obj) = child
+            && obj.get("type").and_then(Value::as_str) == Some(expected_type)
+            && let Some(coords) = obj.remove("coordinates")
+        {
+            parts.push(coords);
+        }
+    }
+    Some(parts)
+}
+
 fn parse_wkb_geometry(cursor: &mut WkbCursor<'_>, depth: usize) -> Option<Value> {
     if depth > MAX_DEPTH {
         return None;
@@ -154,48 +174,18 @@ fn parse_wkb_geometry(cursor: &mut WkbCursor<'_>, depth: usize) -> Option<Value>
             }
             Some(json!({ "type": "Polygon", "coordinates": rings }))
         }
-        4 => {
-            let count = cursor.read_u32(le)? as usize;
-            let mut points = Vec::with_capacity(count.min(1024));
-            for _ in 0..count {
-                let child = parse_wkb_geometry(cursor, depth + 1)?;
-                if let Value::Object(mut obj) = child
-                    && obj.get("type").and_then(Value::as_str) == Some("Point")
-                    && let Some(coords) = obj.remove("coordinates")
-                {
-                    points.push(coords);
-                }
-            }
-            Some(json!({ "type": "MultiPoint", "coordinates": points }))
-        }
-        5 => {
-            let count = cursor.read_u32(le)? as usize;
-            let mut lines = Vec::with_capacity(count.min(1024));
-            for _ in 0..count {
-                let child = parse_wkb_geometry(cursor, depth + 1)?;
-                if let Value::Object(mut obj) = child
-                    && obj.get("type").and_then(Value::as_str) == Some("LineString")
-                    && let Some(coords) = obj.remove("coordinates")
-                {
-                    lines.push(coords);
-                }
-            }
-            Some(json!({ "type": "MultiLineString", "coordinates": lines }))
-        }
-        6 => {
-            let count = cursor.read_u32(le)? as usize;
-            let mut polygons = Vec::with_capacity(count.min(1024));
-            for _ in 0..count {
-                let child = parse_wkb_geometry(cursor, depth + 1)?;
-                if let Value::Object(mut obj) = child
-                    && obj.get("type").and_then(Value::as_str) == Some("Polygon")
-                    && let Some(coords) = obj.remove("coordinates")
-                {
-                    polygons.push(coords);
-                }
-            }
-            Some(json!({ "type": "MultiPolygon", "coordinates": polygons }))
-        }
+        4 => Some(json!({
+            "type": "MultiPoint",
+            "coordinates": parse_wkb_parts(cursor, le, depth, "Point")?
+        })),
+        5 => Some(json!({
+            "type": "MultiLineString",
+            "coordinates": parse_wkb_parts(cursor, le, depth, "LineString")?
+        })),
+        6 => Some(json!({
+            "type": "MultiPolygon",
+            "coordinates": parse_wkb_parts(cursor, le, depth, "Polygon")?
+        })),
         7 => {
             let count = cursor.read_u32(le)? as usize;
             let mut geometries = Vec::with_capacity(count.min(1024));
@@ -602,7 +592,16 @@ pub(crate) async fn transform_geometries(
             "PostGIS is not installed in this database.",
         ));
     };
-    let schema = quote(&row.get::<_, String>(0));
+    transform_geometries_in_schema(client, &row.get::<_, String>(0), geometries, target_srid).await
+}
+
+pub async fn transform_geometries_in_schema(
+    client: &Client,
+    schema_name: &str,
+    geometries: &[String],
+    target_srid: i32,
+) -> Result<Vec<Option<String>>, AppError> {
+    let schema = quote(schema_name);
     let sql = format!(
         "WITH parsed AS (
             SELECT
@@ -675,6 +674,49 @@ mod tests {
                 ]
             })
         );
+
+        let poly = "0103000000010000000400000000000000000000000000000000000000000000000000F03F0000000000000000000000000000F03F000000000000F03F00000000000000000000000000000000";
+        assert_eq!(
+            ewkb_hex_to_geojson(poly).unwrap(),
+            json!({
+                "type": "Polygon",
+                "coordinates": [[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]]]
+            })
+        );
+
+        let point_2d = "010100000000000000000000000000000000000000";
+        let multipoint = format!("010400000002000000{point_2d}{point_4326}");
+        assert_eq!(
+            ewkb_hex_to_geojson(&multipoint).unwrap(),
+            json!({"type": "MultiPoint", "coordinates": [[0.0, 0.0], [-100.0, 32.0]]})
+        );
+
+        let multiline = format!("010500000001000000{line}");
+        assert_eq!(
+            ewkb_hex_to_geojson(&multiline).unwrap(),
+            json!({"type": "MultiLineString", "coordinates": [[[0.0, 0.0], [1.0, 1.0]]]})
+        );
+
+        let multipoly = format!("010600000001000000{poly}");
+        assert_eq!(
+            ewkb_hex_to_geojson(&multipoly).unwrap(),
+            json!({
+                "type": "MultiPolygon",
+                "coordinates": [[[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]]]]
+            })
+        );
+
+        let iso_z = "01E9030000000000000000F03F00000000000000400000000000000840";
+        assert_eq!(
+            ewkb_hex_to_geojson(iso_z).unwrap(),
+            json!({"type": "Point", "coordinates": [1.0, 2.0, 3.0]})
+        );
+
+        let iso_m = "01D1070000000000000000F03F00000000000000400000000000000840";
+        assert_eq!(
+            ewkb_hex_to_geojson(iso_m).unwrap(),
+            json!({"type": "Point", "coordinates": [1.0, 2.0]})
+        );
     }
 
     #[test]
@@ -682,6 +724,8 @@ mod tests {
         assert!(ewkb_hex_to_geojson("").is_none());
         assert!(ewkb_hex_to_geojson("01010000").is_none());
         assert!(ewkb_hex_to_geojson("zzzz").is_none());
+        assert!(ewkb_hex_to_geojson("020100000000000000000000000000000000000000").is_none());
+        assert!(ewkb_hex_to_geojson("016300000000000000000000000000000000000000").is_none());
         assert!(
             ewkb_hex_to_geojson("0101000020E610000000000000000059C0000000000000404000").is_none()
         );
@@ -700,6 +744,26 @@ mod tests {
             json!({"type": "Point", "coordinates": [-122.4194, 37.7749]})
         );
         assert_eq!(
+            wkt_to_geojson("POINT Z (1 2 3)").unwrap(),
+            json!({"type": "Point", "coordinates": [1.0, 2.0, 3.0]})
+        );
+        assert_eq!(
+            wkt_to_geojson("POINT M (1 2 4)").unwrap(),
+            json!({"type": "Point", "coordinates": [1.0, 2.0]})
+        );
+        assert_eq!(
+            wkt_to_geojson("POINT ZM (1 2 3 4)").unwrap(),
+            json!({"type": "Point", "coordinates": [1.0, 2.0, 3.0]})
+        );
+        assert_eq!(
+            wkt_to_geojson("POINT (1 2 3 4)").unwrap(),
+            json!({"type": "Point", "coordinates": [1.0, 2.0, 3.0]})
+        );
+        assert_eq!(
+            wkt_to_geojson("LINESTRING (0 0, 1 1)").unwrap(),
+            json!({"type": "LineString", "coordinates": [[0.0, 0.0], [1.0, 1.0]]})
+        );
+        assert_eq!(
             wkt_to_geojson("POLYGON((0 0, 1 0, 1 1, 0 1, 0 0))").unwrap(),
             json!({"type": "Polygon", "coordinates": [[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [0.0, 0.0]]]})
         );
@@ -707,7 +771,104 @@ mod tests {
             wkt_to_geojson("MULTIPOINT ((10 40), (40 30))").unwrap(),
             json!({"type": "MultiPoint", "coordinates": [[10.0, 40.0], [40.0, 30.0]]})
         );
+        assert_eq!(
+            wkt_to_geojson("MULTIPOINT (10 40, 40 30)").unwrap(),
+            json!({"type": "MultiPoint", "coordinates": [[10.0, 40.0], [40.0, 30.0]]})
+        );
+        assert_eq!(
+            wkt_to_geojson("MULTILINESTRING ((0 0, 1 1), (2 2, 3 3))").unwrap(),
+            json!({"type": "MultiLineString", "coordinates": [[[0.0, 0.0], [1.0, 1.0]], [[2.0, 2.0], [3.0, 3.0]]]})
+        );
+        assert_eq!(
+            wkt_to_geojson("MULTIPOLYGON (((0 0, 1 0, 1 1, 0 0)))").unwrap(),
+            json!({"type": "MultiPolygon", "coordinates": [[[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]]]]})
+        );
+        assert_eq!(
+            wkt_to_geojson("GEOMETRYCOLLECTION (POINT(1 2), LINESTRING(0 0, 1 1))").unwrap(),
+            json!({
+                "type": "GeometryCollection",
+                "geometries": [
+                    {"type": "Point", "coordinates": [1.0, 2.0]},
+                    {"type": "LineString", "coordinates": [[0.0, 0.0], [1.0, 1.0]]}
+                ]
+            })
+        );
         assert_eq!(wkt_to_geojson("POINT EMPTY").unwrap(), Value::Null);
+        assert_eq!(
+            wkt_to_geojson("LINESTRING EMPTY").unwrap(),
+            json!({"type": "LineString", "coordinates": []})
+        );
+        assert_eq!(
+            wkt_to_geojson("POLYGON EMPTY").unwrap(),
+            json!({"type": "Polygon", "coordinates": []})
+        );
+        assert_eq!(
+            wkt_to_geojson("MULTIPOINT EMPTY").unwrap(),
+            json!({"type": "MultiPoint", "coordinates": []})
+        );
+        assert_eq!(
+            wkt_to_geojson("MULTILINESTRING EMPTY").unwrap(),
+            json!({"type": "MultiLineString", "coordinates": []})
+        );
+        assert_eq!(
+            wkt_to_geojson("MULTIPOLYGON EMPTY").unwrap(),
+            json!({"type": "MultiPolygon", "coordinates": []})
+        );
+        assert_eq!(
+            wkt_to_geojson("GEOMETRYCOLLECTION EMPTY").unwrap(),
+            json!({"type": "GeometryCollection", "geometries": []})
+        );
+        assert!(wkt_to_geojson("SRID=abc;POINT(1 2)").is_none());
+        assert!(wkt_to_geojson("UNKNOWN(1 2)").is_none());
+        assert!(wkt_to_geojson("POINT(1 2").is_none());
+        assert!(wkt_to_geojson("MULTIPOINT((1 2)").is_none());
         assert!(wkt_to_geojson("POINT(1 2) trailing").is_none());
+    }
+
+    #[test]
+    fn converts_geojson_and_features_with_duplicate_properties() {
+        let pt = geometry_value_to_geojson(r#"{"type":"Point","coordinates":[1,2]}"#).unwrap();
+        assert_eq!(pt, json!({"type": "Point", "coordinates": [1, 2]}));
+        assert!(geometry_value_to_geojson(r#"{"type":"Unknown"}"#).is_none());
+        assert!(geometry_value_to_geojson("not-geometry").is_none());
+
+        let feat = geojson_feature(
+            &["name".into(), "name".into(), "name".into(), "geom".into()],
+            &[json!("A"), json!("B"), json!("C"), json!("POINT(1 2)")],
+            3,
+        )
+        .unwrap();
+        assert_eq!(
+            feat["geometry"],
+            json!({"type": "Point", "coordinates": [1.0, 2.0]})
+        );
+        assert_eq!(feat["properties"]["name"], json!("A"));
+        assert_eq!(feat["properties"]["name_2"], json!("B"));
+        assert_eq!(feat["properties"]["name_3"], json!("C"));
+
+        let gc = "010700000001000000010100000000000000000000000000000000000000";
+        assert_eq!(
+            ewkb_hex_to_geojson(gc).unwrap(),
+            json!({"type": "GeometryCollection", "geometries": [{"type": "Point", "coordinates": [0.0, 0.0]}]})
+        );
+        assert_eq!(
+            ewkb_hex_to_geojson("0101000000000000000000F87F0000000000000000"),
+            Some(Value::Null)
+        );
+        assert!(ewkb_hex_to_geojson("01010000000000000000").is_none());
+
+        let obj_feat = geojson_feature(
+            &["geom".into()],
+            &[json!({"type": "Point", "coordinates": [3, 4]})],
+            0,
+        )
+        .unwrap();
+        assert_eq!(
+            obj_feat["geometry"],
+            json!({"type": "Point", "coordinates": [3, 4]})
+        );
+
+        let null_feat = geojson_feature(&["geom".into()], &[Value::Null], 0).unwrap();
+        assert_eq!(null_feat["geometry"], Value::Null);
     }
 }

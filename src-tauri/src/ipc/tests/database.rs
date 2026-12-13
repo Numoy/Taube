@@ -128,6 +128,30 @@ fn query_grid_and_transaction_commands_share_the_originating_session() {
         .is_err()
     );
     assert_eq!(call(&editor, "cancel_query", json!({})), false);
+    let transform_err = invoke(
+        &editor,
+        "transform_postgis_geometries",
+        json!({"sessionId": "notes-console", "geometries": ["SRID=3857;POINT(0 0)"], "targetSrid": 4326}),
+    )
+    .unwrap_err();
+    assert!(
+        transform_err["message"]
+            .as_str()
+            .unwrap()
+            .contains("PostGIS")
+    );
+    let tile_err = invoke(
+        &editor,
+        "fetch_map_tile",
+        json!({"provider": "custom", "z": 0, "x": 0, "y": 0}),
+    )
+    .unwrap_err();
+    assert!(
+        tile_err["message"]
+            .as_str()
+            .unwrap()
+            .contains("Unsupported")
+    );
     call(&editor, "disconnect_database", json!({}));
     assert_eq!(persisted(), json!([["changed"], ["second"]]));
 }

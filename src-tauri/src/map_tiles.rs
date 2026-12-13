@@ -140,14 +140,22 @@ impl MapTileCache {
     ) -> Result<String, AppError> {
         let url = tile_url(provider, z, x, y)?;
         let cache_key = format!("{provider}/{z}/{x}/{y}");
+        self.fetch_tile_url(&cache_key, &url).await
+    }
+
+    pub(crate) async fn fetch_tile_url(
+        &self,
+        cache_key: &str,
+        url: &str,
+    ) -> Result<String, AppError> {
         if let Ok(mut store) = self.store.lock()
-            && let Some(cached) = store.get(&cache_key)
+            && let Some(cached) = store.get(cache_key)
         {
             return Ok(cached);
         }
         let response = self
             .client
-            .get(&url)
+            .get(url)
             .send()
             .await
             .map_err(|error| AppError::message(format!("Failed to load map tile: {error}")))?;
@@ -179,7 +187,7 @@ impl MapTileCache {
         })?;
         let data_url = format!("data:{mime};base64,{}", encode_base64(&bytes));
         if let Ok(mut store) = self.store.lock() {
-            store.insert(cache_key, data_url.clone());
+            store.insert(cache_key.to_string(), data_url.clone());
         }
         Ok(data_url)
     }
@@ -229,12 +237,87 @@ mod tests {
     }
 
     #[test]
-    fn lru_cache_hits_and_evicts_oldest() {
+    fn lru_cache_hits_updates_and_evicts_by_count_and_bytes() {
         let mut store = CacheStore::default();
+        store.insert("too-big".into(), "x".repeat(MAX_CACHE_BYTES + 1));
+        assert!(store.get("too-big").is_none());
+
+        store.insert("dup".into(), "first".into());
+        store.insert("dup".into(), "second".into());
+        assert_eq!(store.get("dup").as_deref(), Some("second"));
+
         for index in 0..260 {
             store.insert(format!("k{index}"), format!("v{index}"));
         }
         assert!(store.get("k0").is_none());
         assert_eq!(store.get("k259").as_deref(), Some("v259"));
+    }
+
+    async fn serve_once(status: &str, content_type: &str, body: Vec<u8>) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let status = status.to_string();
+        let content_type = content_type.to_string();
+        tokio::spawn(async move {
+            if let Ok((mut socket, _)) = listener.accept().await {
+                let mut req_buf = [0u8; 512];
+                let _ = socket.read(&mut req_buf).await;
+                let header = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = socket.write_all(header.as_bytes()).await;
+                let _ = socket.write_all(&body).await;
+                let _ = socket.shutdown().await;
+            }
+        });
+        format!("http://{addr}/tile.png")
+    }
+
+    #[tokio::test]
+    async fn fetch_tile_url_caches_valid_tiles_and_rejects_invalid_responses() {
+        let cache = MapTileCache::default();
+        let png = b"\x89PNG\r\n\x1a\npayload".to_vec();
+        let ok_url = serve_once("200 OK", "image/png", png).await;
+        let data_url = cache.fetch_tile_url("test/0/0/0", &ok_url).await.unwrap();
+        assert!(data_url.starts_with("data:image/png;base64,"));
+        let cached = cache
+            .fetch_tile_url("test/0/0/0", "http://127.0.0.1:1/unreachable")
+            .await
+            .unwrap();
+        assert_eq!(cached, data_url);
+
+        let err_url = serve_once("404 Not Found", "text/plain", b"missing".to_vec()).await;
+        assert!(
+            cache
+                .fetch_tile_url("test/0/0/1", &err_url)
+                .await
+                .unwrap_err()
+                .message
+                .contains("404")
+        );
+
+        let big_url = serve_once("200 OK", "image/png", vec![0u8; MAX_TILE_BYTES + 1]).await;
+        assert!(
+            cache
+                .fetch_tile_url("test/0/0/2", &big_url)
+                .await
+                .unwrap_err()
+                .message
+                .contains("512 KiB")
+        );
+
+        let svg_url = serve_once("200 OK", "image/svg+xml", b"<svg/>".to_vec()).await;
+        assert!(
+            cache
+                .fetch_tile_url("test/0/0/3", &svg_url)
+                .await
+                .unwrap_err()
+                .message
+                .contains("PNG, JPEG, or WebP")
+        );
+
+        assert!(cache.fetch_tile("invalid", 0, 0, 0).await.is_err());
     }
 }

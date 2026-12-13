@@ -80,5 +80,34 @@ describe('PostGIS map projection and hit testing', () => {
 
     const [ptX, ptY] = worldToScreen(15, 5, viewport, 600, 400, 'cartesian');
     expect(findHitFeature(features, ptX, ptY, viewport, 600, 400, 'cartesian')?.rowIndex).toBe(2);
+
+    const complex = [
+      makeFeature(3, 'MULTIPOINT((20 5),(22 5))'),
+      makeFeature(4, 'MULTILINESTRING((24 0, 24 10),(26 0, 26 10))'),
+      makeFeature(
+        5,
+        'MULTIPOLYGON(((28 0, 32 0, 32 10, 28 10, 28 0),(29 2, 31 2, 31 4, 29 4, 29 2)))',
+      ),
+      makeFeature(6, 'GEOMETRYCOLLECTION(POINT(35 5), LINESTRING(36 0, 36 10))'),
+    ];
+    const cVp = fitViewportToFeatures(complex, 800, 600, 'cartesian');
+    const [mpX, mpY] = worldToScreen(20, 5, cVp, 800, 600, 'cartesian');
+    expect(findHitFeature(complex, mpX, mpY, cVp, 800, 600, 'cartesian')?.rowIndex).toBe(3);
+    const [mlX, mlY] = worldToScreen(24, 5, cVp, 800, 600, 'cartesian');
+    expect(findHitFeature(complex, mlX, mlY, cVp, 800, 600, 'cartesian')?.rowIndex).toBe(4);
+    const [mpgX, mpgY] = worldToScreen(28.5, 5, cVp, 800, 600, 'cartesian');
+    expect(findHitFeature(complex, mpgX, mpgY, cVp, 800, 600, 'cartesian')?.rowIndex).toBe(5);
+    const [mpgHoleX, mpgHoleY] = worldToScreen(30, 3, cVp, 800, 600, 'cartesian');
+    expect(findHitFeature(complex, mpgHoleX, mpgHoleY, cVp, 800, 600, 'cartesian')).toBeNull();
+    const [gcX, gcY] = worldToScreen(35, 5, cVp, 800, 600, 'cartesian');
+    expect(findHitFeature(complex, gcX, gcY, cVp, 800, 600, 'cartesian')?.rowIndex).toBe(6);
+
+    expect(resolveMapMode([makeFeature(0, 'POINT(10 20)')], 'geography')).toBe('geographic');
+    expect(fitViewportToFeatures([], 600, 400, 'cartesian')).toEqual({
+      centerX: 0,
+      centerY: 0,
+      scale: 1,
+    });
+    expect(fitViewportToFeatures([], 600, 400, 'geographic').centerX).toBe(0.5);
   });
 });

@@ -1,4 +1,5 @@
 import type { Coord, ParsedGeometry } from './geometryTypes';
+import { buildScaleBar } from './metrics';
 import { haversineDistanceMeters } from './metrics';
 
 export type MapMode = 'geographic' | 'mercator' | 'cartesian';
@@ -217,39 +218,13 @@ export function computeScaleBar(
   if (!Number.isFinite(viewport.scale) || viewport.scale <= 0 || width <= 0 || height <= 0) {
     return null;
   }
-  const steps = [1, 2, 5];
   if (mode === 'cartesian') {
-    const unitsPerPx = 1 / viewport.scale;
-    const maxUnits = unitsPerPx * maxWidthPx;
-    if (!Number.isFinite(maxUnits) || maxUnits <= 0) return null;
-    const pow = Math.pow(10, Math.floor(Math.log10(maxUnits)));
-    let chosen = pow;
-    for (const step of steps) {
-      if (step * pow <= maxUnits) chosen = step * pow;
-    }
-    const widthPx = Math.round(chosen / unitsPerPx);
-    if (widthPx < 20) return null;
-    const label =
-      chosen >= 1 ? `${chosen.toLocaleString()} units` : `${Number(chosen.toPrecision(3))} units`;
-    return { widthPx, label };
+    return buildScaleBar(1 / viewport.scale, 'cartesian', maxWidthPx);
   }
-
   const [wx0, wy0] = screenToWorld(width / 2, height / 2, viewport, width, height, mode);
   const [wx1, wy1] = screenToWorld(width / 2 + 1, height / 2, viewport, width, height, mode);
-  const c0 = worldToLonLat(wx0, wy0);
-  const c1 = worldToLonLat(wx1, wy1);
-  const metersPerPx = haversineDistanceMeters(c0, c1);
-  if (!Number.isFinite(metersPerPx) || metersPerPx <= 0) return null;
-  const maxMeters = metersPerPx * maxWidthPx;
-  const pow = Math.pow(10, Math.floor(Math.log10(maxMeters)));
-  let chosen = pow;
-  for (const step of steps) {
-    if (step * pow <= maxMeters) chosen = step * pow;
-  }
-  const widthPx = Math.round(chosen / metersPerPx);
-  if (widthPx < 20) return null;
-  const label = chosen >= 1000 ? `${(chosen / 1000).toLocaleString()} km` : `${chosen} m`;
-  return { widthPx, label };
+  const metersPerPx = haversineDistanceMeters(worldToLonLat(wx0, wy0), worldToLonLat(wx1, wy1));
+  return buildScaleBar(metersPerPx, 'metric', maxWidthPx);
 }
 
 export function tileRangeForViewport(

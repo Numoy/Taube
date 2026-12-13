@@ -653,7 +653,7 @@ fn legacy_schema_cache_remains_readable_without_foreign_keys() {
 
 #[tokio::test]
 async fn catalog_reports_installed_extensions_and_arbitrary_query_column_types() {
-    let (_fixture, service) = PostgresFixture::start().await;
+    let (fixture, service) = PostgresFixture::start().await;
     let summary = service.catalog(CatalogLoadRequest::Summary).await.unwrap();
     assert!(
         summary
@@ -692,5 +692,76 @@ async fn catalog_reports_installed_extensions_and_arbitrary_query_column_types()
         columns[2].data_type.as_deref(),
         Some("timestamp with time zone")
     );
+
+    assert!(
+        service
+            .transform_postgis_geometries(vec![], 4326)
+            .await
+            .is_err()
+    );
+    assert!(
+        service
+            .transform_postgis_geometries(vec!["SRID=4326;POINT(0 0)".into()], 0)
+            .await
+            .is_err()
+    );
+    assert!(
+        service
+            .transform_postgis_geometries(vec!["bad\0byte".into()], 4326)
+            .await
+            .is_err()
+    );
+    assert!(
+        service
+            .transform_postgis_geometries(vec!["SRID=3857;POINT(0 0)".into()], 4326,)
+            .await
+            .is_err()
+    );
+
+    let mut pg_config = tokio_postgres::Config::new();
+    pg_config
+        .host(&fixture.config.host)
+        .port(fixture.config.port)
+        .user(&fixture.config.user)
+        .dbname(&fixture.config.database);
+    let (client, connection) = pg_config.connect(tokio_postgres::NoTls).await.unwrap();
+    let connection_task = tokio::spawn(connection);
+    client
+        .batch_execute(
+            "CREATE SCHEMA postgis_stub;
+             CREATE FUNCTION postgis_stub.st_geomfromewkb(raw bytea) RETURNS text
+             LANGUAGE sql AS $$ SELECT 'wkb:' || pg_catalog.encode(raw, 'hex') $$;
+             CREATE FUNCTION postgis_stub.st_geomfromewkt(raw text) RETURNS text
+             LANGUAGE sql AS $$ SELECT CASE WHEN raw LIKE 'SRID=0;%' THEN 'srid0:' || raw ELSE 'wkt:' || raw END $$;
+             CREATE FUNCTION postgis_stub.st_srid(geom text) RETURNS integer
+             LANGUAGE sql AS $$ SELECT CASE WHEN geom LIKE 'srid0:%' THEN 0 ELSE 3857 END $$;
+             CREATE FUNCTION postgis_stub.st_transform(geom text, target integer) RETURNS text
+             LANGUAGE sql AS $$ SELECT geom || '->' || target::text $$;
+             CREATE FUNCTION postgis_stub.st_asewkb(geom text) RETURNS bytea
+             LANGUAGE sql AS $$ SELECT pg_catalog.convert_to(geom, 'UTF8') $$;",
+        )
+        .await
+        .unwrap();
+    let transformed = taube_lib::extensions::postgis::transform_geometries_in_schema(
+        &client,
+        "postgis_stub",
+        &[
+            "0101000020110F000000000000000000000000000000000000".into(),
+            "SRID=3857;POINT(0 0)".into(),
+            "SRID=0;POINT(0 0)".into(),
+            "not-a-geometry".into(),
+        ],
+        4326,
+    )
+    .await
+    .unwrap();
+    assert_eq!(transformed.len(), 4);
+    assert!(transformed[0].as_deref().is_some());
+    assert!(transformed[1].as_deref().is_some());
+    assert_eq!(transformed[2], None);
+    assert_eq!(transformed[3], None);
+    drop(client);
+    connection_task.abort();
+
     service.disconnect().await.unwrap();
 }

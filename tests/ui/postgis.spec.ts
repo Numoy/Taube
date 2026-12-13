@@ -322,3 +322,177 @@ test('explorer column context menu offers PostGIS SQL helper queries', async ({ 
     'ST_AsGeoJSON(geom)',
   );
 });
+
+test('map and globe views render all geometry types, interact via mouse and keyboard, reproject, and switch basemaps', async ({
+  page,
+}) => {
+  const TINY_PNG =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  await installGridFixture(page);
+  await page.evaluate(
+    ([tinyPng]) => {
+      const host = window as unknown as {
+        __TAURI_INTERNALS__: {
+          invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+        };
+        __exports: ResultExportRequest[];
+      };
+      host.__exports = [];
+      const original = host.__TAURI_INTERNALS__.invoke;
+      host.__TAURI_INTERNALS__.invoke = async (command, args) => {
+        if (command === 'fetch_map_tile') return tinyPng;
+        if (command === 'transform_postgis_geometries') {
+          const geoms = (args?.geometries as string[]) ?? [];
+          return geoms.map(() => 'SRID=4326;POINT(-122.4194 37.7749)');
+        }
+        if (command === 'export_result') {
+          const req = args?.request as ResultExportRequest;
+          host.__exports.push(req);
+          return { path: '/synthetic/multi.geojson', rows: req.rows?.length ?? 0, bytes: 240 };
+        }
+        const result = await original(command, args);
+        if (command !== 'execute_query') return result;
+        const sql = String(args?.sql ?? '');
+        const query = result as QueryResult;
+        if (sql.includes('utm_layer')) {
+          query.statements[0].columns = [
+            { name: 'id', dataTypeId: 23, dataType: 'integer' },
+            { name: 'geom', dataTypeId: 16400, dataType: 'geometry(Point,25833)' },
+          ];
+          query.statements[0].rows = [['1', 'SRID=25833;POINT(391000 5819000)']];
+          query.statements[0].rowCount = 1;
+          query.statements[0].edit = null;
+          return query;
+        }
+        query.statements[0].columns = [
+          { name: 'id', dataTypeId: 23, dataType: 'integer' },
+          { name: 'title', dataTypeId: 25, dataType: 'text' },
+          { name: 'geom', dataTypeId: 16400, dataType: 'geometry(Geometry,4326)' },
+          { name: 'alt_geom', dataTypeId: 16400, dataType: 'geometry(Point,4326)' },
+        ];
+        query.statements[0].rows = [
+          ['1', 'Point', 'SRID=4326;POINT(-122.4 37.7)', 'SRID=4326;POINT(-122.4 37.7)'],
+          [
+            '2',
+            'MultiPoint',
+            'SRID=4326;MULTIPOINT((-122.2 37.8),(-122.1 37.9))',
+            'SRID=4326;POINT(-74.0 40.7)',
+          ],
+          ['3', 'Line', 'SRID=4326;LINESTRING(-122.4 37.7, -122.0 37.8)', null],
+          [
+            '4',
+            'MultiLine',
+            'SRID=4326;MULTILINESTRING((-122.3 37.6,-121.9 37.7),(-121.8 37.8,-121.6 37.9))',
+            null,
+          ],
+          [
+            '5',
+            'Poly',
+            'SRID=4326;POLYGON((-122.5 37.5,-122.0 37.5,-122.0 38.0,-122.5 38.0,-122.5 37.5))',
+            null,
+          ],
+          [
+            '6',
+            'MultiPoly',
+            'SRID=4326;MULTIPOLYGON(((-121.5 37.5,-121.2 37.5,-121.2 37.8,-121.5 37.5)))',
+            null,
+          ],
+          [
+            '7',
+            'Collection',
+            'SRID=4326;GEOMETRYCOLLECTION(POINT(-121.0 37.4),LINESTRING(-121.0 37.3,-120.8 37.4))',
+            null,
+          ],
+        ];
+        query.statements[0].rowCount = 7;
+        query.statements[0].edit = null;
+        return query;
+      };
+    },
+    [TINY_PNG],
+  );
+
+  await connect(page);
+  await editorText(page, 'SELECT id, title, geom, alt_geom FROM public.shapes;');
+  await page.keyboard.press('Meta+Enter');
+
+  await gridCell(page, 0, 2).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy As', exact: true }).hover();
+  await page.getByRole('menuitem', { name: 'EWKT', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Export data', exact: true }).click();
+  const exportDialog = page.getByRole('dialog', { name: 'Export query results' });
+  await exportDialog.getByLabel('Export format', { exact: true }).selectOption('geojson');
+  await exportDialog.getByLabel('Geometry column', { exact: true }).selectOption('3');
+  await exportDialog.getByRole('button', { name: 'Close', exact: true }).click();
+
+  const viewSwitch = page.getByRole('group', { name: 'Result view' });
+  await viewSwitch.getByRole('button', { name: 'Map', exact: true }).click();
+  await page.getByLabel('Spatial column', { exact: true }).selectOption('3');
+  await page.getByLabel('Spatial column', { exact: true }).selectOption('2');
+  await page.getByLabel('Map basemap', { exact: true }).selectOption('osm');
+  await expect(page.getByText('© OpenStreetMap contributors')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  await page.getByRole('button', { name: 'Fit map to features', exact: true }).click();
+  await page.getByRole('button', { name: 'Zoom to selected feature', exact: true }).click();
+
+  const selectedBar = page.getByRole('region', { name: 'Selected feature' });
+  await selectedBar.getByRole('button', { name: 'Zoom', exact: true }).click();
+  await selectedBar.getByRole('button', { name: 'Copy WKT', exact: true }).click();
+  await selectedBar.getByRole('button', { name: 'Copy GeoJSON', exact: true }).click();
+
+  const mapCanvas = page.getByLabel('Spatial geometry canvas').first();
+  const mapBox = (await mapCanvas.boundingBox())!;
+  await mapCanvas.focus();
+  await page.keyboard.press('+');
+  await page.keyboard.press('-');
+  await page.keyboard.press('0');
+  await page.mouse.move(mapBox.x + mapBox.width / 2, mapBox.y + mapBox.height / 2);
+  await page.mouse.wheel(0, -120);
+  await page.mouse.down();
+  await page.mouse.move(mapBox.x + mapBox.width / 2 + 24, mapBox.y + mapBox.height / 2 + 16);
+  await page.mouse.up();
+  await page.mouse.dblclick(mapBox.x + mapBox.width / 2, mapBox.y + mapBox.height / 2);
+
+  await page
+    .getByRole('group', { name: 'Map projection' })
+    .getByRole('button', { name: '3D Globe', exact: true })
+    .click();
+  const globeCanvas = page.getByLabel('Spatial globe canvas').first();
+  const globeBox = (await globeCanvas.boundingBox())!;
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  await page.getByRole('button', { name: 'Zoom to selected feature', exact: true }).click();
+  await globeCanvas.focus();
+  await page.keyboard.press('+');
+  await page.keyboard.press('-');
+  await page.keyboard.press('0');
+  await page.mouse.move(globeBox.x + globeBox.width / 2, globeBox.y + globeBox.height / 2);
+  await page.mouse.wheel(0, -120);
+  await page.mouse.down();
+  await page.mouse.move(
+    globeBox.x + globeBox.width / 2 + 30,
+    globeBox.y + globeBox.height / 2 + 20,
+  );
+  await page.mouse.up();
+  await page.mouse.dblclick(globeBox.x + globeBox.width / 2, globeBox.y + globeBox.height / 2);
+
+  await page.getByRole('button', { name: 'Switch to light theme', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page
+    .getByRole('group', { name: 'Map projection' })
+    .getByRole('button', { name: '2D Map', exact: true })
+    .click();
+  await page.getByLabel('Map basemap', { exact: true }).selectOption('offline');
+
+  await editorText(page, 'SELECT id, geom FROM public.utm_layer;');
+  await page.keyboard.press('Meta+Enter');
+  await viewSwitch.getByRole('button', { name: 'Map', exact: true }).click();
+  await expect(page.getByText('1 plotted · Cartesian plane')).toBeVisible();
+  await page.getByRole('button', { name: 'Reproject to WGS84', exact: true }).click();
+  await expect(page.getByText('1 plotted · WGS84 (reprojected)')).toBeVisible();
+  await page.getByRole('button', { name: 'Native SRID', exact: true }).click();
+  await expect(page.getByText('1 plotted · Cartesian plane')).toBeVisible();
+});

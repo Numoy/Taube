@@ -113,15 +113,129 @@ describe('PostGIS codec', () => {
     expect(
       parsePostgisValue('GEOMETRYCOLLECTION(POINT(1 2), LINESTRING(0 0, 1 1))')?.geometry.type,
     ).toBe('GeometryCollection');
+
+    const roundTrips = [
+      'SRID=4326;POINT Z (1 2 3)',
+      'POINT M (1 2 4)',
+      'POINT ZM (1 2 3 4)',
+      'LINESTRING Z (0 0 1, 2 2 3)',
+      'POLYGON((0 0, 4 0, 4 4, 0 4, 0 0),(1 1, 1 2, 2 2, 2 1, 1 1))',
+      'MULTIPOINT((0 0),(1 1))',
+      'MULTIPOINT(0 0, 1 1)',
+      'MULTILINESTRING((0 0, 1 1),(2 2, 3 3))',
+      'MULTIPOLYGON(((0 0, 2 0, 2 2, 0 2, 0 0)),((3 3, 5 3, 5 5, 3 5, 3 3)))',
+      'GEOMETRYCOLLECTION(POINT(1 2),POLYGON((0 0,1 0,1 1,0 0)))',
+      'POINT EMPTY',
+      'LINESTRING EMPTY',
+      'POLYGON EMPTY',
+      'MULTIPOINT EMPTY',
+      'MULTILINESTRING EMPTY',
+      'MULTIPOLYGON EMPTY',
+      'GEOMETRYCOLLECTION EMPTY',
+    ];
+    for (const sample of roundTrips) {
+      const parsed = parseWkt(sample);
+      const ewkb = encodeEwkbHex(parsed);
+      const decoded = parseEwkbHex(ewkb)!;
+      expect(decoded.type).toBe(parsed.type);
+      expect(decoded.empty).toBe(parsed.empty);
+      const gj = geometryToGeoJson(parsed);
+      expect(gj === null || typeof gj.type === 'string').toBe(true);
+      if (gj) {
+        expect(parseGeoJsonInput(JSON.stringify(gj)).type).toBe(parsed.type);
+      }
+      expect(formatGeometrySummary(parsed).length).toBeGreaterThan(0);
+    }
+
+    expect(
+      parseGeoJsonInput(
+        JSON.stringify({
+          type: 'FeatureCollection',
+          features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [1, 2] } }],
+        }),
+      ).type,
+    ).toBe('Point');
+
+    for (const badJson of [
+      '[]',
+      '{"type":"Feature","geometry":null}',
+      '{"type":"FeatureCollection","features":[]}',
+      '{"type":"FeatureCollection","features":[{}]}',
+      '{"type":"FeatureCollection","features":[{"type":"Feature","geometry":null}]}',
+      '{"type":"Unknown"}',
+      '{"type":"Point","coordinates":[1]}',
+      '{"type":"LineString","coordinates":[[1,2]]}',
+      '{"type":"Polygon","coordinates":[[[0,0],[1,0]]]}',
+      '{"type":"MultiPoint","coordinates":"bad"}',
+      '{"type":"MultiLineString","coordinates":"bad"}',
+      '{"type":"MultiPolygon","coordinates":[123]}',
+      '{"type":"GeometryCollection","geometries":[123]}',
+    ]) {
+      expect(() => parseGeoJsonInput(badJson)).toThrow();
+    }
+
+    for (const badWkt of [
+      '',
+      'SRID=abc;POINT(1 2)',
+      'SRID=-1;POINT(1 2)',
+      'POINT(1)',
+      'POINT(1 2) extra',
+      'LINESTRING(1 2)',
+      'POLYGON((0 0, 1 0, 1 1))',
+      'MULTIPOINT((1 2)',
+      'GEOMETRYCOLLECTION(POINT(1 2)',
+      `${'GEOMETRYCOLLECTION('.repeat(18)}POINT(0 0)${')'.repeat(18)}`,
+    ]) {
+      expect(() => parseWkt(badWkt)).toThrow();
+    }
+    expect(parseWkt('POINT(1 2 3 4)')).toMatchObject({ coordinates: [1, 2, 3, 4] });
+    expect(formatGeometrySummary(parseWkt('GEOMETRYCOLLECTION(POINT EMPTY)'))).toBe(
+      'GEOMETRYCOLLECTION (1 items)',
+    );
+    expect(formatGeometrySummary(parseWkt('POINT EMPTY'))).toBe('POINT EMPTY');
+
+    expect(parseEwkbHex('0101000000')).toBeNull();
+    expect(parseEwkbHex('zz')).toBeNull();
+    expect(parseEwkbHex('020100000000000000000000000000000000000000')).toBeNull();
+    expect(parseEwkbHex('016300000000000000000000000000000000000000')).toBeNull();
+    expect(parseEwkbHex('01E9030000000000000000F03F00000000000000400000000000000840')?.hasZ).toBe(
+      true,
+    );
+    expect(parseEwkbHex('01D1070000000000000000F03F00000000000000400000000000000840')?.hasM).toBe(
+      true,
+    );
+    expect(
+      parseEwkbHex('01B90B0000000000000000F03F000000000000004000000000000008400000000000001040')
+        ?.hasM,
+    ).toBe(true);
+    expect(formatPostgisCopy('invalid', 'wkt')).toBeNull();
+    expect(formatPostgisCopy(POINT_4326_EWKB, 'ewkb')).toBe(POINT_4326_EWKB);
+    expect(formatPostgisCopy('SRID=4326;POINT(-100 32)', 'ewkb')?.toUpperCase()).toBe(
+      POINT_4326_EWKB,
+    );
   });
 
   it('validates and normalizes spatial cell inputs against column constraints', () => {
     const pointCol = col('geometry(Point,4326)');
     expect(validatePostgisValue('POINT(-122.4 37.7)', pointCol)).toBeNull();
+    expect(validatePostgisValue('SRID=3857;POINT(0 0)', pointCol)).toBeNull();
+    expect(validatePostgisValue('POINT(1 2)', col('geometry(PointZ,4326)'))).toContain(
+      'requires Z',
+    );
+    expect(validatePostgisValue('POINT(1 2)', col('geometry(PointM,4326)'))).toContain(
+      'requires M',
+    );
     expect(validatePostgisValue('POLYGON((0 0, 1 0, 1 1, 0 0))', pointCol)).toContain(
       'expects Point',
     );
+    expect(validatePostgisValue('0101000000', pointCol)).toContain('Expected geometry keyword');
+    expect(validatePostgisValue('{"type":1}', pointCol)).toContain('GeoJSON');
     expect(validatePostgisValue('NOT_A_GEOM', pointCol)).toContain('Unsupported WKT geometry type');
+    expect(validatePostgisValue('   ', pointCol)).toBe(
+      'Enter a WKT, EWKT, GeoJSON, or EWKB geometry.',
+    );
+    expect(parsePostgisValue('')).toBeNull();
+    expect(parsePostgisValue('bad')).toBeNull();
 
     expect(normalizePostgisInput('POINT(-122.4 37.7)', pointCol)).toBe(
       'SRID=4326;POINT(-122.4 37.7)',
@@ -133,5 +247,6 @@ describe('PostGIS codec', () => {
       ),
     ).toBe('SRID=4326;POINT(-122.4 37.7)');
     expect(normalizePostgisInput(POINT_4326_EWKB, pointCol)).toBe(POINT_4326_EWKB);
+    expect(normalizePostgisInput('POINT(1 2)', col('geometry'))).toBe('POINT(1 2)');
   });
 });

@@ -119,5 +119,66 @@ describe('PostGIS 3D orthographic globe and offline world atlas', () => {
     expect(scale).not.toBeNull();
     expect(scale!.widthPx).toBeGreaterThanOrEqual(20);
     expect(scale!.label).toMatch(/\d+ (m|km)/);
+    expect(computeGlobeScaleBar({ centerLon: 0, centerLat: 0, radius: 0 })).toBeNull();
+
+    const rich = [
+      makeFeature(0, 'SRID=4326;MULTIPOINT((-128 37),(-129 38))'),
+      makeFeature(1, 'SRID=4326;MULTILINESTRING((-122 44,-119 44),(-122 45,-119 45))'),
+      makeFeature(
+        2,
+        'SRID=4326;POLYGON((-125 32,-115 32,-115 42,-125 42,-125 32),(-121 35,-119 35,-119 37,-121 37,-121 35))',
+      ),
+      makeFeature(3, 'SRID=4326;MULTIPOLYGON(((-112 32,-108 32,-108 36,-112 36,-112 32)))'),
+      makeFeature(4, 'SRID=4326;GEOMETRYCOLLECTION(POINT(-105 39),LINESTRING(-104 38,-102 39))'),
+    ];
+    const rVp = fitGlobeToFeatures(rich, 800, 600, 'geographic');
+    const mpPos = projectOrthographic(-128, 37, rVp, 800, 600);
+    expect(
+      findHitFeatureOnGlobe(rich, mpPos.x, mpPos.y, rVp, 800, 600, 'geographic')?.rowIndex,
+    ).toBe(0);
+    const mlPos = projectOrthographic(-120.5, 44, rVp, 800, 600);
+    expect(
+      findHitFeatureOnGlobe(rich, mlPos.x, mlPos.y, rVp, 800, 600, 'geographic')?.rowIndex,
+    ).toBe(1);
+    const polyIn = projectOrthographic(-117, 34, rVp, 800, 600);
+    expect(
+      findHitFeatureOnGlobe(rich, polyIn.x, polyIn.y, rVp, 800, 600, 'geographic')?.rowIndex,
+    ).toBe(2);
+    const polyHole = projectOrthographic(-120, 36, rVp, 800, 600);
+    expect(
+      findHitFeatureOnGlobe(rich, polyHole.x, polyHole.y, rVp, 800, 600, 'geographic'),
+    ).toBeNull();
+    const mpolyIn = projectOrthographic(-110, 34, rVp, 800, 600);
+    expect(
+      findHitFeatureOnGlobe(rich, mpolyIn.x, mpolyIn.y, rVp, 800, 600, 'geographic')?.rowIndex,
+    ).toBe(3);
+    const gcPos = projectOrthographic(-105, 39, rVp, 800, 600);
+    expect(
+      findHitFeatureOnGlobe(rich, gcPos.x, gcPos.y, rVp, 800, 600, 'geographic')?.rowIndex,
+    ).toBe(4);
+    expect(fitGlobeToFeatures([], 800, 600, 'geographic').radius).toBeGreaterThan(100);
+    const wrappedLine = clipPolylineToHemisphere(
+      [
+        [0, 0],
+        [170, 0],
+        [0, 10],
+      ],
+      0,
+      0,
+    );
+    expect(wrappedLine.length).toBeGreaterThanOrEqual(2);
+    const fullBack = clipPolygonToHemisphere(
+      [
+        [-80, -80],
+        [80, -80],
+        [80, 80],
+        [-80, 80],
+        [-80, -80],
+      ],
+      { centerLon: 0, centerLat: 0, radius: 220 },
+      800,
+      600,
+    );
+    expect(fullBack.length).toBeGreaterThan(10);
   });
 });

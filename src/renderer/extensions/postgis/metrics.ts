@@ -234,3 +234,27 @@ export function formatBbox(bbox: [number, number, number, number] | null): strin
   const fmt = (n: number) => Number(n.toFixed(4)).toString();
   return `[${fmt(bbox[0])}, ${fmt(bbox[1])}, ${fmt(bbox[2])}, ${fmt(bbox[3])}]`;
 }
+
+export function buildScaleBar(
+  unitsPerPx: number,
+  unit: 'metric' | 'cartesian',
+  maxWidthPx = 96,
+): { widthPx: number; label: string } | null {
+  if (!Number.isFinite(unitsPerPx) || unitsPerPx <= 0) return null;
+  const maxUnits = unitsPerPx * maxWidthPx;
+  if (!Number.isFinite(maxUnits) || maxUnits <= 0) return null;
+  const pow = Math.pow(10, Math.floor(Math.log10(maxUnits)));
+  let chosen = pow;
+  for (const step of [1, 2, 5]) {
+    if (step * pow <= maxUnits) chosen = step * pow;
+  }
+  const widthPx = Math.round(chosen / unitsPerPx);
+  if (widthPx < 20) return null;
+  if (unit === 'cartesian') {
+    const label =
+      chosen >= 1 ? `${chosen.toLocaleString()} units` : `${Number(chosen.toPrecision(3))} units`;
+    return { widthPx, label };
+  }
+  const label = chosen >= 1000 ? `${(chosen / 1000).toLocaleString()} km` : `${chosen} m`;
+  return { widthPx, label };
+}

@@ -132,6 +132,24 @@ function readWkbHeader(cursor: BinaryCursor): {
   return { le, baseType, hasZ, hasM, srid };
 }
 
+function parseWkbTypedParts(
+  cursor: BinaryCursor,
+  depth: number,
+  srid: number | null,
+  le: boolean,
+  expectedType: 'Point' | 'LineString' | 'Polygon',
+): ParsedGeometry[] | null {
+  const count = cursor.readUint32(le);
+  if (count === null || count > MAX_COORDS) return null;
+  const parts: ParsedGeometry[] = [];
+  for (let i = 0; i < count; i++) {
+    const child = parseWkbGeometry(cursor, depth + 1, srid);
+    if (!child || child.type !== expectedType) return null;
+    parts.push(child);
+  }
+  return parts;
+}
+
 function parseWkbGeometry(
   cursor: BinaryCursor,
   depth: number,
@@ -192,14 +210,12 @@ function parseWkbGeometry(
       };
     }
     case 4: {
-      const count = cursor.readUint32(le);
-      if (count === null || count > MAX_COORDS) return null;
+      const parts = parseWkbTypedParts(cursor, depth, srid, le, 'Point');
+      if (!parts) return null;
       const points: Coord[] = [];
       let bbox: [number, number, number, number] | null = null;
-      for (let i = 0; i < count; i++) {
-        const child = parseWkbGeometry(cursor, depth + 1, srid);
-        if (!child || child.type !== 'Point') return null;
-        if (!child.empty) {
+      for (const child of parts) {
+        if (child.type === 'Point' && !child.empty) {
           points.push(child.coordinates);
           bbox = mergeBbox(bbox, child.bbox);
         }
@@ -215,14 +231,12 @@ function parseWkbGeometry(
       };
     }
     case 5: {
-      const count = cursor.readUint32(le);
-      if (count === null || count > MAX_COORDS) return null;
+      const parts = parseWkbTypedParts(cursor, depth, srid, le, 'LineString');
+      if (!parts) return null;
       const lines: Coord[][] = [];
       let bbox: [number, number, number, number] | null = null;
-      for (let i = 0; i < count; i++) {
-        const child = parseWkbGeometry(cursor, depth + 1, srid);
-        if (!child || child.type !== 'LineString') return null;
-        if (!child.empty) {
+      for (const child of parts) {
+        if (child.type === 'LineString' && !child.empty) {
           lines.push(child.coordinates);
           bbox = mergeBbox(bbox, child.bbox);
         }
@@ -238,14 +252,12 @@ function parseWkbGeometry(
       };
     }
     case 6: {
-      const count = cursor.readUint32(le);
-      if (count === null || count > MAX_COORDS) return null;
+      const parts = parseWkbTypedParts(cursor, depth, srid, le, 'Polygon');
+      if (!parts) return null;
       const polygons: Coord[][][] = [];
       let bbox: [number, number, number, number] | null = null;
-      for (let i = 0; i < count; i++) {
-        const child = parseWkbGeometry(cursor, depth + 1, srid);
-        if (!child || child.type !== 'Polygon') return null;
-        if (!child.empty) {
+      for (const child of parts) {
+        if (child.type === 'Polygon' && !child.empty) {
           polygons.push(child.coordinates);
           bbox = mergeBbox(bbox, child.bbox);
         }

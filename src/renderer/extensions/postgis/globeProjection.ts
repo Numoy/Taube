@@ -1,5 +1,6 @@
 import type { Coord, ParsedGeometry } from './geometryTypes';
 import type { MapFeature, MapMode } from './mapProjection';
+import { buildScaleBar } from './metrics';
 import type { LonLatRing } from './worldAtlas';
 
 export interface GlobeViewport {
@@ -181,6 +182,20 @@ function subdivideCameraRing(
   return camPts;
 }
 
+function horizonGeoPoint(
+  prevCam: readonly [number, number, number],
+  nextCam: readonly [number, number, number],
+  centerLon: number,
+  centerLat: number,
+): [number, number] {
+  const h = interpolateHorizonPoint(prevCam, nextCam);
+  const lambda0 = centerLon * DEG2RAD;
+  const phi0 = centerLat * DEG2RAD;
+  const phi = Math.asin(Math.max(-1, Math.min(1, h[1] * Math.cos(phi0))));
+  const lambda = lambda0 + Math.atan2(h[0], -h[1] * Math.sin(phi0));
+  return [normalizeLon(lambda * RAD2DEG), phi * RAD2DEG];
+}
+
 export function clipPolylineToHemisphere(
   coords: ReadonlyArray<readonly [number, number]>,
   centerLon: number,
@@ -205,21 +220,11 @@ export function clipPolylineToHemisphere(
     if (prevCam[2] >= 0 && nextCam[2] >= 0) {
       current.push(nextLonLat);
     } else if (prevCam[2] >= 0 && nextCam[2] < 0) {
-      const h = interpolateHorizonPoint(prevCam, nextCam);
-      const lambda0 = centerLon * DEG2RAD;
-      const phi0 = centerLat * DEG2RAD;
-      const phi = Math.asin(Math.max(-1, Math.min(1, h[1] * Math.cos(phi0))));
-      const lambda = lambda0 + Math.atan2(h[0], -h[1] * Math.sin(phi0));
-      current.push([normalizeLon(lambda * RAD2DEG), phi * RAD2DEG]);
+      current.push(horizonGeoPoint(prevCam, nextCam, centerLon, centerLat));
       if (current.length >= 2) chains.push(current);
       current = [];
     } else if (prevCam[2] < 0 && nextCam[2] >= 0) {
-      const h = interpolateHorizonPoint(prevCam, nextCam);
-      const lambda0 = centerLon * DEG2RAD;
-      const phi0 = centerLat * DEG2RAD;
-      const phi = Math.asin(Math.max(-1, Math.min(1, h[1] * Math.cos(phi0))));
-      const lambda = lambda0 + Math.atan2(h[0], -h[1] * Math.sin(phi0));
-      current = [[normalizeLon(lambda * RAD2DEG), phi * RAD2DEG], nextLonLat];
+      current = [horizonGeoPoint(prevCam, nextCam, centerLon, centerLat), nextLonLat];
     }
     prevCam = nextCam;
   }
@@ -628,16 +633,5 @@ export function computeGlobeScaleBar(
   maxWidthPx = 96,
 ): { widthPx: number; label: string } | null {
   if (!Number.isFinite(viewport.radius) || viewport.radius <= 0) return null;
-  const metersPerPx = EARTH_RADIUS_M / viewport.radius;
-  const maxMeters = metersPerPx * maxWidthPx;
-  if (!Number.isFinite(maxMeters) || maxMeters <= 0) return null;
-  const pow = Math.pow(10, Math.floor(Math.log10(maxMeters)));
-  let chosen = pow;
-  for (const step of [1, 2, 5]) {
-    if (step * pow <= maxMeters) chosen = step * pow;
-  }
-  const widthPx = Math.round(chosen / metersPerPx);
-  if (widthPx < 20) return null;
-  const label = chosen >= 1000 ? `${(chosen / 1000).toLocaleString()} km` : `${chosen} m`;
-  return { widthPx, label };
+  return buildScaleBar(EARTH_RADIUS_M / viewport.radius, 'metric', maxWidthPx);
 }

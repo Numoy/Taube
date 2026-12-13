@@ -530,4 +530,24 @@ mod tests {
             assert!(read_query(sql).is_some(), "{sql}");
         }
     }
+
+    #[tokio::test]
+    async fn geojson_export_reports_extension_and_rejects_out_of_range_geometry_column() {
+        let request = ResultExportRequest {
+            export_id: "export-1".into(),
+            format: ExportFormat::Geojson,
+            scope: ExportScope::All,
+            token: Some("tok".into()),
+            columns: None,
+            rows: None,
+            geometry_column: Some(3),
+        };
+        assert_eq!(request.extension(), "geojson");
+        let temp = tempfile::tempdir().unwrap();
+        let err = ExportFile::create(&temp.path().join("out.geojson"), &request, &["id".into()])
+            .await
+            .err()
+            .unwrap();
+        assert!(err.message.contains("geometry column"));
+    }
 }
