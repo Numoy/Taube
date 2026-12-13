@@ -513,8 +513,12 @@ mod tests {
     }
 
     fn hashed_entry(marker: &str, host: &str, key_openssh: &str) -> String {
-        let salt = b"saltbytes-salt01";
-        let mut mac = Hmac::<Sha1>::new_from_slice(salt).unwrap();
+        let salt = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+            .to_le_bytes();
+        let mut mac = Hmac::<Sha1>::new_from_slice(&salt).unwrap();
         mac.update(host.to_ascii_lowercase().as_bytes());
         let digest = mac.finalize().into_bytes();
         let prefix = if marker.is_empty() {
@@ -524,7 +528,7 @@ mod tests {
         };
         format!(
             "{prefix}|1|{}|{} {key_openssh}",
-            base64_encode(salt),
+            base64_encode(&salt),
             base64_encode(&digest)
         )
     }
