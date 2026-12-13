@@ -74,6 +74,7 @@ export function mergeCatalogDetails(current: SchemaInfo, details: SchemaInfo): S
       ),
       ...(details.foreignKeys ?? []),
     ],
+    extensions: details.extensions?.length ? details.extensions : (current.extensions ?? []),
     catalog: {
       complete: current.catalog?.complete ?? true,
       loadedTables: [...new Set([...(current.catalog?.loadedTables ?? []), ...updated])],
@@ -92,7 +93,12 @@ export function catalogForSql(text: string, schema: SchemaInfo): CatalogLoadRequ
       (scope) => scope.relations.flatMap((relation) => (relation.table ? [relation.table] : [])),
     ),
   );
-  return missingCatalogDetails(schema, tables, [...schema.searchPath, 'pg_catalog']);
+  const extensionSchemas = (schema.extensions ?? []).map((extension) => extension.schema);
+  return missingCatalogDetails(schema, tables, [
+    ...schema.searchPath,
+    'pg_catalog',
+    ...extensionSchemas,
+  ]);
 }
 
 export class CatalogRequestQueue {

@@ -264,6 +264,7 @@ async fn reload_inner(
     refreshed.rows = statement.rows.clone();
     for (column, attribute) in statement.columns.iter_mut().zip(&snapshot.attributes) {
         column.data_type_id = attribute.type_oid;
+        column.data_type = Some(attribute.column.data_type.clone());
     }
     statement.edit = Some(refreshed.descriptor.clone());
     Ok((result, refreshed))

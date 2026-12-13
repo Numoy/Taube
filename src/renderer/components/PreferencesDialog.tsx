@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Keyboard, Settings2, Sparkles, X } from 'lucide-react';
+import { Keyboard, Puzzle, Settings2, Sparkles, X } from 'lucide-react';
 import type { CompletionLearningStore } from '../editor/completionLearning';
+import { registeredExtensions } from '../extensions/registry';
 import type { Preferences } from './preferences';
 import { useDialogFocus } from './useDialogFocus';
 import './preferences.css';
@@ -22,7 +23,9 @@ export function PreferencesDialog({
   onClose,
 }: Props) {
   const dialog = useDialogFocus<HTMLDivElement>(true, { onEscape: onClose });
-  const [section, setSection] = useState<'workspace' | 'completion' | 'shortcuts'>('workspace');
+  const [section, setSection] = useState<'workspace' | 'completion' | 'extensions' | 'shortcuts'>(
+    'workspace',
+  );
   const [fontSizeDraft, setFontSizeDraft] = useState<string | null>(null);
   function changeFontSize(text: string) {
     setFontSizeDraft(text);
@@ -55,6 +58,7 @@ export function PreferencesDialog({
               [
                 { id: 'workspace', label: 'Workspace', icon: Settings2 },
                 { id: 'completion', label: 'SQL completion', icon: Sparkles },
+                { id: 'extensions', label: 'Extensions', icon: Puzzle },
                 { id: 'shortcuts', label: 'Keyboard shortcuts', icon: Keyboard },
               ] as const
             ).map((item) => (
@@ -201,6 +205,46 @@ export function PreferencesDialog({
                     Retry loading
                   </button>
                 )}
+              </>
+            )}
+            {section === 'extensions' && (
+              <>
+                <h3>PostgreSQL extensions</h3>
+                <p>
+                  Built-in extension plugins enhance grid previews, cell editors, exports, and SQL
+                  completions automatically when matching database extensions or columns are
+                  detected.
+                </p>
+                <div className="extension-plugin-list">
+                  {registeredExtensions.map((plugin) => (
+                    <article key={plugin.id} className="extension-plugin-card">
+                      <div className="extension-plugin-card-head">
+                        <strong>{plugin.label}</strong>
+                        <small>{plugin.pgExtensionNames.join(', ')}</small>
+                      </div>
+                      <p>{plugin.description}</p>
+                      {!!plugin.capabilities?.length && (
+                        <div className="extension-capability-list">
+                          {plugin.capabilities.map((capability) => (
+                            <span key={capability} className="extension-capability-badge">
+                              {capability}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {plugin.SettingsSection && (
+                        <div className="extension-plugin-settings">
+                          <plugin.SettingsSection
+                            host={{
+                              preferences,
+                              updatePreferences: onChange,
+                            }}
+                          />
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
               </>
             )}
             {section === 'shortcuts' && (

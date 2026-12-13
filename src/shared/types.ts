@@ -119,6 +119,12 @@ export interface DatabaseTypeInfo {
   kind: string;
   values: string[];
 }
+export interface DatabaseExtensionInfo {
+  name: string;
+  schema: string;
+  version: string;
+  comment?: string;
+}
 export type CatalogLoadRequest =
   | { mode: 'summary' }
   | { mode: 'full' }
@@ -137,10 +143,12 @@ export interface SchemaInfo {
   routines: RoutineInfo[];
   foreignKeys?: ForeignKeyInfo[];
   types?: DatabaseTypeInfo[];
+  extensions?: DatabaseExtensionInfo[];
 }
 export interface ResultColumn {
   name: string;
   dataTypeId: number;
+  dataType?: string;
 }
 export interface GridColumn {
   name: string;
@@ -200,11 +208,12 @@ export interface GridRestoreFilter extends Omit<GridFilter, 'column'> {
 }
 export interface ResultExportRequest {
   exportId: string;
-  format: 'csv' | 'json';
+  format: 'csv' | 'json' | 'geojson';
   scope: 'selected' | 'loaded' | 'all';
   token?: string;
   columns?: string[];
   rows?: unknown[][];
+  geometryColumn?: number;
 }
 export interface ResultExportProgress {
   exportId: string;
@@ -563,6 +572,11 @@ export interface TaubeApi {
   transactionStatus(): Promise<Reply<TransactionStatus>>;
   finishTransaction(commit: boolean): Promise<Reply<TransactionStatus>>;
   cancel(): Promise<Reply<boolean>>;
+  transformPostgisGeometries(
+    geometries: string[],
+    targetSrid: number,
+  ): Promise<Reply<(string | null)[]>>;
+  fetchMapTile(provider: string, z: number, x: number, y: number): Promise<Reply<string>>;
   chooseSshKey(): Promise<Reply<string | null>>;
   backupDatabase(
     requestId: string,

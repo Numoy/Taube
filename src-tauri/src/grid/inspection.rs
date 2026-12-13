@@ -124,8 +124,11 @@ pub(crate) async fn inspect(
             Some("The result does not have unique primary-key identities.".into());
         return Ok(None);
     }
-    for (column, prepared) in result.columns.iter_mut().zip(columns) {
+    for (column, (prepared, attribute)) in
+        result.columns.iter_mut().zip(columns.iter().zip(&aligned))
+    {
         column.data_type_id = prepared.type_().oid();
+        column.data_type = Some(attribute.column.data_type.clone());
     }
     let result_id = token()?;
     let descriptor = GridDescriptor {
@@ -277,4 +280,76 @@ pub(super) fn unique_rows(attributes: &[Attribute], rows: &[Vec<Value>]) -> bool
             .collect();
         keys.is_some_and(|keys| seen.insert(keys))
     })
+}
+
+pub(crate) async fn describe_result_columns(
+    client: &Client,
+    sql: &str,
+    result: &mut StatementResult,
+) -> Result<(), AppError> {
+    if result.columns.is_empty() {
+        return Ok(());
+    }
+    let prepared = client.prepare(sql).await?;
+    let columns = prepared.columns();
+    if columns.len() != result.columns.len() {
+        return Ok(());
+    }
+    let mut type_oids = BTreeSet::new();
+    let mut table_columns: Vec<(u32, i16)> = Vec::new();
+    for (column, prepared_column) in result.columns.iter_mut().zip(columns) {
+        let type_oid = prepared_column.type_().oid();
+        column.data_type_id = type_oid;
+        type_oids.insert(type_oid);
+        if let (Some(table_oid), Some(column_id)) =
+            (prepared_column.table_oid(), prepared_column.column_id())
+            && table_oid > 0
+            && column_id > 0
+        {
+            table_columns.push((table_oid, column_id));
+        }
+    }
+    let mut type_names: BTreeMap<u32, String> = BTreeMap::new();
+    if !type_oids.is_empty() {
+        let oids: Vec<u32> = type_oids.into_iter().collect();
+        let rows = client
+            .query(
+                "SELECT t.oid, CASE WHEN n.nspname = 'pg_catalog' THEN pg_catalog.format_type(t.oid, -1) ELSE n.nspname || '.' || t.typname END
+                 FROM pg_catalog.pg_type t
+                 JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
+                 WHERE t.oid = ANY($1::oid[])",
+                &[&oids],
+            )
+            .await?;
+        for row in rows {
+            type_names.insert(row.get(0), row.get(1));
+        }
+    }
+    let mut attribute_types: BTreeMap<(u32, i16), String> = BTreeMap::new();
+    if !table_columns.is_empty() {
+        let relids: Vec<u32> = table_columns.iter().map(|(relid, _)| *relid).collect();
+        let attnums: Vec<i16> = table_columns.iter().map(|(_, attnum)| *attnum).collect();
+        let rows = client
+            .query(
+                "SELECT a.attrelid, a.attnum, pg_catalog.format_type(a.atttypid, a.atttypmod)
+                 FROM ROWS FROM (pg_catalog.unnest($1::oid[]), pg_catalog.unnest($2::int2[])) AS col(relid, attnum)
+                 JOIN pg_catalog.pg_attribute a ON a.attrelid = col.relid AND a.attnum = col.attnum AND NOT a.attisdropped",
+                &[&relids, &attnums],
+            )
+            .await?;
+        for row in rows {
+            attribute_types.insert((row.get(0), row.get(1)), row.get(2));
+        }
+    }
+    for (column, prepared_column) in result.columns.iter_mut().zip(columns) {
+        let resolved = prepared_column
+            .table_oid()
+            .zip(prepared_column.column_id())
+            .and_then(|key| attribute_types.get(&key).cloned())
+            .or_else(|| type_names.get(&column.data_type_id).cloned());
+        if let Some(data_type) = resolved {
+            column.data_type = Some(data_type);
+        }
+    }
+    Ok(())
 }

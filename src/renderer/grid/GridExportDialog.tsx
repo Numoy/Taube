@@ -3,13 +3,18 @@ import type {
   ResultExportProgress,
   ResultExportRequest,
   ResultExportResult,
+  SchemaInfo,
+  StatementResult,
 } from '../../shared/types';
+import { findResultExportFormats } from '../extensions/registry';
 import { useDialogFocus } from '../components/useDialogFocus';
 
 export function GridExportDialog({
   selected,
   loaded,
   columns,
+  statement,
+  schema,
   token,
   allUnavailable,
   pending,
@@ -22,6 +27,8 @@ export function GridExportDialog({
   selected: unknown[][];
   loaded: unknown[][];
   columns: string[];
+  statement?: StatementResult;
+  schema?: SchemaInfo | null;
   token?: string;
   allUnavailable: string;
   pending: boolean;
@@ -35,6 +42,18 @@ export function GridExportDialog({
     selected.length ? 'selected' : 'loaded',
   );
   const [format, setFormat] = useState<ResultExportRequest['format']>('csv');
+  const extensionExportFormats = statement ? findResultExportFormats(statement, schema) : [];
+  const activeExtensionFormat = extensionExportFormats.find((item) => item.id === format);
+  const matchingExtensionColumns =
+    activeExtensionFormat && statement
+      ? activeExtensionFormat.matchingColumns(statement, schema)
+      : [];
+  const [selectedExtensionColumn, setSelectedExtensionColumn] = useState<number>(
+    () => matchingExtensionColumns[0] ?? 0,
+  );
+  const resolvedExtensionColumn = matchingExtensionColumns.includes(selectedExtensionColumn)
+    ? selectedExtensionColumn
+    : (matchingExtensionColumns[0] ?? 0);
   const [active, setActive] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
   const [error, setError] = useState('');
@@ -68,6 +87,9 @@ export function GridExportDialog({
           exportId,
           format,
           scope,
+          ...(activeExtensionFormat?.requestPatch
+            ? activeExtensionFormat.requestPatch(resolvedExtensionColumn)
+            : {}),
           ...(scope === 'all'
             ? { token }
             : { columns, rows: scope === 'selected' ? selected : loaded }),
@@ -139,8 +161,29 @@ export function GridExportDialog({
               >
                 <option value="csv">CSV</option>
                 <option value="json">JSON (columns and rows)</option>
+                {extensionExportFormats.map((extFormat) => (
+                  <option key={extFormat.id} value={extFormat.id}>
+                    {extFormat.label}
+                  </option>
+                ))}
               </select>
             </label>
+            {activeExtensionFormat && matchingExtensionColumns.length > 1 && (
+              <label>
+                {activeExtensionFormat.columnSelectorLabel ?? 'Column'}
+                <select
+                  aria-label={activeExtensionFormat.columnSelectorLabel ?? 'Extension column'}
+                  value={resolvedExtensionColumn}
+                  onChange={(event) => setSelectedExtensionColumn(Number(event.target.value))}
+                >
+                  {matchingExtensionColumns.map((colIndex) => (
+                    <option key={colIndex} value={colIndex}>
+                      {columns[colIndex]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </fieldset>
           <p>
             {scope === 'all'
@@ -157,7 +200,9 @@ export function GridExportDialog({
           <p>
             {format === 'csv'
               ? 'CSV uses a header row. SQL NULL is unquoted empty; an empty string is quoted.'
-              : 'JSON stores column names separately from row arrays, preserving duplicate column names and SQL NULL values.'}
+              : activeExtensionFormat
+                ? activeExtensionFormat.description
+                : 'JSON stores column names separately from row arrays, preserving duplicate column names and SQL NULL values.'}
           </p>
           {active && (
             <div role="status">

@@ -39,6 +39,8 @@
     "allow-transaction-status",
     "allow-finish-transaction",
     "allow-cancel-query",
+    "allow-transform-postgis-geometries",
+    "allow-fetch-map-tile",
     "allow-export-csv",
     "allow-export-result",
     "allow-cancel-result-export",

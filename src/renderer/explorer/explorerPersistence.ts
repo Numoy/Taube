@@ -35,13 +35,17 @@ export type TreeRow = {
     | 'table'
     | 'column'
     | 'routine'
-    | 'type';
+    | 'type'
+    | 'extension';
   sourceId?: string;
   schema?: string;
   loading?: boolean;
   expanded?: boolean;
   count?: string;
   detail?: string;
+  nativeBadge?: string;
+  tooltip?: string;
+  dataType?: string;
   primaryKey?: boolean;
   active?: boolean;
   grouped?: boolean;
@@ -61,6 +65,7 @@ export type ExplorerMenu = {
   sourceId?: string;
   objectKind?: TreeRow['kind'];
   objectLabel?: string;
+  dataType?: string;
   schema?: string;
   reference?: string;
   renameId?: string;
@@ -98,6 +103,10 @@ export function routineKey(sourceId: string, schema: string, name: string, argum
 
 export function typeKey(sourceId: string, schema: string, name: string) {
   return `${sourceId}:type:${JSON.stringify([schema, name])}`;
+}
+
+export function extensionKey(sourceId: string, name: string) {
+  return `${sourceId}:extension:${JSON.stringify(name)}`;
 }
 
 export function treeStorageKey(projectId: string) {

@@ -295,6 +295,7 @@ fn validate_schema_cache(cache: &ProjectSchemaCache) -> Result<(), String> {
         || schema.routines.len() > 20_000
         || schema.foreign_keys.len() > 20_000
         || schema.types.len() > 20_000
+        || schema.extensions.len() > 1_000
         || column_count > 200_000
         || schema.schemas.iter().any(|name| !valid_identifier(name))
         || schema
@@ -345,6 +346,17 @@ fn validate_schema_cache(cache: &ProjectSchemaCache) -> Result<(), String> {
                 || !valid_text(&data_type.kind, 64)
                 || data_type.values.len() > 20_000
                 || data_type.values.iter().any(|value| !valid_text(value, 512))
+        })
+        || schema.extensions.iter().any(|extension| {
+            extension.name.is_empty()
+                || !valid_identifier(&extension.name)
+                || extension.schema.is_empty()
+                || !valid_identifier(&extension.schema)
+                || !valid_text(&extension.version, 256)
+                || extension
+                    .comment
+                    .as_deref()
+                    .is_some_and(|comment| !valid_text(comment, 1024))
         })
     {
         return Err("A project contains invalid or oversized database metadata.".into());

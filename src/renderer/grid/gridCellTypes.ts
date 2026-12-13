@@ -1,12 +1,14 @@
 import { format, parseTree, type Node as JsonNode, type ParseError } from 'jsonc-parser';
 import type { GridColumn, GridValue } from '../../shared/types';
+import { findGridColumnExtension } from '../extensions/registry';
 
 export function gridEditorKind(
   column: GridColumn,
-): 'json' | 'array' | 'enum' | 'date' | 'time' | 'timestamp' | 'text' {
+): 'json' | 'array' | 'enum' | 'date' | 'time' | 'timestamp' | 'extension' | 'text' {
   const type = column.dataType?.toLowerCase() ?? '';
   if (type.endsWith('[]')) return 'array';
   if (column.enumValues?.length) return 'enum';
+  if (findGridColumnExtension(column)?.cellEditor) return 'extension';
   if (/^(json|jsonb)$/.test(type)) return 'json';
   if (type === 'date') return 'date';
   if (/^timestamp/.test(type)) return 'timestamp';
@@ -129,8 +131,12 @@ export function gridArrayLiteral(values: ArrayValue[], delimiter = ','): string 
 }
 
 export function normalizeGridInput(column: GridColumn, value: string): string {
+  const kind = gridEditorKind(column);
+  if (kind === 'extension') {
+    return findGridColumnExtension(column)?.cellEditor?.normalizeInput?.(value, column) ?? value;
+  }
   const source = value.trimStart();
-  return gridEditorKind(column) === 'array' && source.startsWith('[') && !arrayBounds.test(source)
+  return kind === 'array' && source.startsWith('[') && !arrayBounds.test(source)
     ? gridArrayLiteral(parseGridArray(value), gridArrayDelimiter(column))
     : value;
 }
@@ -213,6 +219,9 @@ export function validateGridValue(column: GridColumn, value: GridValue): string 
   try {
     const kind = gridEditorKind(column);
     if (kind === 'json') JSON.parse(text);
+    if (kind === 'extension') {
+      return findGridColumnExtension(column)?.cellEditor?.validateValue?.(text, column) ?? null;
+    }
     if (kind === 'array') {
       const values = parseGridArray(text, gridArrayDelimiter(column));
       const element = {

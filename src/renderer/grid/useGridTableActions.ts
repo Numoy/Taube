@@ -41,6 +41,7 @@ interface GridTableActionsInput {
   revertSelection(): void;
   changeSelectedCells(value: GridValue): void;
   copySelection(): void;
+  copyAsExtensionFormat?(formatId: string): void;
   pasteSelection(): Promise<void>;
   copyText(text: string): void;
   addRow(): void;
@@ -65,6 +66,8 @@ export function useGridTableActions(input: GridTableActionsInput) {
     else if (id === 'cell.clear') input.changeSelectedCells({ kind: 'value', value: '' });
     else if (id === 'cell.null') input.changeSelectedCells({ kind: 'null' });
     else if (id === 'cell.copy') input.copySelection();
+    else if (id.startsWith('cell.copyAs.'))
+      input.copyAsExtensionFormat?.(id.slice('cell.copyAs.'.length));
     else if (id === 'cell.paste') void input.pasteSelection();
     else if (id === 'extractor.tsv' || id === 'extractor.csv')
       input.setCopyFormat(id === 'extractor.csv' ? 'csv' : 'tsv');

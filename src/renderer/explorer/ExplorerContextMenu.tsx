@@ -1,6 +1,13 @@
-import type { ConnectionInfo, DdlScope, ImportedSource, TableInfo } from '../../shared/types';
+import type {
+  ConnectionInfo,
+  DdlScope,
+  ImportedSource,
+  SchemaInfo,
+  TableInfo,
+} from '../../shared/types';
 import { ContextMenu, type MenuEntry } from '../components/Menus';
 import { quoteIdentifier } from '../editor/completion';
+import { findColumnSqlActions } from '../extensions/registry';
 import type { ExplorerMenu, ExplorerSourceItem } from './explorerPersistence';
 
 interface ExplorerContextMenuProps {
@@ -22,6 +29,7 @@ interface ExplorerContextMenuProps {
   hasRefreshObject: boolean;
   selectedSource: ExplorerSourceItem | undefined;
   selectedSchema: string;
+  schemaInfo?: SchemaInfo | null;
   connection: ConnectionInfo | null;
   onClose(): void;
   onHide?(): void;
@@ -63,6 +71,7 @@ export function ExplorerContextMenu({
   hasRefreshObject,
   selectedSource,
   selectedSchema,
+  schemaInfo,
   connection,
   onClose,
   onHide,
@@ -85,6 +94,10 @@ export function ExplorerContextMenu({
   onRefreshSource,
   onDisconnectSource,
 }: ExplorerContextMenuProps) {
+  const columnSqlGroups =
+    menu.objectKind === 'column' && menu.table && menu.objectLabel
+      ? findColumnSqlActions({ name: menu.objectLabel, dataType: menu.dataType }, schemaInfo)
+      : [];
   const entries: MenuEntry[] =
     menu.kind === 'view'
       ? viewEntries
@@ -104,13 +117,22 @@ export function ExplorerContextMenu({
             ]
           : menu.objectKind === 'column' ||
               menu.objectKind === 'routine' ||
-              menu.objectKind === 'type'
+              menu.objectKind === 'type' ||
+              menu.objectKind === 'extension'
             ? [
                 {
                   id: 'object.clipboard',
                   label: 'Copy/Paste',
                   children: [{ id: 'object.reference', label: 'Copy Reference' }],
                 },
+                ...columnSqlGroups.map(({ plugin, actions }) => ({
+                  id: `column.plugin:${plugin.id}`,
+                  label: plugin.label,
+                  children: actions.map((action) => ({
+                    id: `column.sql:${plugin.id}:${action.id}`,
+                    label: action.label,
+                  })),
+                })),
               ]
             : menu.objectKind === 'table' && menu.table
               ? [
@@ -345,7 +367,24 @@ export function ExplorerContextMenu({
               ? quoteIdentifier(menu.objectLabel ?? '')
               : (menu.objectLabel ?? menu.profile?.config.name ?? connection?.name ?? ''),
           );
-        else onAction(id);
+        else if (id.startsWith('column.sql:') && table && menu.objectLabel) {
+          for (const { plugin, actions } of columnSqlGroups) {
+            const match = actions.find((action) => `column.sql:${plugin.id}:${action.id}` === id);
+            if (match) {
+              sourceQuery(
+                `${match.buildSql({
+                  schema: table.schema,
+                  table: table.name,
+                  column: menu.objectLabel,
+                  dataType: menu.dataType,
+                  tableKind: table.kind,
+                })}\n`,
+              );
+              return;
+            }
+          }
+          onAction(id);
+        } else onAction(id);
       }}
     />
   );

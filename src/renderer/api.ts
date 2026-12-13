@@ -98,6 +98,7 @@ export const api: ProjectApi = {
   discoverDataGrip: () => command('discover_datagrip'),
   importDataGripFile: (path) => command('import_datagrip_file', { path: path ?? null }),
   importDataGripXml: (xml) => command('import_datagrip_xml', { xml }),
+  fetchMapTile: (provider, z, x, y) => command('fetch_map_tile', { provider, z, x, y }),
 };
 
 export function sessionApi(sessionId: string | null): DatabaseSessionApi {
@@ -119,6 +120,8 @@ export function sessionApi(sessionId: string | null): DatabaseSessionApi {
     transactionStatus: () => command('transaction_status', { sessionId }),
     finishTransaction: (commit) => command('finish_transaction', { commit, sessionId }),
     cancel: () => command('cancel_query', { sessionId }),
+    transformPostgisGeometries: (geometries, targetSrid) =>
+      command('transform_postgis_geometries', { geometries, targetSrid, sessionId }),
     restoreDatabase: (requestId, config, options) =>
       command('restore_database', { requestId, config, options, sessionId }),
     exportResult: (request) => command('export_result', { request, sessionId }),

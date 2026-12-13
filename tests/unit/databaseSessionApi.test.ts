@@ -20,19 +20,22 @@ describe('database API ownership', () => {
       'cancel',
       'restoreDatabase',
       'exportResult',
+      'transformPostgisGeometries',
     ])
       expect(api).not.toHaveProperty(name);
     expect(sessionApi('owner')).not.toHaveProperty('saveWorkspace');
     expect(sessionApi('owner')).not.toHaveProperty('loadCredentials');
+    expect(sessionApi('owner')).not.toHaveProperty('fetchMapTile');
   });
 
   it.each([null, 'independent-session'])(
-    'passes explicit owner %s to query, transaction and export commands',
+    'passes explicit owner %s to query, transaction, transform and export commands',
     async (owner) => {
       const scoped = sessionApi(owner);
       await scoped.execute('SELECT 1');
       await scoped.finishTransaction(false);
       await scoped.cancel();
+      await scoped.transformPostgisGeometries(['0101000000'], 4326);
       await scoped.exportResult({
         exportId: 'export-1',
         format: 'csv',
@@ -44,6 +47,10 @@ describe('database API ownership', () => {
         ['execute_query', { sql: 'SELECT 1', sessionId: owner }],
         ['finish_transaction', { commit: false, sessionId: owner }],
         ['cancel_query', { sessionId: owner }],
+        [
+          'transform_postgis_geometries',
+          { geometries: ['0101000000'], targetSrid: 4326, sessionId: owner },
+        ],
         [
           'export_result',
           {

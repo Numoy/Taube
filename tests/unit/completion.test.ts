@@ -816,4 +816,28 @@ describe('contextual PostgreSQL completion', () => {
     expect(labels('SELECT dn| FROM customers', 'property', typed)[0]).toBe('display_name');
     expect(labels('SELECT dis| FROM customers', 'property', typed)[0]).toBe('display_name');
   });
+
+  it('boosts curated PostGIS routines and demotes internal _st_ helpers when PostGIS is installed', () => {
+    const postgisSchema: SchemaInfo = {
+      ...metadata,
+      extensions: [{ name: 'postgis', schema: 'public', version: '3.4.2' }],
+      routines: [
+        ...metadata.routines,
+        {
+          schema: 'public',
+          name: '_st_distance',
+          arguments: 'geometry, geometry',
+          returnType: 'double precision',
+        },
+        {
+          schema: 'public',
+          name: 'st_distance',
+          arguments: 'geometry, geometry',
+          returnType: 'double precision',
+        },
+      ],
+    };
+    const options = labels('SELECT st_|', 'function', postgisSchema);
+    expect(options.indexOf('st_distance')).toBeLessThan(options.indexOf('_st_distance'));
+  });
 });

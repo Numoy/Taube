@@ -18,6 +18,7 @@ const INPUT_LIMIT: usize = 32 * 1024 * 1024;
 pub enum ExportFormat {
     Csv,
     Json,
+    Geojson,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -37,6 +38,8 @@ pub struct ResultExportRequest {
     pub token: Option<String>,
     pub columns: Option<Vec<String>>,
     pub rows: Option<Vec<Vec<Value>>>,
+    #[serde(default)]
+    pub geometry_column: Option<usize>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -92,6 +95,10 @@ impl ResultExportRequest {
                 || rows.len() > 10_000
                 || columns.iter().any(|column| column.len() > 64 * 1024)
                 || rows.iter().any(|row| row.len() != columns.len())
+                || (self.format == ExportFormat::Geojson
+                    && self
+                        .geometry_column
+                        .is_some_and(|index| index >= columns.len()))
                 || serde_json::to_vec(&(columns, rows))
                     .map_or(true, |value| value.len() > INPUT_LIMIT)
             {
@@ -107,6 +114,7 @@ impl ResultExportRequest {
         match self.format {
             ExportFormat::Csv => "csv",
             ExportFormat::Json => "json",
+            ExportFormat::Geojson => "geojson",
         }
     }
 }
@@ -219,6 +227,8 @@ pub(crate) struct ExportFile {
     file: BufWriter<tokio::fs::File>,
     destination: PathBuf,
     format: ExportFormat,
+    columns: Vec<String>,
+    geometry_column: usize,
     progress: ResultExportProgress,
     last_progress: Instant,
 }
@@ -232,6 +242,12 @@ impl ExportFile {
         if !path.is_absolute() || path.file_name().is_none() {
             return Err(AppError::message(
                 "Choose an absolute result export destination.",
+            ));
+        }
+        let geometry_column = request.geometry_column.unwrap_or(0);
+        if request.format == ExportFormat::Geojson && geometry_column >= columns.len() {
+            return Err(AppError::message(
+                "Select a valid geometry column for GeoJSON export.",
             ));
         }
         let temporary =
@@ -250,6 +266,8 @@ impl ExportFile {
             file,
             destination: path.to_owned(),
             format: request.format.clone(),
+            columns: columns.to_vec(),
+            geometry_column,
             progress: ResultExportProgress {
                 export_id: request.export_id.clone(),
                 rows: 0,
@@ -273,6 +291,11 @@ impl ExportFile {
                             "Export column names could not be encoded."
                         ))?
                     ))
+                    .await?
+            }
+            ExportFormat::Geojson => {
+                output
+                    .write("{\"type\":\"FeatureCollection\",\"features\":[")
                     .await?
             }
         }
@@ -318,6 +341,20 @@ impl ExportFile {
                 serde_json::to_string(row)
                     .map_err(|_| AppError::message("A result row could not be encoded."))?
             ),
+            ExportFormat::Geojson => {
+                let feature = crate::extensions::postgis::geojson_feature(
+                    &self.columns,
+                    row,
+                    self.geometry_column,
+                )?;
+                format!(
+                    "{}{}",
+                    if self.progress.rows == 0 { "" } else { "," },
+                    serde_json::to_string(&feature).map_err(|_| AppError::message(
+                        "A GeoJSON feature could not be encoded."
+                    ))?
+                )
+            }
         };
         self.write(&text).await?;
         self.progress.rows += 1;
@@ -335,7 +372,7 @@ impl ExportFile {
         cancellation: &ExportCancellation,
         progress: &impl Fn(ResultExportProgress),
     ) -> Result<ResultExportResult, AppError> {
-        if self.format == ExportFormat::Json {
+        if matches!(self.format, ExportFormat::Json | ExportFormat::Geojson) {
             self.write("]}\n").await?;
         }
         self.file.flush().await.map_err(io_error)?;

@@ -1,7 +1,7 @@
 use super::{
-    AppError, CatalogLoadRequest, ColumnInfo, Connected, ConnectionConfig, DatabaseService,
-    DatabaseTypeInfo, ForeignKeyInfo, METADATA_TIMEOUT, Operation, OperationGuard, RoutineInfo,
-    SchemaInfo, TableInfo, catalog,
+    AppError, CatalogLoadRequest, ColumnInfo, Connected, ConnectionConfig, DatabaseExtensionInfo,
+    DatabaseService, DatabaseTypeInfo, ForeignKeyInfo, METADATA_TIMEOUT, Operation, OperationGuard,
+    RoutineInfo, SchemaInfo, TableInfo, catalog,
 };
 use std::collections::BTreeMap;
 use tokio::time::timeout;
@@ -192,11 +192,39 @@ pub(super) async fn session_search_path(connection: &Connected) -> Result<Vec<St
         .get(0))
 }
 
+pub(super) async fn introspect_extensions(
+    connection: &Connected,
+) -> Result<Vec<DatabaseExtensionInfo>, AppError> {
+    let rows = connection
+        .control
+        .client
+        .query(
+            "SELECT e.extname::text, n.nspname::text, e.extversion::text,
+            NULLIF(pg_catalog.left(pg_catalog.obj_description(e.oid, 'pg_extension'), 512), '') ||
+                CASE WHEN pg_catalog.length(pg_catalog.obj_description(e.oid, 'pg_extension')) > 512 THEN '…' ELSE '' END
+            FROM pg_catalog.pg_extension e
+            JOIN pg_catalog.pg_namespace n ON n.oid = e.extnamespace
+            ORDER BY e.extname",
+            &[],
+        )
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| DatabaseExtensionInfo {
+            name: row.get(0),
+            schema: row.get(1),
+            version: row.get(2),
+            comment: row.get(3),
+        })
+        .collect())
+}
+
 pub(super) async fn introspect(connection: &Connected) -> Result<SchemaInfo, AppError> {
     let search_path = session_search_path(connection).await?;
     let schemas = connection.control.client.query(
         "SELECT nspname::text FROM pg_catalog.pg_namespace WHERE nspname NOT IN ('pg_catalog', 'information_schema') AND nspname NOT LIKE 'pg_toast%' AND nspname NOT LIKE 'pg_temp_%' AND pg_catalog.has_schema_privilege(oid, 'USAGE') ORDER BY nspname", &[],
     ).await?.iter().map(|row| row.get(0)).collect();
+    let extensions = introspect_extensions(connection).await?;
     let tables = introspect_relations(connection, None).await?;
     let routines = connection.control.client.query(
         "SELECT n.nspname::text, p.proname::text, pg_catalog.pg_get_function_identity_arguments(p.oid),
@@ -259,6 +287,7 @@ pub(super) async fn introspect(connection: &Connected) -> Result<SchemaInfo, App
         routines,
         foreign_keys,
         types,
+        extensions,
     })
 }
 

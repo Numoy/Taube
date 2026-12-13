@@ -8,6 +8,7 @@ import type {
   StatementResult,
   TransactionStatus,
 } from '../../shared/types';
+import type { ExtensionHostContext } from '../extensions/types';
 import type { GridDraft, GridValue } from './gridDrafts';
 import type { GridSort } from './gridView';
 
@@ -24,6 +25,7 @@ export interface EditableGridProps {
   defaultPageSize?: number;
   rowHeight?: number;
   schema?: SchemaInfo | null;
+  extensionHost?: ExtensionHostContext;
   onNavigateRelated?(request: import('./relatedRecords').RelatedRecordRequest): Promise<void>;
   hasPendingDrafts?: boolean;
   transaction: TransactionStatus;
@@ -75,6 +77,7 @@ export interface GridSession {
   scrollLeft: number;
   error: string;
   inspectorOpen?: boolean;
+  activeExtensionView?: string | null;
 }
 
 export const draftHistories = new WeakMap<Map<string, GridDraft>, Map<string, GridHistory>>();

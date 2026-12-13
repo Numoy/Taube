@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react';
-import { Braces, ChevronRight, LoaderCircle, Play, Server, Type } from 'lucide-react';
+import { Braces, ChevronRight, LoaderCircle, Play, Puzzle, Server, Type } from 'lucide-react';
 import type { ImportedSource } from '../../shared/types';
 import {
   ColumnIcon as Columns3,
@@ -104,11 +104,15 @@ export function ExplorerTreeRow({
           tabIndex={-1}
           aria-label={row.kind === 'column' ? `${row.label}: ${row.detail ?? ''}` : row.label}
           title={
-            row.kind === 'table'
+            row.tooltip ??
+            (row.kind === 'table'
               ? `Double-click to open ${row.table?.schema}.${row.label}`
-              : row.kind === 'column' || row.kind === 'routine' || row.kind === 'type'
+              : row.kind === 'column' ||
+                  row.kind === 'routine' ||
+                  row.kind === 'type' ||
+                  row.kind === 'extension'
                 ? `Double-click or press Enter to insert ${row.label}`
-                : (row.detail ?? row.label)
+                : (row.detail ?? row.label))
           }
           onClick={() => onSelect(row.key)}
           onDoubleClick={() => {
@@ -132,6 +136,8 @@ export function ExplorerTreeRow({
             <Braces size={15} />
           ) : row.kind === 'type' ? (
             <Type size={15} />
+          ) : row.kind === 'extension' ? (
+            <Puzzle size={14} />
           ) : row.primaryKey ? (
             <KeyRound size={13} className="key-icon" />
           ) : (
@@ -142,12 +148,18 @@ export function ExplorerTreeRow({
           {row.count !== undefined && <small className="explorer-count">{row.count}</small>}
           {((showColumnTypes && row.kind === 'column') ||
             row.kind === 'routine' ||
-            row.kind === 'server') &&
+            row.kind === 'server' ||
+            row.kind === 'extension') &&
             row.detail && (
               <small className="explorer-column-type" title={row.detail}>
                 {row.detail}
               </small>
             )}
+          {row.nativeBadge && (
+            <small className="explorer-native-badge" title={row.tooltip}>
+              {row.nativeBadge}
+            </small>
+          )}
         </button>
         {row.kind === 'table' && (
           <button

@@ -648,4 +648,49 @@ fn legacy_schema_cache_remains_readable_without_foreign_keys() {
     .unwrap();
     assert!(schema.foreign_keys.is_empty());
     assert!(schema.types.is_empty());
+    assert!(schema.extensions.is_empty());
+}
+
+#[tokio::test]
+async fn catalog_reports_installed_extensions_and_arbitrary_query_column_types() {
+    let (_fixture, service) = PostgresFixture::start().await;
+    let summary = service.catalog(CatalogLoadRequest::Summary).await.unwrap();
+    assert!(
+        summary
+            .extensions
+            .iter()
+            .any(|extension| extension.name == "plpgsql"),
+        "{:?}",
+        summary.extensions
+    );
+    let full = service.schema().await.unwrap();
+    assert!(
+        full.extensions
+            .iter()
+            .any(|extension| extension.name == "plpgsql")
+    );
+    service
+        .execute(
+            "CREATE TABLE typed_items (id integer, label character varying(32), created_at timestamptz);
+             INSERT INTO typed_items VALUES (1, 'alpha', NOW());"
+                .into(),
+        )
+        .await
+        .unwrap();
+    let queried = service
+        .execute("SELECT label, id + 1 AS next_id, created_at FROM typed_items".into())
+        .await
+        .unwrap();
+    let columns = &queried.statements[0].columns;
+    assert_eq!(columns.len(), 3);
+    assert_eq!(
+        columns[0].data_type.as_deref(),
+        Some("character varying(32)")
+    );
+    assert_eq!(columns[1].data_type.as_deref(), Some("integer"));
+    assert_eq!(
+        columns[2].data_type.as_deref(),
+        Some("timestamp with time zone")
+    );
+    service.disconnect().await.unwrap();
 }

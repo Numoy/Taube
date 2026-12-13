@@ -1,9 +1,10 @@
 import { lazy, Suspense } from 'react';
 import { Check, Download, Minus, Pin } from 'lucide-react';
-import { api } from '../api';
+import { api, sessionApi } from '../api';
 import { ActionMenu } from '../components/Menus';
 import { lazyNamed } from '../components/LazyDialog';
 import { HistoryIcon as Clock3, OutputIcon, ServicesIcon } from '../components/DatabaseIcons';
+import type { ExtensionHostContext } from '../extensions/types';
 import { ServicesTree } from '../explorer/ServicesTree';
 import { ResultTabs } from '../grid/ResultTabs';
 import { parseQueryPlan } from '../editor/queryPlan';
@@ -304,6 +305,20 @@ export function ServicesDock({ app }: ServicesDockProps) {
                               sessions={gridSessions.current}
                               statement={statement}
                               schema={selectedMetadata}
+                              extensionHost={
+                                {
+                                  preferences,
+                                  updatePreferences: (patch) =>
+                                    workspace.preferences.updatePreferences(patch),
+                                  transformGeometries: async (geometries, targetSrid) => {
+                                    const reply = await sessionApi(
+                                      active.databaseSessionId ?? null,
+                                    ).transformPostgisGeometries(geometries, targetSrid);
+                                    if (!reply.ok) throw new Error(reply.error.message);
+                                    return reply.value;
+                                  },
+                                } satisfies ExtensionHostContext
+                              }
                               onNavigateRelated={(request) =>
                                 queryExecution.navigateRelated(active.id, statement, request)
                               }

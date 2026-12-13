@@ -23,11 +23,11 @@ pub use activity::{BackendSignal, ServerActivity, ServerBackend};
 pub use catalog::{CatalogLoadRequest, CatalogRelation, CatalogState};
 pub(crate) use connection::validate_config;
 use connection::{connection_error, open_connection};
-use metadata::{introspect, introspect_relations};
+use metadata::{introspect, introspect_extensions, introspect_relations};
 pub use model::{
     AppError, ChannelBindingMode, ColumnInfo, ConnectionConfig, ConnectionEnvironment,
-    ConnectionInfo, DatabaseTypeInfo, ForeignKeyInfo, QueryResult, ResultColumn, RoutineInfo,
-    SchemaInfo, StatementResult, TableInfo, TlsMode,
+    ConnectionInfo, DatabaseExtensionInfo, DatabaseTypeInfo, ForeignKeyInfo, QueryResult,
+    ResultColumn, RoutineInfo, SchemaInfo, StatementResult, TableInfo, TlsMode,
 };
 pub use query::{READ_ONLY_ROW_LIMIT, ReadOnlyRows};
 

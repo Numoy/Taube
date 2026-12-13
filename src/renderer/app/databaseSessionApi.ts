@@ -16,6 +16,7 @@ type DatabaseOperation =
   | 'transactionStatus'
   | 'finishTransaction'
   | 'cancel'
+  | 'transformPostgisGeometries'
   | 'restoreDatabase'
   | 'exportResult'
   | 'cancelResultExport';

@@ -7,10 +7,12 @@ pub mod datagrip;
 pub mod ddl_export;
 pub mod definitions;
 mod diagnostics;
+pub mod extensions;
 pub mod grid;
 #[cfg(test)]
 extern crate self as taube_lib;
 mod local_inference;
+pub mod map_tiles;
 mod mcp;
 pub mod pg_tools;
 pub mod portable_project;
@@ -216,6 +218,7 @@ pub fn run() {
         .manage(ai::grants::Grants::default())
         .manage(ai::cloud::CloudState::default())
         .manage(completion_learning::CompletionLearning::default())
+        .manage(map_tiles::MapTileCache::default())
         .invoke_handler(tauri::generate_handler![
             diagnostics::support_diagnostics,
             diagnostics::export_support_diagnostics,
@@ -259,6 +262,8 @@ pub fn run() {
             ipc::queries::transaction_status,
             ipc::queries::finish_transaction,
             ipc::queries::cancel_query,
+            ipc::queries::transform_postgis_geometries,
+            ipc::queries::fetch_map_tile,
             ipc::transfers::export_csv,
             ipc::transfers::export_result,
             ipc::transfers::cancel_result_export,

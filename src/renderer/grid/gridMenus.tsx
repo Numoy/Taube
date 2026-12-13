@@ -65,6 +65,8 @@ interface BuildContextEntriesInput {
   selectedCount: number;
   canExport: boolean;
   relatedEntries: MenuEntry[];
+  selectedExtensionCopyFormats?: { id: string; label: string }[];
+  hasSelectedValue?: boolean;
 }
 
 export function buildGridContextEntries({
@@ -84,6 +86,8 @@ export function buildGridContextEntries({
   selectedCount,
   canExport,
   relatedEntries,
+  selectedExtensionCopyFormats,
+  hasSelectedValue,
 }: BuildContextEntriesInput): MenuEntry[] {
   return [
     {
@@ -147,6 +151,18 @@ export function buildGridContextEntries({
       keybinding: 'Meta+C',
       icon: <Copy size={14} />,
     },
+    ...(selectedExtensionCopyFormats?.length && hasSelectedValue
+      ? [
+          {
+            id: 'cell.copyAs',
+            label: 'Copy As',
+            children: selectedExtensionCopyFormats.map((format) => ({
+              id: `cell.copyAs.${format.id}`,
+              label: format.label,
+            })),
+          },
+        ]
+      : []),
     {
       id: 'copy-format',
       label: 'Change Data Extractor',

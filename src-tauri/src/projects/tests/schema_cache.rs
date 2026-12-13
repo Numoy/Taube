@@ -21,7 +21,8 @@ fn metadata(target: &str, table: &str) -> ProjectSchemaCache {
                 "schema": "public", "table": table, "columns": ["id"],
                 "referencedSchema": "public", "referencedTable": "customers", "referencedColumns": ["id"]
             }],
-            "types": [{"schema": "public", "name": "status", "kind": "enum", "values": ["new", "complete"]}]
+            "types": [{"schema": "public", "name": "status", "kind": "enum", "values": ["new", "complete"]}],
+            "extensions": [{"name": "postgis", "schema": "public", "version": "3.4.2", "comment": "PostGIS geometry and geography spatial types and functions"}]
         }
     }))
     .unwrap()
@@ -63,6 +64,9 @@ fn cached_metadata_remains_isolated_between_projects_across_relaunch() {
     assert_eq!(first.schema.foreign_keys[0].columns, ["id"]);
     assert_eq!(second.schema.foreign_keys[0].table, "daily_totals");
     assert_eq!(first.schema.types[0].values, ["new", "complete"]);
+    assert_eq!(first.schema.extensions.len(), 1);
+    assert_eq!(first.schema.extensions[0].name, "postgis");
+    assert_eq!(first.schema.extensions[0].version, "3.4.2");
 }
 
 #[test]
@@ -189,6 +193,9 @@ fn invalid_metadata_leaves_saved_workspace_intact() {
     for routine in &mut cache.schema.routines {
         routine.arguments = "x".repeat(1024);
     }
+    invalid.push(cache);
+    let mut cache = metadata("target", "customers");
+    cache.schema.extensions[0].name = "bad\0ext".into();
     invalid.push(cache);
     for cache in invalid {
         let mut candidate = workspace.clone();

@@ -41,6 +41,9 @@ interface GridToolbarProps {
   relatedEntries: MenuEntry[];
   columnEntries: MenuEntry[];
   hiddenColumnsSize: number;
+  extensionViews?: { id: string; label: string }[];
+  activeExtensionView?: string | null;
+  onSelectExtensionView?(id: string | null): void;
   error: string;
   onAddRow(): void;
   onDeleteRows(): void;
@@ -80,6 +83,9 @@ export function GridToolbar({
   relatedEntries,
   columnEntries,
   hiddenColumnsSize,
+  extensionViews,
+  activeExtensionView,
+  onSelectExtensionView,
   error,
   onAddRow,
   onDeleteRows,
@@ -184,6 +190,27 @@ export function GridToolbar({
           </button>
         </div>
         <div className="grid-action-group grid-data-tools" role="group" aria-label="Data tools">
+          {!!extensionViews?.length && onSelectExtensionView && (
+            <div className="grid-view-switch" role="group" aria-label="Result view">
+              <button
+                type="button"
+                aria-pressed={!activeExtensionView}
+                onClick={() => onSelectExtensionView(null)}
+              >
+                Table
+              </button>
+              {extensionViews.map((view) => (
+                <button
+                  key={view.id}
+                  type="button"
+                  aria-pressed={activeExtensionView === view.id}
+                  onClick={() => onSelectExtensionView(view.id)}
+                >
+                  {view.label}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             className="icon-button"
             aria-label="Record inspector"

@@ -5,6 +5,8 @@ export interface Preferences {
   density: 'compact' | 'comfortable';
   defaultPageSize: 100 | 500 | 1000 | 5000;
   executionBehavior: 'ask' | 'statement' | 'script';
+  mapBasemap: 'offline' | 'osm' | 'carto-light' | 'carto-dark';
+  mapProjection: 'map' | 'globe';
 }
 export const defaultPreferences: Preferences = {
   theme: 'dark',
@@ -12,6 +14,8 @@ export const defaultPreferences: Preferences = {
   density: 'compact',
   defaultPageSize: 500,
   executionBehavior: 'ask',
+  mapBasemap: 'offline',
+  mapProjection: 'map',
 };
 export function normalizePreferences(
   value: unknown,
@@ -39,6 +43,13 @@ export function normalizePreferences(
     executionBehavior: ['ask', 'statement', 'script'].includes(input.executionBehavior!)
       ? input.executionBehavior!
       : fallback.executionBehavior,
+    mapBasemap: ['offline', 'osm', 'carto-light', 'carto-dark'].includes(input.mapBasemap!)
+      ? input.mapBasemap!
+      : fallback.mapBasemap,
+    mapProjection:
+      input.mapProjection === 'map' || input.mapProjection === 'globe'
+        ? input.mapProjection
+        : fallback.mapProjection,
   };
 }
 export function readPreferences(storage: Pick<Storage, 'getItem'>): Preferences {

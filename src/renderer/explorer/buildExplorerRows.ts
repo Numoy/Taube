@@ -6,12 +6,14 @@ import type { ServerMember } from './explorerServers';
 import { catalogTableKey, schemaDetailsLoaded } from './catalogCache';
 import {
   columnKey,
+  extensionKey,
   routineKey,
   tableKey,
   typeKey,
   type ExplorerSourceItem,
   type TreeRow,
 } from './explorerPersistence';
+import { findExtensionByName } from '../extensions/registry';
 
 interface BuildExplorerRowsInput {
   profiles: ImportedSource[];
@@ -169,6 +171,51 @@ export function buildExplorerRows({
         },
       });
     if (!server && !expandedDatabases.has(source.id) && !filter) continue;
+    const extensions = metadata?.extensions ?? [];
+    const matchingExtensions = filter
+      ? extensions.filter(
+          (ext) =>
+            sourceMatches ||
+            ext.name.toLowerCase().includes(filter) ||
+            ext.schema.toLowerCase().includes(filter) ||
+            ext.version.toLowerCase().includes(filter),
+        )
+      : extensions;
+    if (matchingExtensions.length) {
+      const extFolderKey = `${databaseKey}:folder:extensions`;
+      const extFolderStateKey = `${source.id}:extensions`;
+      rows.push({
+        key: extFolderKey,
+        sourceId: source.id,
+        parent: server ? source.key : databaseKey,
+        depth: 2,
+        label: 'extensions',
+        kind: 'folder',
+        count: `${matchingExtensions.length}`,
+        expanded: expandedFolders.has(extFolderStateKey) || !!filter,
+        toggle: () => toggle(setExpandedFolders, extFolderStateKey),
+      });
+      if (expandedFolders.has(extFolderStateKey) || filter) {
+        for (const ext of matchingExtensions) {
+          const plugin = findExtensionByName(ext.name);
+          rows.push({
+            key: extensionKey(source.id, ext.name),
+            sourceId: source.id,
+            schema: ext.schema,
+            parent: extFolderKey,
+            depth: 3,
+            label: ext.name,
+            kind: 'extension',
+            detail: `${ext.version} · ${ext.schema}`,
+            nativeBadge: plugin ? 'Native' : undefined,
+            tooltip: plugin
+              ? `${plugin.label}: ${plugin.description}`
+              : `PostgreSQL extension ${ext.name} (${ext.version}) in schema ${ext.schema}`,
+            activate: () => onInsert(quoteIdentifier(ext.name), source.profile?.id),
+          });
+        }
+      }
+    }
     for (const schema of schemas) {
       const objects = indexed!.get(schema)!;
       const schemaMatches = sourceMatches || schema.toLowerCase().includes(filter);
@@ -296,6 +343,7 @@ export function buildExplorerRows({
                 table,
                 primaryKey: column.primaryKey,
                 detail: column.dataType,
+                dataType: column.dataType,
                 activate: () => onInsert(quoteIdentifier(column.name), source.profile?.id),
               });
         }

@@ -166,6 +166,15 @@
 .explorer-column .explorer-node > .key-icon {
   color: #c8a458;
 }
+.explorer-extension .explorer-node > svg {
+  color: var(--accent);
+}
+.explorer-extension .explorer-node > span {
+  flex-shrink: 0;
+}
+.explorer-extension .explorer-column-type {
+  max-width: 84px;
+}
 .explorer-count {
   margin-left: 3px;
   border: 1px solid var(--border);
@@ -190,6 +199,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   padding-left: 6px;
+}
+.explorer-native-badge {
+  flex-shrink: 0;
+  margin-left: 5px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
 }
 .explorer-row-action {
   display: flex;
