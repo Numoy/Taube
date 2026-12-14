@@ -1,7 +1,7 @@
 {
   "name": "taube",
   "productName": "Taube",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "A PostgreSQL desktop client with SSH tunnels and schema-aware SQL completion.",
   "author": "Marvin Marz",
   "homepage": "https://marvinmaerz.com/projects/taube/",

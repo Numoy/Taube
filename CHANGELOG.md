@@ -2,6 +2,14 @@
 
 Notable changes for each Taube release. The signed update feed reads the per-version notes under [docs/releases](docs/releases).
 
+## 1.1.0
+
+Adds a declarative PostgreSQL extension plugin architecture (`src/renderer/extensions`, `src-tauri/src/extensions`) with an Extensions preferences tab and Explorer plugin badges.
+
+Adds native PostGIS support: EWKB/EWKT/WKT/GeoJSON codecs and copy conversions, a spatial cell editor with live length/area metrics and map point picking, inspector geometry previews, streaming GeoJSON export, Explorer PostGIS SQL helper menus, and `ST_Transform` SRID reprojection.
+
+Adds an interactive Map result view with both a 2D map (Web Mercator and Cartesian modes, offline world coastline atlas, and proxied CARTO/OSM basemaps) and a 3D orthographic globe with great-circle horizon clipping, backside indicator, and scale bar.
+
 ## 1.0.1
 
 Updates locked Rust dependencies to resolve security advisories in `p521` (0.14.1) and `serde_json` (1.0.157).

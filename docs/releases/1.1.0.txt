@@ -1,0 +1,7 @@
+Taube 1.1.0
+
+Adds a declarative PostgreSQL extension plugin architecture and native PostGIS spatial geometry support.
+
+Inspect EWKB, EWKT, WKT, and GeoJSON geometries directly in query results with formatted summaries, context-menu copy conversions, a spatial cell editor with live length/area metrics and point picking, record inspector previews, streaming GeoJSON export, and Explorer SQL helper actions.
+
+Switch any spatial query result between Table and Map views to explore geometries on an interactive 2D map (Web Mercator or Cartesian, with offline coastlines and proxied CARTO/OSM basemaps) or an interactive 3D orthographic globe with horizon clipping, spin, zoom, and SRID reprojection.
