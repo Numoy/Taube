@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Crosshair,
   Globe,
+  Layers,
   LocateFixed,
   Map as MapIcon,
   RefreshCw,
@@ -11,11 +12,27 @@ import {
 import type { Preferences } from '../../components/preferences';
 import type { ExtensionResultViewProps } from '../types';
 import { formatPostgisCopy, parsePostgisColumnType, parsePostgisValue } from './codec';
-import { resolveMapMode, type MapFeature } from './mapProjection';
+import {
+  colorLayers,
+  projectedFeatures,
+  readLayers,
+  reprojectLayers,
+  type Reprojection,
+} from './mapLayers';
+import {
+  addVertex,
+  boxBounds,
+  insideBox,
+  sketchGeometry,
+  type Sketch,
+  type Vertex,
+} from './mapSketch';
+import { supportsGeoJson } from './geojson';
+import { resolveMapMode } from './mapProjection';
 import { computeGeometryMetrics, formatArea, formatDistance } from './metrics';
 import { PostgisGlobeCanvas } from './PostgisGlobeCanvas';
 import { PostgisMapCanvas } from './PostgisMapCanvas';
-import { formatGeometrySummary } from './wkt';
+import { PostgisMapTools } from './PostgisMapTools';
 import './postgis-map.css';
 
 function detectLabelColumnIndex(
@@ -56,7 +73,6 @@ export function PostgisMapView({
         .map((column, index) => ({
           index,
           name: column.name,
-          type: column.dataType ?? statement.edit?.columns[index]?.dataType,
           info: parsePostgisColumnType(column.dataType ?? statement.edit?.columns[index]?.dataType),
         }))
         .filter((col) => {
@@ -75,126 +91,160 @@ export function PostgisMapView({
     [statement, spatialColumns],
   );
 
-  const [selectedColumnIndex, setSelectedColumnIndex] = useState<number>(
-    () => spatialColumns[0]?.index ?? 0,
-  );
-  const activeColumnIndex = spatialColumns.some((c) => c.index === selectedColumnIndex)
-    ? selectedColumnIndex
-    : (spatialColumns[0]?.index ?? 0);
-  const activeColumn = spatialColumns.find((c) => c.index === activeColumnIndex);
-
+  const [layerIndices, setLayerIndices] = useState<number[]>([]);
+  const layers = useMemo(() => {
+    const visible = spatialColumns.filter((c) => layerIndices.includes(c.index));
+    return visible.length ? visible : spatialColumns.slice(0, 1);
+  }, [spatialColumns, layerIndices]);
+  const activeColumn = layers[0];
+  const [showTools, setShowTools] = useState(false);
+  const [colorColumn, setColorColumn] = useState<number | null>(null);
+  const [sketch, setSketch] = useState<Sketch | null>(null);
+  const [filter, setFilter] = useState<Vertex[] | null>(null);
+  const [selectedLayer, setSelectedLayer] = useState<number | undefined>();
   const [fitTrigger, setFitTrigger] = useState(0);
-  const [focusRowTrigger, setFocusRowTrigger] = useState<{ rowIndex: number; id: number } | null>(
-    null,
-  );
+  const [focusRowTrigger, setFocusRowTrigger] = useState<{
+    rowIndex: number;
+    layerIndex?: number;
+    id: number;
+  } | null>(null);
   const [zoomDelta, setZoomDelta] = useState<{ id: number; factor: number } | null>(null);
-  const [reprojectedRows, setReprojectedRows] = useState<Map<string, string> | null>(null);
+  const [reprojectedRows, setReprojectedRows] = useState<Reprojection | null>(null);
   const [reprojectBusy, setReprojectBusy] = useState(false);
   const [reprojectError, setReprojectError] = useState('');
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setReprojectedRows(null);
+    setReprojectBusy(false);
+    setReprojectError('');
+    setSketch(null);
+    setFilter(null);
+    setSelectedLayer(undefined);
+    setFocusRowTrigger(null);
+    setZoomDelta(null);
+    return () => pending.current?.abort();
+  }, [statement.rows, layerIndices]);
 
-  const { features, skippedCount, rawGeometries } = useMemo(() => {
-    const parsed: MapFeature[] = [];
-    let skipped = 0;
-    const rawList: string[] = [];
-    rows.forEach((row, rowIndex) => {
-      const cell = row[activeColumnIndex];
-      if (typeof cell !== 'string' || !cell.trim()) {
-        skipped++;
-        return;
-      }
-      const sourceRaw = reprojectedRows?.get(cell) ?? cell;
-      const decoded = parsePostgisValue(sourceRaw);
-      if (!decoded || decoded.geometry.empty) {
-        skipped++;
-        return;
-      }
-      const labelCell = labelColumnIndex !== null ? row[labelColumnIndex] : null;
-      const label =
-        labelCell !== null && labelCell !== undefined && String(labelCell).trim()
-          ? String(labelCell).trim().slice(0, 48)
-          : undefined;
-      rawList.push(cell);
-      parsed.push({
-        rowIndex,
-        raw: sourceRaw,
-        geometry: decoded.geometry,
-        summary: formatGeometrySummary(decoded.geometry),
-        label,
-      });
-    });
-    return { features: parsed, skippedCount: skipped, rawGeometries: rawList };
-  }, [rows, activeColumnIndex, reprojectedRows, labelColumnIndex]);
+  const native = useMemo(
+    () => readLayers(rows, layers, labelColumnIndex),
+    [rows, layers, labelColumnIndex],
+  );
+  const transformed = useMemo(
+    () => projectedFeatures(native.features, reprojectedRows),
+    [native, reprojectedRows],
+  );
+  const mixed = !transformed && native.srids.size > 1;
+  const source = transformed ?? native.features;
+  const srid = transformed
+    ? 4326
+    : (native.srids.values().next().value ?? activeColumn?.info?.srid ?? null);
+  const mode = useMemo(
+    () => resolveMapMode(source, activeColumn?.info?.base, srid),
+    [source, activeColumn, srid],
+  );
+  const useGlobe = projection === 'globe' && mode !== 'cartesian';
+  const { styled: features, legend } = useMemo(() => {
+    const bounds = filter && boxBounds(filter);
+    const visible = mixed
+      ? []
+      : bounds
+        ? source.filter((f) => insideBox(f.geometry, bounds))
+        : source;
+    return colorLayers(visible, rows, layers, colorColumn);
+  }, [filter, mixed, source, rows, layers, colorColumn]);
+  const drawing = useMemo(() => {
+    if (showTools && sketch) return sketchGeometry(sketch, srid, true);
+    return filter ? sketchGeometry({ kind: 'Filter box', points: filter }, srid) : null;
+  }, [showTools, sketch, srid, filter]);
 
   const selectedFeature = useMemo(
     () =>
-      selectedRowIndex === null
-        ? null
-        : (features.find((feature) => feature.rowIndex === selectedRowIndex) ?? null),
-    [features, selectedRowIndex],
+      features.find((f) => f.rowIndex === selectedRowIndex && f.layerIndex === selectedLayer) ??
+      features.find((f) => f.rowIndex === selectedRowIndex),
+    [features, selectedRowIndex, selectedLayer],
   );
-
-  const mode = useMemo(
-    () =>
-      resolveMapMode(
-        features,
-        activeColumn?.info?.base,
-        reprojectedRows ? 4326 : activeColumn?.info?.srid,
-      ),
-    [features, activeColumn, reprojectedRows],
-  );
-
+  const canCopyGeoJson = selectedFeature && supportsGeoJson(selectedFeature.geometry);
+  function selectFeature(rowIndex: number, layerIndex?: number) {
+    setSelectedLayer(layerIndex);
+    onSelectRow(rowIndex);
+  }
   const selectedMetrics = useMemo(
     () => (selectedFeature ? computeGeometryMetrics(selectedFeature.geometry, mode) : null),
     [selectedFeature, mode],
   );
 
   const canReproject =
-    !reprojectedRows &&
-    mode === 'cartesian' &&
-    features.some((f) => f.geometry.srid !== null && f.geometry.srid > 0) &&
+    !transformed &&
+    (mixed || mode === 'cartesian') &&
+    !native.srids.has(null) &&
+    source.length > 0 &&
     !!onTransformGeometries;
 
+  function switchProjection(next: Reprojection | null) {
+    setReprojectedRows(next);
+    setFocusRowTrigger(null);
+    setZoomDelta(null);
+    setFilter(null);
+    setSketch(null);
+    setFitTrigger((n) => n + 1);
+  }
+
   async function reprojectToWgs84() {
-    if (!onTransformGeometries || !rawGeometries.length) return;
+    if (!onTransformGeometries || !canReproject || reprojectBusy) return;
+    const controller = new AbortController();
+    pending.current = controller;
     setReprojectBusy(true);
     setReprojectError('');
     try {
-      const batch = [...new Set(rawGeometries)].slice(0, 500);
-      const transformed = await onTransformGeometries(batch, 4326);
-      if (!transformed) return;
-      const mapping = new Map<string, string>();
-      batch.forEach((raw, index) => {
-        const next = transformed[index];
-        if (next) mapping.set(raw, next);
-      });
-      if (!mapping.size) {
-        setReprojectError('PostgreSQL could not reproject these geometries to WGS84 (SRID 4326).');
-        return;
-      }
-      setReprojectedRows(mapping);
-      setFitTrigger((n) => n + 1);
+      const converted = await reprojectLayers(
+        native.features,
+        onTransformGeometries,
+        controller.signal,
+      );
+      if (!controller.signal.aborted) switchProjection(converted);
     } catch (error) {
-      setReprojectError(error instanceof Error ? error.message : String(error));
+      if (!controller.signal.aborted)
+        setReprojectError(error instanceof Error ? error.message : String(error));
     } finally {
-      setReprojectBusy(false);
+      if (pending.current === controller) pending.current = null;
+      if (!controller.signal.aborted) setReprojectBusy(false);
     }
   }
 
   return (
     <div className="postgis-map-view" aria-label="PostGIS map view">
       <div className="postgis-map-toolbar">
+        <button
+          type="button"
+          className="subtle-button postgis-reproject-button"
+          aria-expanded={showTools}
+          onClick={() => setShowTools((open) => !open)}
+        >
+          <Layers size={13} />
+          Map tools
+        </button>
+        {filter && (
+          <button
+            type="button"
+            className="subtle-button postgis-reproject-button"
+            onClick={() => setFilter(null)}
+          >
+            Clear map filter
+          </button>
+        )}
         {spatialColumns.length > 1 && (
           <label className="postgis-map-control">
             Column
             <select
               aria-label="Spatial column"
-              value={activeColumnIndex}
-              onChange={(event) => {
-                setSelectedColumnIndex(Number(event.target.value));
-                setReprojectedRows(null);
-                setReprojectError('');
-              }}
+              value={layers.length > 1 ? '' : activeColumn?.index}
+              onChange={(event) => setLayerIndices([Number(event.target.value)])}
             >
+              {layers.length > 1 && (
+                <option value="" disabled>
+                  {layers.length} layers
+                </option>
+              )}
               {spatialColumns.map((col) => (
                 <option key={col.index} value={col.index}>
                   {col.name}
@@ -208,7 +258,11 @@ export function PostgisMapView({
             <button
               type="button"
               aria-pressed={projection === 'map'}
-              onClick={() => setProjection('map')}
+              onClick={() => {
+                setProjection('map');
+                setFocusRowTrigger(null);
+                setZoomDelta(null);
+              }}
             >
               <MapIcon size={12} />
               2D Map
@@ -216,14 +270,18 @@ export function PostgisMapView({
             <button
               type="button"
               aria-pressed={projection === 'globe'}
-              onClick={() => setProjection('globe')}
+              onClick={() => {
+                setProjection('globe');
+                setFocusRowTrigger(null);
+                setZoomDelta(null);
+              }}
             >
               <Globe size={12} />
               3D Globe
             </button>
           </div>
         )}
-        {(mode === 'cartesian' || projection === 'map') && (
+        {mode !== 'cartesian' && projection === 'map' && (
           <label className="postgis-map-control">
             Basemap
             <select
@@ -278,6 +336,7 @@ export function PostgisMapView({
               if (!selectedFeature) return;
               setFocusRowTrigger((prev) => ({
                 rowIndex: selectedFeature.rowIndex,
+                layerIndex: selectedFeature.layerIndex,
                 id: (prev?.id ?? 0) + 1,
               }));
             }}
@@ -296,14 +355,11 @@ export function PostgisMapView({
             {reprojectBusy ? 'Reprojecting…' : 'Reproject to WGS84'}
           </button>
         )}
-        {reprojectedRows && (
+        {transformed && (
           <button
             type="button"
             className="subtle-button postgis-reproject-button"
-            onClick={() => {
-              setReprojectedRows(null);
-              setFitTrigger((n) => n + 1);
-            }}
+            onClick={() => switchProjection(null)}
           >
             <RefreshCw size={13} />
             Native SRID
@@ -311,15 +367,17 @@ export function PostgisMapView({
         )}
         <span className="postgis-map-summary">
           {features.length.toLocaleString()} plotted
-          {skippedCount > 0 ? ` · ${skippedCount.toLocaleString()} empty/NULL` : ''}
+          {filter ? ` of ${source.length.toLocaleString()}` : ''}
+          {native.empty > 0 ? ` · ${native.empty.toLocaleString()} empty/NULL` : ''}
+          {native.invalid > 0 ? ` · ${native.invalid.toLocaleString()} unreadable` : ''}
           {' · '}
           {mode === 'cartesian'
             ? 'Cartesian plane'
             : projection === 'globe'
-              ? reprojectedRows
+              ? transformed
                 ? '3D Globe (reprojected WGS84)'
                 : '3D Globe (WGS84)'
-              : reprojectedRows
+              : transformed
                 ? 'WGS84 (reprojected)'
                 : mode === 'mercator'
                   ? 'Web Mercator (3857)'
@@ -331,45 +389,80 @@ export function PostgisMapView({
           {reprojectError}
         </p>
       )}
-      {features.length ? (
-        <div className="postgis-map-stage">
-          {projection === 'globe' && mode !== 'cartesian' ? (
-            <PostgisGlobeCanvas
-              features={features}
-              mode={mode}
-              selectedRowIndex={selectedRowIndex}
-              interactive
-              fitTrigger={fitTrigger}
-              focusRowTrigger={focusRowTrigger}
-              zoomDelta={zoomDelta}
-              onSelectRow={onSelectRow}
-              onDoubleClickRow={onInspectRow}
-            />
-          ) : (
-            <PostgisMapCanvas
-              features={features}
-              mode={mode}
-              basemap={mapBasemap}
-              selectedRowIndex={selectedRowIndex}
-              interactive
-              fitTrigger={fitTrigger}
-              focusRowTrigger={focusRowTrigger}
-              zoomDelta={zoomDelta}
-              onSelectRow={onSelectRow}
-              onDoubleClickRow={onInspectRow}
-            />
-          )}
-          {projection === 'map' && mapBasemap !== 'offline' && mode !== 'cartesian' && (
-            <span className="postgis-map-attribution">
-              {mapBasemap === 'osm' ? '© OpenStreetMap contributors' : '© OpenStreetMap · © CARTO'}
-            </span>
-          )}
-        </div>
-      ) : (
-        <div className="postgis-map-empty">
-          No non-empty geometries found in {activeColumn?.name ?? 'this column'}.
-        </div>
-      )}
+      <div className="postgis-map-body">
+        {showTools && (
+          <PostgisMapTools
+            columns={statement.columns}
+            layers={spatialColumns}
+            visible={layers}
+            colorColumn={colorColumn}
+            legend={legend}
+            srid={srid}
+            sketch={sketch}
+            filtered={!!filter}
+            canDraw={!useGlobe && !mixed && !!features.length}
+            onLayerChange={setLayerIndices}
+            onColorChange={setColorColumn}
+            onSketchChange={setSketch}
+            onFilter={() => {
+              if (sketch) setFilter(sketch.points);
+              setSketch(null);
+            }}
+            onCopyText={onCopyText}
+          />
+        )}
+        {features.length ? (
+          <div className="postgis-map-stage">
+            {useGlobe ? (
+              <PostgisGlobeCanvas
+                features={features}
+                mode={mode}
+                selectedRowIndex={selectedRowIndex}
+                interactive
+                fitTrigger={fitTrigger}
+                focusRowTrigger={focusRowTrigger}
+                zoomDelta={zoomDelta}
+                onSelectRow={selectFeature}
+                onDoubleClickRow={onInspectRow}
+              />
+            ) : (
+              <PostgisMapCanvas
+                features={features}
+                mode={mode}
+                basemap={mapBasemap}
+                sketch={drawing}
+                onPickCoordinate={
+                  showTools && sketch ? (point) => setSketch(addVertex(sketch, point)) : undefined
+                }
+                selectedRowIndex={selectedRowIndex}
+                interactive
+                fitTrigger={fitTrigger}
+                focusRowTrigger={focusRowTrigger}
+                zoomDelta={zoomDelta}
+                onSelectRow={selectFeature}
+                onDoubleClickRow={onInspectRow}
+              />
+            )}
+            {projection === 'map' && mapBasemap !== 'offline' && mode !== 'cartesian' && (
+              <span className="postgis-map-attribution">
+                {mapBasemap === 'osm'
+                  ? '© OpenStreetMap contributors'
+                  : '© OpenStreetMap · © CARTO'}
+              </span>
+            )}
+          </div>
+        ) : (
+          <div className="postgis-map-empty">
+            {mixed
+              ? canReproject
+                ? 'These shapes use different coordinate systems. Reproject to WGS84 to display them together.'
+                : 'These shapes use different or unknown coordinate systems. Choose a single layer or resolve the SRIDs in SQL.'
+              : filter
+                ? 'No loaded shapes are fully inside this box.'
+                : `No non-empty geometries found in ${activeColumn?.name ?? 'this column'}.`}
+          </div>
+        )}
+      </div>
       {selectedFeature && (
         <div className="postgis-map-selection-bar" role="region" aria-label="Selected feature">
           <span className="postgis-map-selection-summary">
@@ -396,6 +489,7 @@ export function PostgisMapView({
               onClick={() =>
                 setFocusRowTrigger((prev) => ({
                   rowIndex: selectedFeature.rowIndex,
+                  layerIndex: selectedFeature.layerIndex,
                   id: (prev?.id ?? 0) + 1,
                 }))
               }
@@ -416,11 +510,16 @@ export function PostgisMapView({
                 <button
                   type="button"
                   className="subtle-button"
-                  onClick={() =>
-                    onCopyText(
-                      formatPostgisCopy(selectedFeature.raw, 'geojson') ?? selectedFeature.raw,
-                    )
+                  disabled={!canCopyGeoJson}
+                  title={
+                    canCopyGeoJson
+                      ? undefined
+                      : 'GeoJSON requires WGS84. Reproject to SRID 4326 first.'
                   }
+                  onClick={() => {
+                    const value = formatPostgisCopy(selectedFeature.raw, 'geojson');
+                    if (value) onCopyText(value);
+                  }}
                 >
                   Copy GeoJSON
                 </button>

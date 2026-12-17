@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Crosshair } from 'lucide-react';
 import type { ExtensionCellEditorProps } from '../types';
 import { formatPostgisCopy, parsePostgisColumnType, parsePostgisValue } from './codec';
+import { supportsGeoJson } from './geojson';
 import { resolveMapMode, type MapFeature } from './mapProjection';
 import { computeGeometryMetrics, formatArea, formatDistance } from './metrics';
 import { PostgisMapCanvas } from './PostgisMapCanvas';
@@ -41,8 +42,12 @@ export function PostgisCellEditor({ column, value, host, onChange }: ExtensionCe
   );
   const basemap = host?.preferences.mapBasemap ?? 'offline';
 
+  const fallbackSrid = colInfo?.srid ?? (colInfo?.base === 'geography' ? 4326 : null);
+  const canUseGeoJson =
+    (!fallbackSrid || fallbackSrid === 4326) &&
+    (!parsed || supportsGeoJson(parsed.geometry, fallbackSrid));
   function switchFormat(next: EditFormat) {
-    const converted = formatPostgisCopy(value, next);
+    const converted = formatPostgisCopy(value, next, fallbackSrid);
     if (converted) onChange(converted);
     setFormat(next);
   }
@@ -66,7 +71,7 @@ export function PostgisCellEditor({ column, value, host, onChange }: ExtensionCe
     const decimals = mode === 'geographic' ? 6 : 3;
     const rx = Number(x.toFixed(decimals));
     const ry = Number(y.toFixed(decimals));
-    const srid = parsed?.geometry.srid ?? colInfo?.srid ?? null;
+    const srid = parsed?.geometry.srid ?? fallbackSrid ?? (format === 'geojson' ? 4326 : null);
     const ewkt = `${srid ? `SRID=${srid};` : ''}POINT(${rx} ${ry})`;
     const formatted = formatPostgisCopy(ewkt, format) ?? ewkt;
     onChange(formatted);
@@ -82,6 +87,12 @@ export function PostgisCellEditor({ column, value, host, onChange }: ExtensionCe
               type="button"
               role="tab"
               aria-selected={format === item}
+              disabled={item === 'geojson' && !canUseGeoJson}
+              title={
+                item === 'geojson' && !canUseGeoJson
+                  ? 'GeoJSON requires WGS84 (SRID 4326).'
+                  : undefined
+              }
               onClick={() => switchFormat(item)}
             >
               {item.toUpperCase()}

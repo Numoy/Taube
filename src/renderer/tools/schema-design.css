@@ -105,6 +105,7 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
+.schema-design-tabs [aria-pressed='true'],
 .schema-design-tabs [aria-selected='true'] {
   color: var(--accent);
   background: var(--selection);

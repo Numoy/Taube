@@ -106,6 +106,7 @@ export function useWorkbenchState() {
     databaseSessions.current.get(consoleSessionKey(tab))?.running === tab.id;
   const projectGeneration = useRef(0);
   const [statusError, setStatusError] = useState('');
+  const [cancelNotice, setCancelNotice] = useState<{ owner: object; message: string } | null>(null);
   const sourcesState = useWorkbenchSourcesState({ projectGeneration, setStatusError });
   const { schemaCache, profiles } = sourcesState;
   const { preferences, preferencesError, updatePreferences, resetPreferences } = usePreferences();
@@ -180,7 +181,7 @@ export function useWorkbenchState() {
     });
   }, [activity]);
   const gridOperation = useRef(false);
-  const gridOperationOwner = useRef<string | null>(null);
+  const gridOperationOwner = useRef<{ sessionId: string } | null>(null);
   const lastContentFocus = useRef<{ element: HTMLElement; fallback: HTMLElement | null } | null>(
     null,
   );
@@ -346,10 +347,23 @@ export function useWorkbenchState() {
   useEffect(() => {
     const target = keyboardQueryTab.current;
     keyboardQueryTab.current = null;
-    if (target && target === active?.id)
-      queryTabList.current
-        ?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
-        ?.focus();
+    const list = queryTabList.current;
+    const selected = list?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]');
+    const tab = selected?.parentElement;
+    if (!list || !selected || !tab) return;
+    if (target && target === active?.id) selected.focus({ preventScroll: true });
+    const reveal = () => {
+      const bounds = list.getBoundingClientRect();
+      const item = tab.getBoundingClientRect();
+      if (item.left < bounds.left || item.width > bounds.width)
+        list.scrollLeft += item.left - bounds.left;
+      else if (item.right > bounds.right) list.scrollLeft += item.right - bounds.right;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    observer.observe(tab);
+    return () => observer.disconnect();
   }, [active?.id]);
   const {
     selectedSourceId,
@@ -591,7 +605,13 @@ export function useWorkbenchState() {
       setGettingStartedOpen,
       diagnosticsOpen,
       setDiagnosticsOpen,
-      statusError,
+      statusError:
+        cancelNotice &&
+        (cancelNotice.owner === databaseSession.runningActivity ||
+          cancelNotice.owner === gridOperationOwner.current)
+          ? cancelNotice.message
+          : statusError,
+      setCancelNotice,
       setStatusError,
       help,
       setHelp,

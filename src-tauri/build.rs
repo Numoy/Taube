@@ -108,6 +108,7 @@ fn main() {
             "set_search_path",
             "get_object_definition",
             "schema_structure",
+            "table_comparison_rows",
             "server_activity",
             "signal_server_backend",
             "get_object_usages",

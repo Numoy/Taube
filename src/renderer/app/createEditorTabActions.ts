@@ -134,7 +134,11 @@ export function createEditorTabActions(
           state &&
           sessionHasWork(state)
         ) {
-          setStatusError('Commit or roll back this session before closing its last console.');
+          setStatusError(
+            state.transactionUnverified
+              ? 'Check the transaction before closing this session’s last console.'
+              : 'Commit or roll back this session before closing its last console.',
+          );
           return;
         }
         if (
@@ -310,7 +314,10 @@ export function createEditorTabActions(
         publishTabs((previous) =>
           previous.map((item) =>
             item.id === tabId
-              ? { ...item, pinnedResults: [...(item.pinnedResults ?? []), index] }
+              ? {
+                  ...item,
+                  pinnedResults: [...(item.pinnedResults ?? []), index],
+                }
               : item,
           ),
         );
@@ -320,7 +327,7 @@ export function createEditorTabActions(
       const generation = projectGeneration.current;
       const target = sessionTarget.current;
       gridOperation.current = true;
-      gridOperationOwner.current = databaseSessionId;
+      gridOperationOwner.current = { sessionId: databaseSessionId };
       setGridBusy(true);
       void (async () => {
         const response = await manageGridResults(resultId ? [resultId] : []);

@@ -28,9 +28,8 @@ fn query_grid_and_transaction_commands_share_the_originating_session() {
         .get_webview_window(&app.state::<ProjectWindows>().owner("observer").unwrap())
         .unwrap();
     let args = json!({ "config": database.config, "sessionId": "notes-console" });
-    for window in [&editor, &observer] {
-        invoke(window, "connect_database", args.clone()).unwrap();
-    }
+    let session = invoke(&editor, "connect_database", args.clone()).unwrap();
+    let other_session = invoke(&observer, "connect_database", args).unwrap();
 
     let call = |window, command, mut args: Value| {
         args["sessionId"] = json!("notes-console");
@@ -128,10 +127,19 @@ fn query_grid_and_transaction_commands_share_the_originating_session() {
         .is_err()
     );
     assert_eq!(call(&editor, "cancel_query", json!({})), false);
+    let stale = invoke(&editor,"transform_postgis_geometries",
+        json!({"sessionId":"notes-console","connectionId":other_session["sessionId"],"geometries":["SRID=3857;POINT(0 0)"],"targetSrid":4326}),
+    ).unwrap_err();
+    assert!(
+        stale["message"]
+            .as_str()
+            .unwrap()
+            .contains("connection changed")
+    );
     let transform_err = invoke(
         &editor,
         "transform_postgis_geometries",
-        json!({"sessionId": "notes-console", "geometries": ["SRID=3857;POINT(0 0)"], "targetSrid": 4326}),
+        json!({"sessionId": "notes-console", "connectionId": session["sessionId"], "geometries": ["SRID=3857;POINT(0 0)"], "targetSrid": 4326}),
     )
     .unwrap_err();
     assert!(
@@ -198,6 +206,13 @@ fn explorer_and_navigation_commands_describe_the_same_postgres_objects() {
             .iter()
             .any(|item| item["name"] == "topics")
     );
+    let rows = request(
+        "table_comparison_rows",
+        json!({"schema":"public","table":"topics"}),
+    )
+    .unwrap();
+    assert_eq!(rows["rows"], json!([]));
+    assert_eq!(rows["columns"][1]["name"], "title");
     let target = json!({"schema":"public","name":"topics","kind":"table"});
     let definition = request("get_object_definition", json!({"target":target})).unwrap();
     assert_eq!(definition["target"]["name"], "topics");

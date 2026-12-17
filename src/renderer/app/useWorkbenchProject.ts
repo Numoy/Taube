@@ -51,6 +51,7 @@ export function useWorkbenchProject(
   } = workspace.editor;
   const {
     databaseSessions,
+    databaseSession,
     setSessionExecution,
     pendingExecution,
     executionOperation,
@@ -298,6 +299,15 @@ export function useWorkbenchProject(
     usagesPopup,
     refreshProjectFiles,
   } = navigation;
+  const queryBusy =
+    databaseSession.busy ||
+    gridOperation.current ||
+    (!active?.dataSourceId && loadingCredentials > 0) ||
+    gridBusy ||
+    pageBusy ||
+    projects.switching ||
+    closing ||
+    !projects.ready;
   const queryActions = useQueryActions({
     active,
     editor,
@@ -306,11 +316,7 @@ export function useWorkbenchProject(
     projectGeneration,
     executionBehavior: preferences.executionBehavior,
     canRun: () =>
-      projects.ready &&
-      !projects.switching &&
-      !executionOperation.current &&
-      !running &&
-      !refreshing,
+      !queryBusy && !closingRef.current && !databaseSession.busy && !gridOperation.current,
     runExecution,
     openPlanTab,
     setStatusError,
@@ -543,6 +549,7 @@ export function useWorkbenchProject(
     updates,
     currentProject,
     navigation,
+    queryBusy,
     queryActions,
     externalDialog,
     projectName,

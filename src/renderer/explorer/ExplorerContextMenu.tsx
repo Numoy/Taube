@@ -373,6 +373,9 @@ export function ExplorerContextMenu({
             if (match) {
               sourceQuery(
                 `${match.buildSql({
+                  extensionSchema: schemaInfo?.extensions?.find(
+                    (ext) => ext.name === plugin.pgExtensionNames[0],
+                  )?.schema,
                   schema: table.schema,
                   table: table.name,
                   column: menu.objectLabel,

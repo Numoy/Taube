@@ -179,6 +179,7 @@ export interface TransactionStatus {
   connectionLost?: boolean;
 }
 export interface StatementResult {
+  detached?: boolean;
   command: string;
   columns: ResultColumn[];
   rows: unknown[][];
@@ -555,8 +556,8 @@ export interface TaubeApi {
     schema: string,
     table: string,
   ): Promise<Reply<TableInfo | null>>;
-  execute(sql: string): Promise<Reply<QueryResult>>;
-  openTable(schema: string, table: string): Promise<Reply<QueryResult>>;
+  execute(sql: string, cancelId?: string): Promise<Reply<QueryResult>>;
+  openTable(schema: string, table: string, cancelId?: string): Promise<Reply<QueryResult>>;
   gridPage(
     token: string,
     offset: number,
@@ -571,8 +572,9 @@ export interface TaubeApi {
   submitGrid(token: string, changes: GridChange[]): Promise<Reply<QueryResult>>;
   transactionStatus(): Promise<Reply<TransactionStatus>>;
   finishTransaction(commit: boolean): Promise<Reply<TransactionStatus>>;
-  cancel(): Promise<Reply<boolean>>;
+  cancel(cancelId?: string, disconnect?: boolean): Promise<Reply<boolean>>;
   transformPostgisGeometries(
+    connectionId: string,
     geometries: string[],
     targetSrid: number,
   ): Promise<Reply<(string | null)[]>>;

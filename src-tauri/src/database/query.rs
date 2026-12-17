@@ -8,6 +8,8 @@ use serde::Serialize;
 use std::time::Duration;
 use tokio::time::timeout;
 
+mod copy;
+
 struct ValidationLease {
     operation: Option<OperationGuard>,
     connection: Connected,
@@ -210,40 +212,52 @@ impl DatabaseService {
         let connection = connection
             .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
         ensure_grid_finished(&self.lock()?.grid)?;
-        if grid::transaction_state(&connection.control.client, connection.backend_pid).await?
-            != "idle"
-        {
+        if connection.transaction_state().await? != "idle" {
             return Err(AppError::message(
                 "Commit or roll back the active transaction before changing the console schema.",
             ));
         }
-        for client in [&connection.query.client, &connection.control.client] {
-            timeout(
-                METADATA_TIMEOUT,
+        let changed = timeout(METADATA_TIMEOUT, async {
+            for client in [&connection.query.client, &connection.control.client] {
                 client.query_one(
                     "SELECT pg_catalog.set_config('search_path', COALESCE($1, reset_val), false) FROM pg_catalog.pg_settings WHERE name = 'search_path'",
                     &[&search_path],
-                ),
-            )
-            .await
-            .map_err(|_| AppError::message("Changing the console schema timed out."))??;
+                ).await?;
+            }
+            let row = connection.query.client.query_one(
+                "SELECT pg_catalog.current_schemas(false)::text[]", &[]
+            ).await?;
+            Ok::<Vec<String>, AppError>(row.get(0))
+        }).await;
+        match changed {
+            Ok(result) => result,
+            Err(_) => {
+                let mut state = self.lock()?;
+                state.connection = None;
+                state.grid.clear();
+                Err(AppError::message(
+                    "Changing the console schema timed out. The idle session was closed. SQL was not sent.",
+                ))
+            }
         }
-        let row = connection
-            .query
-            .client
-            .query_one("SELECT pg_catalog.current_schemas(false)::text[]", &[])
-            .await?;
-        Ok(row.get(0))
     }
 
-    pub async fn execute(&self, mut sql: String) -> Result<QueryResult, AppError> {
+    pub async fn execute(&self, sql: String) -> Result<QueryResult, AppError> {
+        self.execute_with_cancel_id(sql, None).await
+    }
+
+    pub async fn execute_with_cancel_id(
+        &self,
+        mut sql: String,
+        cancel_id: Option<String>,
+    ) -> Result<QueryResult, AppError> {
         if sql.trim().is_empty() {
             return Err(AppError::message("Enter SQL to run."));
         }
         if sql.len() > 2_000_000 {
             return Err(AppError::message("SQL must be smaller than 2 MB."));
         }
-        let (_operation, connection) = self.begin(Operation::Query)?;
+        let (_operation, connection) = self.begin_with_cancel_id(Operation::Query, cancel_id)?;
         let connection = connection
             .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
         let read_mode = if connection.read_only {
@@ -251,16 +265,14 @@ impl DatabaseService {
         } else {
             None
         };
+        copy::validate(&sql)?;
         if read_mode == Some(read_only::SqlMode::Begin) {
             sql = "BEGIN READ ONLY".into();
         }
         if let Ok(mut notices) = connection.query.notices.lock() {
             notices.clear();
         }
-        if grid::pageable_select(&sql)
-            && grid::transaction_state(&connection.control.client, connection.backend_pid).await?
-                == "idle"
-        {
+        if grid::pageable_select(&sql) && connection.transaction_state().await? == "idle" {
             if let Err(error) = connection.query.client.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = '60s'").await {
             let _ = connection.query.client.batch_execute("ROLLBACK").await;
             return Err(error.into());
@@ -308,8 +320,7 @@ impl DatabaseService {
             }
         }
         let protect = (grid::editable_select(&sql) || read_mode == Some(read_only::SqlMode::Query))
-            && grid::transaction_state(&connection.control.client, connection.backend_pid).await?
-                == "idle";
+            && connection.transaction_state().await? == "idle";
         if protect {
             connection
                 .query
@@ -406,6 +417,7 @@ impl DatabaseService {
 
     pub async fn transform_postgis_geometries(
         &self,
+        connection_id: &str,
         geometries: Vec<String>,
         target_srid: i32,
     ) -> Result<Vec<Option<String>>, AppError> {
@@ -426,6 +438,11 @@ impl DatabaseService {
         let (operation, connection) = self.begin(Operation::Refresh)?;
         let connection = connection
             .ok_or_else(|| AppError::message("Connect to a PostgreSQL database first."))?;
+        if connection.session_id != connection_id {
+            return Err(AppError::message(
+                "The database connection changed. Run the spatial query again.",
+            ));
+        }
         let mut lease = ValidationLease {
             operation: Some(operation),
             connection: connection.clone(),

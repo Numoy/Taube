@@ -105,6 +105,7 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
             ipc::queries::introspect_source,
             ipc::queries::introspect_table,
             ipc::queries::schema_structure,
+            ipc::queries::table_comparison_rows,
             ipc::queries::get_object_definition,
             ipc::queries::get_object_usages,
             ipc::queries::server_activity,

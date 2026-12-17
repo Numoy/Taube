@@ -13,6 +13,7 @@ interface UseGridViewportInput {
   cell: CellAddress | null;
   rowHeight: number;
   viewportKey: string;
+  tableVisible: boolean;
 }
 
 export function useGridViewport({
@@ -24,6 +25,7 @@ export function useGridViewport({
   cell,
   rowHeight,
   viewportKey,
+  tableVisible,
 }: UseGridViewportInput) {
   const [view, setView] = useState({
     top: restored?.scrollTop ?? 0,
@@ -83,7 +85,8 @@ export function useGridViewport({
   );
 
   const measureViewport = useCallback(() => {
-    const element = viewportRef.current!;
+    const element = viewportRef.current;
+    if (!element) return;
     scrollPosition.current = { scrollTop: element.scrollTop, scrollLeft: element.scrollLeft };
     const rowBatch = rowHeight * 4;
     const next = {
@@ -102,19 +105,19 @@ export function useGridViewport({
     );
   }, [rowHeight, viewportRef]);
 
-  const initialViewport = useRef(true);
+  const previousKey = useRef(restored?.viewportKey);
   useLayoutEffect(() => {
-    if (viewportRef.current) {
-      viewportRef.current.scrollTop =
-        initialViewport.current && restored?.viewportKey === viewportKey ? restored.scrollTop : 0;
-      if (initialViewport.current && restored) viewportRef.current.scrollLeft = restored.scrollLeft;
-      measureViewport();
-    }
-    initialViewport.current = false;
-  }, [measureViewport, restored, viewportKey, viewportRef]);
+    const element = viewportRef.current;
+    if (!tableVisible || !element) return;
+    element.scrollTop = previousKey.current === viewportKey ? scrollPosition.current.scrollTop : 0;
+    element.scrollLeft = scrollPosition.current.scrollLeft;
+    previousKey.current = viewportKey;
+    measureViewport();
+  }, [measureViewport, tableVisible, viewportKey, viewportRef]);
 
   useLayoutEffect(() => {
-    const element = viewportRef.current!;
+    const element = viewportRef.current;
+    if (!tableVisible || !element) return;
     let frame: number | null = null;
     const measure = () => {
       frame = null;
@@ -136,7 +139,7 @@ export function useGridViewport({
       element.removeEventListener('scroll', handleScroll);
       if (frame !== null) cancelAnimationFrame(frame);
     };
-  }, [measureViewport, viewportRef]);
+  }, [measureViewport, tableVisible, viewportRef]);
 
   return {
     scrollPosition,

@@ -72,6 +72,30 @@ pub fn validate_schema(schema: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+pub(crate) async fn comparison_rows(
+    client: &Client,
+    schema: &str,
+    table: &str,
+) -> Result<crate::database::StatementResult, AppError> {
+    let exists = client.query_opt(
+        "SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname::text=$1 AND c.relname::text=$2 AND c.relkind IN ('r','p')",
+        &[&schema,&table],
+    ).await?;
+    if exists.is_none() {
+        return Err(AppError::message(
+            "The selected table is no longer available. Refresh the comparison.",
+        ));
+    }
+    let sql = format!(
+        "SELECT * FROM {}.{} LIMIT 5001",
+        crate::grid::quote(schema),
+        crate::grid::quote(table)
+    );
+    let result = crate::grid::read_result(client, &sql).await?;
+    result.statements.into_iter().next().filter(|s| !s.truncated)
+        .ok_or_else(|| AppError::message("Compare tables with up to 5,000 visible rows and 32 MiB of display data per side. No partial comparison was made."))
+}
+
 pub async fn snapshot(client: &Client, schema: String) -> Result<SchemaSnapshot, AppError> {
     validate_schema(&schema)?;
     if client.query_opt("SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname::text=$1 AND pg_catalog.has_schema_privilege(oid,'USAGE')", &[&schema]).await?.is_none() {

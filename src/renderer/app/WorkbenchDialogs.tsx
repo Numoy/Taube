@@ -325,7 +325,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
               ? [
                   ...editorContextEntries({
                     hasEditor: !!active,
-                    busy,
+                    busy: projectScope.queryBusy,
                     hasSelection: cursor.selected,
                     readOnly: !!active?.definition,
                   }).map((entry) =>
@@ -477,6 +477,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
             }))}
             initialSourceId={schemaTools.sourceId}
             onLoad={databaseTools.loadToolSchema}
+            onLoadRows={databaseTools.loadToolRows}
             onOpenSql={databaseTools.openSchemaSql}
             onClose={() => setSchemaTools(null)}
           />

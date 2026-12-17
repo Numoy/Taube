@@ -41,6 +41,7 @@ interface UseGridClipboardInput {
     selectionMode: 'cells' | 'rows' | 'column';
     statement: StatementResult;
     hiddenColumns: Set<number>;
+    tableVisible: boolean;
   }>;
   statement: StatementResult;
   editable: EditableStatement | undefined;
@@ -275,6 +276,7 @@ export function useGridClipboard(input: UseGridClipboardInput) {
         const latest = pasteStateRef.current;
         if (
           !containerRef.current?.isConnected ||
+          !latest.tableVisible ||
           latest.statement !== statement ||
           latest.hiddenColumns !== hiddenColumns ||
           latest.cellAnchor !== cellAnchor ||
@@ -331,6 +333,26 @@ export function useGridClipboard(input: UseGridClipboardInput) {
     const detail = event.detail as { command: string; handled?: boolean };
     if (!detail || typeof detail.command !== 'string') return;
     const active = document.activeElement;
+    if (!pasteStateRef.current.tableVisible && detail.command !== 'edit.find') {
+      detail.handled = true;
+      if (
+        !(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) ||
+        active.selectionStart === null ||
+        active.selectionEnd === null
+      )
+        return;
+      if (detail.command === 'edit.copy')
+        copyText(active.value.slice(active.selectionStart, active.selectionEnd));
+      else if (
+        detail.command === 'edit.paste' &&
+        (active === searchInputRef.current || active.closest('[role="dialog"]'))
+      )
+        void pasteSelection();
+      else if (detail.command === 'edit.selectAll') active.select();
+      else if (detail.command === 'edit.undo' || detail.command === 'edit.redo')
+        document.execCommand(detail.command.slice(5));
+      return;
+    }
     if (active?.closest('[role="dialog"], .record-inspector')) {
       detail.handled = true;
       if (detail.command === 'edit.copy') copySelection();

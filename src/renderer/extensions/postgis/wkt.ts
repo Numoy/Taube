@@ -160,7 +160,7 @@ function parseWktGeometry(scanner: WktScanner, depth: number, srid: number | nul
       return {
         type: 'Point',
         srid,
-        hasZ: hasZ || coord.length >= 3,
+        hasZ: hasZ || (!hasM && coord.length >= 3),
         hasM: hasM || coord.length >= 4,
         empty: false,
         coordinates: coord,
@@ -186,7 +186,7 @@ function parseWktGeometry(scanner: WktScanner, depth: number, srid: number | nul
       return {
         type: 'LineString',
         srid,
-        hasZ: hasZ || coords.some((c) => c.length >= 3),
+        hasZ: hasZ || (!hasM && coords.some((c) => c.length >= 3)),
         hasM: hasM || coords.some((c) => c.length >= 4),
         empty: false,
         coordinates: coords,
@@ -214,7 +214,7 @@ function parseWktGeometry(scanner: WktScanner, depth: number, srid: number | nul
       return {
         type: 'Polygon',
         srid,
-        hasZ: hasZ || rings.some((r) => r.some((c) => c.length >= 3)),
+        hasZ: hasZ || (!hasM && rings.some((r) => r.some((c) => c.length >= 3))),
         hasM: hasM || rings.some((r) => r.some((c) => c.length >= 4)),
         empty: false,
         coordinates: rings,
@@ -247,7 +247,7 @@ function parseWktGeometry(scanner: WktScanner, depth: number, srid: number | nul
       return {
         type: 'MultiPoint',
         srid,
-        hasZ: hasZ || points.some((c) => c.length >= 3),
+        hasZ: hasZ || (!hasM && points.some((c) => c.length >= 3)),
         hasM: hasM || points.some((c) => c.length >= 4),
         empty: false,
         coordinates: points,
@@ -272,7 +272,7 @@ function parseWktGeometry(scanner: WktScanner, depth: number, srid: number | nul
       return {
         type: 'MultiLineString',
         srid,
-        hasZ: hasZ || lines.some((l) => l.some((c) => c.length >= 3)),
+        hasZ: hasZ || (!hasM && lines.some((l) => l.some((c) => c.length >= 3))),
         hasM: hasM || lines.some((l) => l.some((c) => c.length >= 4)),
         empty: false,
         coordinates: lines,
@@ -303,7 +303,7 @@ function parseWktGeometry(scanner: WktScanner, depth: number, srid: number | nul
       return {
         type: 'MultiPolygon',
         srid,
-        hasZ: hasZ || polygons.some((p) => p.some((r) => r.some((c) => c.length >= 3))),
+        hasZ: hasZ || (!hasM && polygons.some((p) => p.some((r) => r.some((c) => c.length >= 3)))),
         hasM: hasM || polygons.some((p) => p.some((r) => r.some((c) => c.length >= 4))),
         empty: false,
         coordinates: polygons,

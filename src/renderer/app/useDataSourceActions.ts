@@ -489,7 +489,12 @@ export function useDataSourceActions(
       finishExecutionOperation();
     }
   }
-  async function connect(nextConfig: ConnectionConfig, id: string | null, preserveRows = false) {
+  async function connect(
+    nextConfig: ConnectionConfig,
+    id: string | null,
+    preserveRows = false,
+    ownsDialog = () => true,
+  ) {
     const generation = projectGeneration.current;
     lastConnectFailure.current = null;
     if (!gridOperation.current && transactionRef.current.state !== 'idle') await syncTransaction();
@@ -499,17 +504,23 @@ export function useDataSourceActions(
       transactionRef.current.state !== 'idle' ||
       gridOperation.current
     ) {
-      setConnectError('Commit, roll back, or revert pending changes before changing connections.');
+      if (ownsDialog())
+        setConnectError(
+          'Commit, roll back, or revert pending changes before changing connections.',
+        );
       return false;
     }
     setConnecting(true);
-    setConnectError('');
-    setSshHostKey(null);
+    if (ownsDialog()) {
+      setConnectError('');
+      setSshHostKey(null);
+    }
     try {
       const response = await databaseApi.connect(nextConfig);
       if (generation !== projectGeneration.current) return false;
       if (!response.ok) {
         lastConnectFailure.current = response.error;
+        if (!ownsDialog()) return false;
         setConnectError(connectionErrorText(response.error, nextConfig));
         if (
           response.error.code === 'SSH_HOST_KEY_UNKNOWN' &&
@@ -536,12 +547,14 @@ export function useDataSourceActions(
       );
       setProfileId(id);
       setMetadata(null);
-      setModal(false);
-      setConfig({
-        ...nextConfig,
-        password: '',
-        ssh: nextConfig.ssh ? { ...nextConfig.ssh, password: '', passphrase: '' } : null,
-      });
+      if (ownsDialog()) {
+        setModal(false);
+        setConfig({
+          ...nextConfig,
+          password: '',
+          ssh: nextConfig.ssh ? { ...nextConfig.ssh, password: '', passphrase: '' } : null,
+        });
+      }
       publishTabs((items) => clearSessionResults(items, preserveRows));
       await refreshSchema(id);
       if (generation !== projectGeneration.current) return false;
@@ -552,7 +565,7 @@ export function useDataSourceActions(
       lastConnectFailure.current = {
         message: 'Could not reach the database service. Restart Taube and try again.',
       };
-      setConnectError(lastConnectFailure.current.message);
+      if (ownsDialog()) setConnectError(lastConnectFailure.current.message);
       return false;
     } finally {
       if (generation === projectGeneration.current) setConnecting(false);

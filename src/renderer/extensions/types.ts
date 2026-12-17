@@ -81,6 +81,7 @@ export interface ExtensionExportFormat {
 }
 
 export interface ExtensionColumnSqlContext {
+  extensionSchema?: string;
   schema: string;
   table: string;
   column: string;

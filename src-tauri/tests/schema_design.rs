@@ -171,3 +171,38 @@ async fn generated_comparison_creates_tables_before_keys_and_maps_foreign_key_ta
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn table_comparison_preserves_nulls_precision_and_session_isolation() {
+    let (fixture, service) = PostgresFixture::start().await;
+    service.connect(fixture.config.clone()).await.unwrap();
+    service.execute(r#"CREATE TABLE "a""b" (id bigint PRIMARY KEY, label text, t timestamptz);
+        INSERT INTO "a""b" VALUES (9007199254740993,NULL,'2025-01-02 04:00:00+02');
+        CREATE TABLE large AS SELECT generate_series(1,5001) AS n; CREATE VIEW v AS SELECT * FROM large;"#.into()).await.unwrap();
+    service
+        .execute(r#"BEGIN; UPDATE "a""b" SET label='draft'"#.into())
+        .await
+        .unwrap();
+    let load = |name: &str| {
+        DatabaseService::table_comparison_rows(fixture.config.clone(), "public".into(), name.into())
+    };
+    let result = load("a\"b").await.unwrap();
+    assert_eq!(
+        result.rows[0],
+        vec![
+            serde_json::json!("9007199254740993"),
+            serde_json::Value::Null,
+            serde_json::json!("2025-01-02 02:00:00+00")
+        ]
+    );
+    for bad in ["missing", "v", "", "large; SELECT 1", "large\0"] {
+        assert!(load(bad).await.is_err());
+    }
+    assert!(load("large").await.unwrap_err().message.contains("5,000"));
+    let pending = service
+        .execute(r#"SELECT label FROM "a""b""#.into())
+        .await
+        .unwrap();
+    assert_eq!(pending.statements[0].rows[0][0], "draft");
+    service.execute("ROLLBACK".into()).await.unwrap();
+}

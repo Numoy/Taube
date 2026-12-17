@@ -17,6 +17,7 @@ export interface WorkspaceMenuState {
   currentProjectId?: string;
   projectBusy: boolean;
   busy: boolean;
+  queryBusy: boolean;
   ddlExportBusy: boolean;
   activityBusy: boolean;
   selectedSourceId: string | null;
@@ -49,6 +50,7 @@ export function workspaceMenus({
   currentProjectId,
   projectBusy,
   busy,
+  queryBusy,
   ddlExportBusy,
   activityBusy,
   selectedSourceId,
@@ -315,23 +317,23 @@ export function workspaceMenus({
           id: 'run.statement',
           label: 'Execute',
           shortcut: '⌘↵',
-          disabled: busy || !active || !!active.definition,
+          disabled: queryBusy || !active || !!active.definition,
         },
         {
           id: 'run.all',
           label: 'Execute All',
           shortcut: '⌘⇧↵',
-          disabled: busy || !active || !!active.definition,
+          disabled: queryBusy || !active || !!active.definition,
         },
         {
           id: 'run.explain',
           label: 'Explain Plan',
-          disabled: busy || !active || !!active.definition,
+          disabled: queryBusy || !active || !!active.definition,
         },
         {
           id: 'run.analyze',
           label: 'Analyze Query…',
-          disabled: busy || !active || !!active.definition || !selectedSourceId,
+          disabled: queryBusy || !active || !!active.definition || !selectedSourceId,
         },
         { id: 'run.cancel', label: 'Stop', disabled: !running && !gridBusy && !pageBusy },
         {

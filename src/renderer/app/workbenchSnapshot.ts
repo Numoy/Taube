@@ -26,6 +26,7 @@ export function createColdSessionTab(
             ...statement,
             edit: null,
             page: null,
+            detached: true,
             exportToken: null,
             exportUnavailableReason: 'This result belongs to a previous connection.',
             readOnlyReason:

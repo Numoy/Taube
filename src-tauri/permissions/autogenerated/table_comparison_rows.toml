@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-table-comparison-rows"
+description = "Enables the table_comparison_rows command without any pre-configured scope."
+commands.allow = ["table_comparison_rows"]
+
+[[permission]]
+identifier = "deny-table-comparison-rows"
+description = "Denies the table_comparison_rows command without any pre-configured scope."
+commands.deny = ["table_comparison_rows"]

@@ -344,3 +344,94 @@
   background: var(--editor);
   color: var(--text);
 }
+
+.postgis-map-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.postgis-map-body .postgis-map-stage {
+  min-width: 0;
+}
+
+.postgis-map-tools {
+  flex: 0 0 min(202px, 42%);
+  min-width: 0;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+  background: var(--side);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.postgis-map-tools section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.postgis-map-tools strong,
+.postgis-map-tools label {
+  color: var(--text);
+}
+
+.postgis-map-tools label,
+.postgis-map-tools li,
+.postgis-drawing-actions,
+.postgis-map-tools button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.postgis-map-tools select {
+  flex: 1;
+  min-width: 0;
+}
+
+.postgis-map-tools input[type='checkbox'] {
+  margin: 0;
+  width: 13px;
+  height: 13px;
+  accent-color: var(--accent);
+}
+
+.postgis-map-tools button {
+  min-height: 24px;
+  justify-content: center;
+  font-size: 11px;
+}
+
+.postgis-map-tools ul {
+  padding: 0;
+  margin: 0;
+}
+
+.postgis-map-tools li i {
+  height: 9px;
+  width: 9px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.postgis-map-tools li small {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.postgis-map-tools li span,
+.postgis-map-tools label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.postgis-map-toolbar .subtle-button[aria-expanded='true'] {
+  background: var(--selection);
+  border-color: var(--accent);
+  color: var(--strong);
+}

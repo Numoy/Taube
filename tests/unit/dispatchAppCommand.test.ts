@@ -156,6 +156,7 @@ function createHarness() {
         unsavedTab: null,
       },
       sessions: {
+        databaseSession: { preparing: null },
         gridDrafts: { current: new Map<string, unknown>() },
         profileId: 'prof-1' as string | null,
         running: null as string | null,
@@ -288,7 +289,7 @@ function createHarness() {
       submitGridDraft: vi.fn(async () => {}),
       finishGridTransaction: vi.fn(async () => {}),
     },
-    queryExecution: { cancel: vi.fn(async () => {}) },
+    queryExecution: { cancel: vi.fn(async () => {}), cancelGrid: vi.fn(async () => {}) },
     editorTabs: {
       openSqlFile: vi.fn(async () => {}),
       saveSqlFile: vi.fn(async () => {}),
@@ -348,7 +349,8 @@ describe('dispatchAppCommand', () => {
 
     h.raw.workspace.results.gridOperation.current = true;
     dispatchAppCommand('run.cancel', false, h.controller);
-    expect(h.raw.queryExecution.cancel).toHaveBeenCalledTimes(1);
+    expect(h.raw.queryExecution.cancelGrid).toHaveBeenCalledTimes(1);
+    expect(h.raw.queryExecution.cancel).not.toHaveBeenCalled();
 
     h.raw.workspace.results.gridOperation.current = false;
     h.raw.workspace.results.foregroundResultExports.current.add('exp-1');

@@ -21,7 +21,11 @@ export function PostgisInspectorPreview({
     () => parsePostgisColumnType(gridColumn?.dataType ?? column.dataType),
     [gridColumn?.dataType, column.dataType],
   );
-  const formatted = useMemo(() => formatPostgisCopy(value, format) ?? value, [value, format]);
+  const fallbackSrid = colInfo?.srid ?? (colInfo?.base === 'geography' ? 4326 : null);
+  const formatted = useMemo(
+    () => formatPostgisCopy(value, format, fallbackSrid),
+    [value, format, fallbackSrid],
+  );
   const features = useMemo(
     () =>
       !parsed || parsed.geometry.empty
@@ -48,7 +52,7 @@ export function PostgisInspectorPreview({
 
   if (!parsed || !metrics) return null;
 
-  const sridLabel = parsed.geometry.srid ?? colInfo?.srid;
+  const sridLabel = parsed.geometry.srid ?? fallbackSrid;
   const basemap = host?.preferences.mapBasemap ?? 'offline';
 
   return (
@@ -73,7 +77,7 @@ export function PostgisInspectorPreview({
             </button>
           ))}
         </div>
-        {onCopy && (
+        {onCopy && formatted && (
           <button
             type="button"
             className="icon-button"
@@ -111,14 +115,21 @@ export function PostgisInspectorPreview({
           height={132}
         />
       )}
-      <textarea
-        aria-label={`${column.name} ${format.toUpperCase()} representation`}
-        className="postgis-inspector-code"
-        readOnly
-        value={formatted}
-        rows={Math.min(5, Math.max(2, formatted.split('\n').length))}
-        spellCheck={false}
-      />
+      {formatted ? (
+        <textarea
+          aria-label={`${column.name} ${format.toUpperCase()} representation`}
+          className="postgis-inspector-code"
+          readOnly
+          value={formatted}
+          rows={Math.min(5, Math.max(2, formatted.split('\n').length))}
+          spellCheck={false}
+        />
+      ) : (
+        <p className="postgis-metric-warning" role="status">
+          GeoJSON requires WGS84 longitude and latitude. Use ST_Transform to convert the geometry to
+          SRID 4326.
+        </p>
+      )}
     </div>
   );
 }

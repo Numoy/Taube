@@ -1,36 +1,45 @@
 import { bboxFromCoords, mergeBbox } from './ewkb';
 import type { Coord, GeoJsonGeometry, ParsedGeometry } from './geometryTypes';
 
+export function supportsGeoJson(geom: ParsedGeometry, fallbackSrid?: number | null): boolean {
+  if ((geom.srid ?? fallbackSrid) !== 4326) return false;
+  const b = geom.bbox;
+  if (!b || b[0] < -180 || b[1] < -90 || b[2] > 180 || b[3] > 90) return false;
+  return (
+    geom.type !== 'GeometryCollection' ||
+    geom.geometries.every((child) => supportsGeoJson(child, 4326))
+  );
+}
+
 export function geometryToGeoJson(geom: ParsedGeometry): GeoJsonGeometry | null {
+  const position = (coord: Coord) => coord.slice(0, geom.hasZ ? 3 : 2);
   switch (geom.type) {
     case 'Point':
-      return geom.empty ? null : { type: 'Point', coordinates: geom.coordinates.slice(0, 3) };
+      return geom.empty ? null : { type: 'Point', coordinates: position(geom.coordinates) };
     case 'LineString':
       return {
         type: 'LineString',
-        coordinates: geom.coordinates.map((coord) => coord.slice(0, 3)),
+        coordinates: geom.coordinates.map(position),
       };
     case 'Polygon':
       return {
         type: 'Polygon',
-        coordinates: geom.coordinates.map((ring) => ring.map((coord) => coord.slice(0, 3))),
+        coordinates: geom.coordinates.map((ring) => ring.map(position)),
       };
     case 'MultiPoint':
       return {
         type: 'MultiPoint',
-        coordinates: geom.coordinates.map((coord) => coord.slice(0, 3)),
+        coordinates: geom.coordinates.map(position),
       };
     case 'MultiLineString':
       return {
         type: 'MultiLineString',
-        coordinates: geom.coordinates.map((line) => line.map((coord) => coord.slice(0, 3))),
+        coordinates: geom.coordinates.map((line) => line.map(position)),
       };
     case 'MultiPolygon':
       return {
         type: 'MultiPolygon',
-        coordinates: geom.coordinates.map((poly) =>
-          poly.map((ring) => ring.map((coord) => coord.slice(0, 3))),
-        ),
+        coordinates: geom.coordinates.map((poly) => poly.map((ring) => ring.map(position))),
       };
     case 'GeometryCollection':
       return {
@@ -56,6 +65,11 @@ function validateCoord(value: unknown): Coord {
   ) {
     throw new Error('GeoJSON coordinates must be finite numbers.');
   }
+  if (x < -180 || x > 180 || y < -90 || y > 90) {
+    throw new Error(
+      'GeoJSON requires WGS84 longitude and latitude. Transform the geometry to SRID 4326 first.',
+    );
+  }
   const coord: Coord = [x, y];
   if (value.length >= 3) {
     if (typeof value[2] !== 'number' || !Number.isFinite(value[2])) {
@@ -71,15 +85,21 @@ function validateCoordArray(value: unknown): Coord[] {
   return value.map(validateCoord);
 }
 
+function checkGeoJsonCrs(obj: Record<string, unknown>) {
+  if ('crs' in obj || 'srid' in obj)
+    throw new Error('GeoJSON requires WGS84 coordinates without a custom CRS or SRID.');
+}
+
 function parseGeoJsonGeometryObject(obj: Record<string, unknown>, depth = 0): ParsedGeometry {
   if (depth > 16) throw new Error('GeoJSON GeometryCollection nesting is too deep.');
+  checkGeoJsonCrs(obj);
   const type = obj.type;
   switch (type) {
     case 'Point': {
       const coord = validateCoord(obj.coordinates);
       return {
         type: 'Point',
-        srid: null,
+        srid: 4326,
         hasZ: coord.length >= 3,
         hasM: false,
         empty: false,
@@ -94,7 +114,7 @@ function parseGeoJsonGeometryObject(obj: Record<string, unknown>, depth = 0): Pa
       }
       return {
         type: 'LineString',
-        srid: null,
+        srid: 4326,
         hasZ: coords.some((c) => c.length >= 3),
         hasM: false,
         empty: coords.length === 0,
@@ -114,7 +134,7 @@ function parseGeoJsonGeometryObject(obj: Record<string, unknown>, depth = 0): Pa
       }
       return {
         type: 'Polygon',
-        srid: null,
+        srid: 4326,
         hasZ: rings.some((r) => r.some((c) => c.length >= 3)),
         hasM: false,
         empty: rings.length === 0,
@@ -126,7 +146,7 @@ function parseGeoJsonGeometryObject(obj: Record<string, unknown>, depth = 0): Pa
       const coords = validateCoordArray(obj.coordinates);
       return {
         type: 'MultiPoint',
-        srid: null,
+        srid: 4326,
         hasZ: coords.some((c) => c.length >= 3),
         hasM: false,
         empty: coords.length === 0,
@@ -141,7 +161,7 @@ function parseGeoJsonGeometryObject(obj: Record<string, unknown>, depth = 0): Pa
       for (const line of lines) bbox = mergeBbox(bbox, bboxFromCoords(line));
       return {
         type: 'MultiLineString',
-        srid: null,
+        srid: 4326,
         hasZ: lines.some((l) => l.some((c) => c.length >= 3)),
         hasM: false,
         empty: lines.length === 0,
@@ -161,7 +181,7 @@ function parseGeoJsonGeometryObject(obj: Record<string, unknown>, depth = 0): Pa
       }
       return {
         type: 'MultiPolygon',
-        srid: null,
+        srid: 4326,
         hasZ: polygons.some((p) => p.some((r) => r.some((c) => c.length >= 3))),
         hasM: false,
         empty: polygons.length === 0,
@@ -183,7 +203,7 @@ function parseGeoJsonGeometryObject(obj: Record<string, unknown>, depth = 0): Pa
       for (const child of geometries) bbox = mergeBbox(bbox, child.bbox);
       return {
         type: 'GeometryCollection',
-        srid: null,
+        srid: 4326,
         hasZ: geometries.some((g) => g.hasZ),
         hasM: false,
         empty: geometries.length === 0,
@@ -204,6 +224,7 @@ export function parseGeoJsonInput(text: string): ParsedGeometry {
     throw new Error('Enter a valid GeoJSON object.');
   }
   const obj = parsed as Record<string, unknown>;
+  checkGeoJsonCrs(obj);
   if (obj.type === 'Feature') {
     if (!obj.geometry || typeof obj.geometry !== 'object' || Array.isArray(obj.geometry)) {
       throw new Error('GeoJSON Feature must contain a non-null geometry object.');
@@ -225,6 +246,7 @@ export function parseGeoJsonInput(text: string): ParsedGeometry {
     ) {
       throw new Error('Invalid Feature in GeoJSON FeatureCollection.');
     }
+    checkGeoJsonCrs(feature as Record<string, unknown>);
     const geometry = (feature as Record<string, unknown>).geometry;
     if (!geometry || typeof geometry !== 'object' || Array.isArray(geometry)) {
       throw new Error('GeoJSON Feature must contain a non-null geometry object.');

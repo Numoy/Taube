@@ -134,7 +134,8 @@ export function dispatchAppCommand(id: string, fromMenu: boolean, app: AppContro
     return;
   }
   if (id === 'run.cancel' && gridOperation.current) {
-    void queryExecution.cancel();
+    if (running || workspace.sessions.databaseSession.preparing) void queryExecution.cancel();
+    else void queryExecution.cancelGrid();
     return;
   }
   if ((pgTool || ddlExport) && !id.startsWith('edit.')) return;
@@ -620,7 +621,7 @@ export function dispatchAppCommand(id: string, fromMenu: boolean, app: AppContro
       );
       break;
     case 'run.cancel':
-      if (running) void queryExecution.cancel();
+      if (running || workspace.sessions.databaseSession.preparing) void queryExecution.cancel();
       break;
     case 'tools.dataSources':
       dataSources.manage();

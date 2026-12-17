@@ -6,6 +6,8 @@ export type MapMode = 'geographic' | 'mercator' | 'cartesian';
 
 export interface MapFeature {
   rowIndex: number;
+  layerIndex?: number;
+  color?: string;
   raw: string;
   geometry: ParsedGeometry;
   summary: string;
@@ -20,6 +22,23 @@ export interface MapViewport {
 
 const MERCATOR_MAX_LAT = 85.05112877980659;
 const MERCATOR_EXTENT = 20037508.342789244;
+
+export function clampMapScale(scale: number) {
+  return Math.max(1e-6, Math.min(1e8, scale));
+}
+
+export function graticuleLines(min: number, max: number): number[] {
+  const intervals = 10;
+  const target = (max - min) / intervals;
+  if (!Number.isFinite(target) || target <= 0) return [];
+  const steps = [0.01, 0.05, 0.25, 1, 5, 15, 30, 45, 90, 180];
+  const step = steps.find((value) => value >= target) ?? Math.ceil(target / 360) * 360;
+  const first = Math.ceil(min / step);
+  const last = Math.floor(max / step);
+  if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last)) return [];
+  const length = Math.min(intervals + 1, last - first + 1);
+  return Array.from({ length }, (_, index) => (first + index) * step);
+}
 
 export function resolveMapMode(
   features: MapFeature[],

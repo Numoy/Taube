@@ -470,3 +470,325 @@ async fn project_windows_keep_connections_transactions_and_cancellation_independ
     );
     second.disconnect().await.unwrap();
 }
+
+#[tokio::test]
+async fn restricted_activity_access_preserves_sql_and_transaction_guards() {
+    let (fixture, admin) = PostgresFixture::start().await;
+    admin
+        .execute(
+            "CREATE ROLE session_user_test LOGIN;
+             REVOKE SELECT ON pg_catalog.pg_stat_activity FROM PUBLIC;
+             CREATE TABLE visible_rows(id integer PRIMARY KEY);
+             INSERT INTO visible_rows VALUES (1);
+             GRANT SELECT, INSERT ON visible_rows TO session_user_test"
+                .into(),
+        )
+        .await
+        .unwrap();
+    let service = DatabaseService::default();
+    let mut config = fixture.config.clone();
+    config.user = "session_user_test".into();
+    let info = service.connect(config.clone()).await.unwrap();
+    let initial = service.transaction_status().await.unwrap();
+    assert_eq!(initial.state, "idle");
+    assert!(!initial.connection_lost);
+    service
+        .set_search_path(Some("public".into()))
+        .await
+        .unwrap();
+    let table = service
+        .open_table("public".into(), "visible_rows".into())
+        .await
+        .unwrap();
+    assert!(table.statements[0].page.is_some());
+    assert_eq!(table.statements[0].rows, vec![vec![json!("1")]]);
+    service
+        .execute(
+            "BEGIN; INSERT INTO visible_rows VALUES (2); SAVEPOINT taube_check_transaction".into(),
+        )
+        .await
+        .unwrap();
+    let active = service.transaction_status().await.unwrap();
+    assert_eq!(active.state, "transaction");
+    assert!(!active.connection_lost);
+    assert!(service.connect(config).await.is_err());
+    assert!(service.disconnect().await.is_err());
+    service
+        .execute("ROLLBACK TO taube_check_transaction".into())
+        .await
+        .unwrap();
+    service.finish_transaction(true).await.unwrap();
+    service.execute("BEGIN".into()).await.unwrap();
+    assert_eq!(
+        service
+            .execute("SELECT 1 / 0".into())
+            .await
+            .unwrap_err()
+            .code
+            .as_deref(),
+        Some("22012")
+    );
+    let failed = service.transaction_status().await.unwrap();
+    assert_eq!(failed.state, "failed");
+    assert!(!failed.connection_lost);
+    assert!(service.finish_transaction(true).await.is_err());
+    assert!(service.disconnect().await.is_err());
+    assert!(
+        !service
+            .finish_transaction(false)
+            .await
+            .unwrap()
+            .connection_lost
+    );
+    service.check_session(&info.session_id).unwrap();
+    let rows = service
+        .execute("SELECT id FROM visible_rows ORDER BY id".into())
+        .await
+        .unwrap();
+    assert_eq!(
+        rows.statements[0].rows,
+        vec![vec![json!("1")], vec![json!("2")]]
+    );
+    service.disconnect().await.unwrap();
+}
+
+#[tokio::test]
+async fn disabled_activity_tracking_keeps_read_only_transactions_live() {
+    let (fixture, admin) = PostgresFixture::start().await;
+    admin
+        .execute("ALTER ROLE taube_test SET track_activities = off".into())
+        .await
+        .unwrap();
+    let service = DatabaseService::default();
+    let mut config = fixture.config.clone();
+    config.read_only = true;
+    let info = service.connect(config).await.unwrap();
+    assert_eq!(service.transaction_status().await.unwrap().state, "idle");
+    service.execute("BEGIN".into()).await.unwrap();
+    assert_eq!(
+        service.transaction_status().await.unwrap().state,
+        "transaction"
+    );
+    assert!(service.disconnect().await.is_err());
+    let result = service
+        .execute("SHOW transaction_read_only".into())
+        .await
+        .unwrap();
+    assert_eq!(result.statements[0].rows, vec![vec![json!("on")]]);
+    assert_eq!(
+        service.transaction_status().await.unwrap().state,
+        "transaction"
+    );
+    assert!(
+        !service
+            .finish_transaction(false)
+            .await
+            .unwrap()
+            .connection_lost
+    );
+    let after = service.execute("SELECT 42".into()).await.unwrap();
+    assert_eq!(after.statements[0].rows, vec![vec![json!("42")]]);
+    service.check_session(&info.session_id).unwrap();
+    service.disconnect().await.unwrap();
+}
+
+async fn stalled_connection(
+    mut config: ConnectionConfig,
+    stall_query: bool,
+    setup: Option<&str>,
+) -> (DatabaseService, tokio::task::JoinHandle<()>) {
+    use tokio::io::copy_bidirectional;
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::sync::oneshot;
+
+    async fn relay(
+        mut client: TcpStream,
+        port: u16,
+        pause: Option<(oneshot::Receiver<()>, oneshot::Sender<()>)>,
+    ) {
+        let mut backend = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        if let Some((pause, paused)) = pause {
+            tokio::select! {
+                _ = copy_bidirectional(&mut client, &mut backend) => {}
+                _ = pause => {
+                    paused.send(()).unwrap();
+                    let _ = tokio::io::copy(&mut client, &mut backend).await;
+                }
+            }
+        } else {
+            let _ = copy_bidirectional(&mut client, &mut backend).await;
+        }
+    }
+
+    let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = config.port;
+    config.port = proxy.local_addr().unwrap().port();
+    let (pause, pause_rx) = oneshot::channel();
+    let (paused, paused_rx) = oneshot::channel();
+    let forwarding = tokio::spawn(async move {
+        let signal = Some((pause_rx, paused));
+        let (sql_pause, control_pause) = if stall_query {
+            (signal, None)
+        } else {
+            (None, signal)
+        };
+        let (sql, _) = proxy.accept().await.unwrap();
+        tokio::join!(relay(sql, port, sql_pause), async {
+            let (control, _) = proxy.accept().await.unwrap();
+            relay(control, port, control_pause).await;
+        });
+    });
+    let service = DatabaseService::default();
+    service.connect(config).await.unwrap();
+    if let Some(setup) = setup {
+        service.execute(setup.into()).await.unwrap();
+    }
+    pause.send(()).unwrap();
+    paused_rx.await.unwrap();
+    (service, forwarding)
+}
+
+#[tokio::test]
+async fn stalled_control_connection_only_releases_proven_idle_sql_sessions() {
+    let (fixture, admin) = PostgresFixture::start().await;
+    admin
+        .execute("CREATE TABLE protected_rows(id integer)".into())
+        .await
+        .unwrap();
+    let check = async |active: bool| {
+        let setup = active.then_some("BEGIN; INSERT INTO protected_rows VALUES (7)");
+        let (service, forwarding) = stalled_connection(fixture.config.clone(), false, setup).await;
+        let status = service.transaction_status().await.unwrap();
+        assert_eq!(status.connection_lost, !active);
+        if active {
+            assert_eq!(status.state, "transaction");
+            assert!(service.disconnect().await.is_err());
+            assert!(
+                service
+                    .finish_transaction(false)
+                    .await
+                    .unwrap()
+                    .connection_lost
+            );
+        } else {
+            assert_eq!(status.state, "idle");
+        }
+        forwarding.abort();
+        service.connect(fixture.config.clone()).await.unwrap();
+        let result = service
+            .execute("SELECT count(*) FROM protected_rows".into())
+            .await
+            .unwrap();
+        assert_eq!(result.statements[0].rows, vec![vec![json!("0")]]);
+        service.disconnect().await.unwrap();
+    };
+    tokio::time::timeout(Duration::from_secs(30), async {
+        tokio::join!(check(false), check(true));
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn stalled_schema_change_releases_the_idle_session_without_sending_the_query() {
+    let (fixture, _observer) = PostgresFixture::start().await;
+    let (service, forwarding) = stalled_connection(fixture.config.clone(), true, None).await;
+    let result = tokio::time::timeout(
+        Duration::from_secs(22),
+        service.set_search_path(Some("public".into())),
+    )
+    .await
+    .unwrap()
+    .unwrap_err();
+    assert!(result.message.contains("timed out"));
+    assert!(service.transaction_status().await.unwrap().connection_lost);
+    forwarding.abort();
+    service.connect(fixture.config.clone()).await.unwrap();
+    service.execute("SELECT 1".into()).await.unwrap();
+    service.disconnect().await.unwrap();
+}
+
+#[tokio::test]
+async fn disconnect_after_cancel_is_scoped_to_the_stalled_query() {
+    use futures_util::poll;
+
+    let (fixture, observer) = PostgresFixture::start().await;
+    observer
+        .execute("CREATE TABLE pending_query(id integer PRIMARY KEY)".into())
+        .await
+        .unwrap();
+    let (service, forwarding) = stalled_connection(
+        fixture.config.clone(),
+        true,
+        Some("BEGIN; INSERT INTO pending_query VALUES (1)"),
+    )
+    .await;
+    let id = "872439b9-e9cb-4ea6-9aa4-a1157c144a94";
+    let query = service.execute_with_cancel_id("SELECT pg_sleep(30)".into(), Some(id.into()));
+    tokio::pin!(query);
+    assert!(poll!(query.as_mut()).is_pending());
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let observed = observer.execute(
+                "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE state = 'active' AND query = 'SELECT pg_sleep(30)')".into()
+            ).await.unwrap();
+            if observed.statements[0].rows[0][0] == json!("t") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }).await.unwrap();
+    assert!(!service.cancel_query(Some(id), true).await.unwrap());
+    assert!(!service.cancel_query(Some("other"), false).await.unwrap());
+    let cancel = service.cancel_query(Some(id), false);
+    tokio::pin!(cancel);
+    assert!(poll!(cancel.as_mut()).is_pending());
+    assert!(!service.cancel_query(Some(id), true).await.unwrap());
+    assert!(cancel.await.unwrap());
+    assert!(poll!(query.as_mut()).is_pending());
+    assert!(!observer.cancel_query(Some(id), true).await.unwrap());
+    assert!(!service.cancel_query(None, true).await.unwrap());
+    assert!(!service.cancel_query(Some("other"), true).await.unwrap());
+    assert!(service.cancel_query(Some(id), true).await.unwrap());
+    assert!(!service.cancel_query(Some(id), true).await.unwrap());
+    assert!(service.transaction_status().await.is_err());
+    assert!(
+        tokio::time::timeout(Duration::from_secs(3), query)
+            .await
+            .unwrap()
+            .is_err()
+    );
+    assert!(service.transaction_status().await.unwrap().connection_lost);
+    assert!(
+        service
+            .session_transaction_status()
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(service.transaction_status().await.unwrap().connection_lost);
+    forwarding.abort();
+
+    service.connect(fixture.config.clone()).await.unwrap();
+    let next = service.open_table_with_cancel_id(
+        "public".into(),
+        "pending_query".into(),
+        Some("next".into()),
+    );
+    tokio::pin!(next);
+    assert!(poll!(next.as_mut()).is_pending());
+    assert!(!service.cancel_query(Some(id), false).await.unwrap());
+    assert!(!service.cancel_query(Some(id), true).await.unwrap());
+    assert!(!service.cancel_query(Some("next"), true).await.unwrap());
+    assert!(next.await.unwrap().statements[0].rows.is_empty());
+    assert!(!service.cancel_query(Some("next"), true).await.unwrap());
+    for invalid in [String::new(), "a".repeat(129), "wrong id".to_owned()] {
+        assert!(
+            service
+                .execute_with_cancel_id("SELECT 1".into(), Some(invalid))
+                .await
+                .is_err()
+        );
+    }
+    service.disconnect().await.unwrap();
+}

@@ -15,12 +15,12 @@ import {
   FolderIcon as FolderOpen,
   QueryConsoleIcon as FileCode2,
   RunIcon as Play,
-  StopIcon as Square,
 } from '../components/DatabaseIcons';
 import { ActionMenu } from '../components/Menus';
 import { Editor } from '../editor/Editor';
 import { definitionDeclarations, definitionSymbol } from '../editor/definitionNavigation';
 import SourceSelector from '../connections/SourceSelector';
+import { QueryActivity } from './QueryActivity';
 import type { AppController } from './appController';
 
 interface EditorWorkspaceProps {
@@ -59,7 +59,7 @@ export function EditorWorkspace({ app }: EditorWorkspaceProps) {
   const {
     profileId,
     running,
-    refreshing,
+    databaseSession,
     connection,
     validSessionSource,
     tabRunning,
@@ -240,7 +240,7 @@ export function EditorWorkspace({ app }: EditorWorkspaceProps) {
                 aria-label={cursor.selected ? 'Run selection' : 'Run query'}
                 title={runDescription}
                 aria-description={runDescription}
-                disabled={busy || !hasRunnableDocument || !runnable}
+                disabled={projectScope.queryBusy || !hasRunnableDocument || !runnable}
                 onClick={() => void run()}
               >
                 <Play size={13} fill="currentColor" />
@@ -250,7 +250,7 @@ export function EditorWorkspace({ app }: EditorWorkspaceProps) {
               <button
                 className="icon-button"
                 aria-label="Choose statements to execute"
-                disabled={busy || !hasRunnableDocument}
+                disabled={projectScope.queryBusy || !hasRunnableDocument}
                 onClick={chooseExecution}
               >
                 <ChevronRight size={12} className="rotate" />
@@ -283,7 +283,7 @@ export function EditorWorkspace({ app }: EditorWorkspaceProps) {
                 className="subtle-button"
                 aria-label="Run all statements"
                 title="Run all statements (⌘⇧Return)"
-                disabled={!!running || refreshing || !hasRunnableDocument}
+                disabled={projectScope.queryBusy || !hasRunnableDocument}
                 onClick={() => void run('all')}
               >
                 Run all
@@ -292,20 +292,11 @@ export function EditorWorkspace({ app }: EditorWorkspaceProps) {
                 className="subtle-button"
                 aria-label="Explain current statement"
                 title="Explain without executing (EXPLAIN, no ANALYZE)"
-                disabled={!!running || refreshing || !hasRunnableDocument || currentHint === null}
+                disabled={projectScope.queryBusy || !hasRunnableDocument || currentHint === null}
                 onClick={() => void explain()}
               >
                 Explain
               </button>
-              {running ? (
-                <button
-                  className="subtle-button cancel-button"
-                  onClick={() => void queryExecution.cancel()}
-                >
-                  <Square size={12} fill="currentColor" />
-                  Cancel
-                </button>
-              ) : null}
               <button
                 className="ai-inline-status"
                 data-state={aiInlineStatus.state}
@@ -340,6 +331,21 @@ export function EditorWorkspace({ app }: EditorWorkspaceProps) {
               </button>
             </div>
           </div>
+          {(running || databaseSession.preparing) && (
+            <QueryActivity
+              key={databaseSession.id}
+              session={databaseSession}
+              tabs={tabs}
+              activeId={active.id}
+              onShow={(id) => editorTabs.selectTab(id)}
+              onCancel={(id) => void queryExecution.cancel(id)}
+              onNew={
+                workspace.results.gridOperation.current
+                  ? undefined
+                  : () => command('file.newSession')
+              }
+            />
+          )}
           {active.definition && (
             <div className="definition-source-banner" inert={gridBusy} role="status">
               <strong>DDL source · Read-only</strong>

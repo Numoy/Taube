@@ -246,6 +246,7 @@ pub fn run() {
             ipc::queries::set_search_path,
             ipc::queries::get_object_definition,
             ipc::queries::schema_structure,
+            ipc::queries::table_comparison_rows,
             ipc::queries::server_activity,
             ipc::queries::signal_server_backend,
             ipc::queries::get_object_usages,

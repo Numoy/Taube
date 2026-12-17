@@ -45,8 +45,17 @@ jobs:
         run: yarn install --immutable
       - name: File size, version, type, build and lint gates
         run: yarn verify:static
-      - name: Rust coverage with isolated PostgreSQL fixtures
-        run: yarn test:coverage:rust
+      - name: Rust coverage with isolated PostgreSQL and PostGIS fixtures
+        run: |
+          image="$RUNNER_TEMP/Postgres-2.9.7-17.dmg"
+          mount="$RUNNER_TEMP/taube-postgis"
+          curl --fail --location --retry 3 --output "$image" https://github.com/PostgresApp/PostgresApp/releases/download/v2.9.7/Postgres-2.9.7-17.dmg
+          echo "e1f45cf63f2dfc4120e9ef3caae7ffe70dade56d54b9f0e00235dce347f847c9  $image" | shasum -a 256 -c -
+          mkdir "$mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$image"
+          trap 'hdiutil detach "$mount"' EXIT
+          export TAUBE_POSTGIS_BIN="$mount/Postgres.app/Contents/Versions/17/bin"
+          TAUBE_PGVECTOR_BIN="$TAUBE_POSTGIS_BIN" yarn test:coverage:rust
       - name: Rust documentation tests
         run: yarn rust test --manifest-path src-tauri/Cargo.toml --locked --doc
       - name: Install WebKit

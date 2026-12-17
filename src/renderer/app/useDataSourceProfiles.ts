@@ -16,7 +16,7 @@ export function useDataSourceProfiles(
   handlers: Pick<WorkbenchActionHandlers, 'gridResultIds'>,
 ) {
   const { tabsRef, publishTabs } = workspace.editor;
-  const { databaseSessions } = workspace.sessions;
+  const { databaseSessions, pendingExecution } = workspace.sessions;
   const {
     setManagerInitialTab,
     setManagerId,
@@ -59,10 +59,12 @@ export function useDataSourceProfiles(
     const chosen = profile ?? profilesRef.current.find((item) => item.id === selectedSourceId);
     const generation = projectGeneration.current;
     const request = ++managerRequest.current;
+    const pending = pendingExecution.current;
     if (chosen && !(await ensureCredentials(chosen))) return;
     if (
       generation !== projectGeneration.current ||
       request !== managerRequest.current ||
+      pending !== pendingExecution.current ||
       closingRef.current
     )
       return;

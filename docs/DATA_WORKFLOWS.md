@@ -12,6 +12,20 @@ The transaction controls show the number of pending rows in this result and any 
 
 Execution checks connection health before sending SQL. An idle connection can reconnect for the requested execution. A lost transaction or uncertain write is never automatically replayed. After connection loss, recovered unsent changes remain available for review; review and explicit re-execution are required. Result handles from an earlier connection become read-only snapshots.
 
+### When Run is disabled
+
+The activity strip shows the elapsed time and the tab using the current session, even with Services hidden. **Show** takes you to the busy tab. **Independent console** opens a different session and transaction so you can keep working without interrupting the first query.
+
+- **Preparing query** or **Connecting** means the editor is checking the connection or preparing results. **Cancel** or ⌘. stops the queued SQL. The console waits for the current check to finish before accepting another query.
+- **Running query** means Taube is waiting for the result. Cancel asks PostgreSQL to stop the statement. A write may still finish. If a normal cancellation has returned and the same query remains stuck for at least five seconds after the request, **Disconnect…** offers a final choice. **Keep waiting** leaves the session alone. **Disconnect session** closes the local database connection for all sharing tabs. Uncommitted changes may be lost, and the server may still finish a write. Verify its outcome before retrying.
+- **Updating session** means execution finished and Taube is refreshing transaction or result details. If the check fails, use **Check transaction** to read the session state without executing the SQL again. An idle transaction does not prove that a write committed.
+
+The SQL console rejects scripts containing client-stream `COPY FROM STDIN` or `COPY TO STDOUT` before dispatch. Use the grid import or export tools, or run the script with `psql`.
+
+### Query history
+
+In Explorer, choose **Query History** and search for text anywhere in the saved SQL for this project. A match opens the full statement in a new tab for review. Check the selected data source before running it. Escape clears the search.
+
 `SessionController` owns the database API, connection state, transaction state, query lifecycle and serialized result-retention operations. Project operations and session database operations have separate TypeScript interfaces. Explicit session IDs are passed through native database commands.
 
 ## Database filters and loaded-row search
@@ -28,7 +42,7 @@ Server filtering/paging is available for the existing supported single-table, un
 
 ## Result exports
 
-Use the result toolbar's **Export data** button or the grid context menu's **Export Data…** action. Choose CSV or JSON and one of these scopes:
+Use the result toolbar's **Export data** button or the grid context menu's **Export Data…** action. Choose CSV, JSON or GeoJSON for spatial results and select a scope.
 
 | Scope | Data exported |
 | --- | --- |
@@ -43,6 +57,10 @@ All matching rows requires a live export capability from the owning session, no 
 The native exporter runs an explicit repeatable-read, read-only transaction in the owning idle query session, preserving that console's role, authorization and custom settings. It applies the captured search path locally, uses bounded cursor fetches, then rolls that transaction back before finishing the file. Other operations in that session wait until export finishes. It does not commit another transaction or restore data. It streams rather than accumulating the complete result in the webview. An individual encoded row is limited to 32 MiB; database statements have a 30-second timeout and complete exports a 30-minute timeout.
 
 CSV has a header row, escapes commas/quotes/newlines, writes SQL NULL as an unquoted empty field and an empty string as a quoted empty field. JSON uses a `{"columns":[...],"rows":[...]}` envelope, preserving duplicate column names and SQL NULL values. PostgreSQL values are exported in their text representation rather than converted into JavaScript numbers; this preserves large integer/decimal precision. Arrays and JSON database values therefore remain PostgreSQL text values in complete JSON exports.
+
+For **GeoJSON**, select the geometry column. Taube writes a FeatureCollection with the other columns as properties. **All matching rows** uses PostGIS to transform EWKB or EWKT with a known SRID to WGS84. **Selected rows** and **Loaded rows** stay local. For projected data, first run a query such as `SELECT id, ST_Transform(geom, 4326) AS geom FROM places`. Changing the map projection only affects the preview.
+
+Taube requires SRID 4326 for local EWKB and EWKT. Plain WKT lacks an SRID. GeoJSON input must already use longitude and latitude without a custom CRS. Invalid coordinates, unreadable shapes and failed transformations stop the export. SQL NULL produces a null geometry. A standalone empty point has an empty coordinate array. Z values are preserved and M measures are omitted.
 
 The dialog reports exported row/byte counts and supports cancellation. A temporary file in the destination directory is atomically moved into place only after success. Cancellation or failure preserves an existing destination. Use the save chooser's Cancel button to cancel before selecting a path.
 

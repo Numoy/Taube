@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::io::Read;
-use tokio_postgres::Client;
 
 mod cache;
 mod edits;
@@ -224,31 +223,6 @@ pub(crate) struct Snapshot {
     rows: Vec<Vec<Value>>,
     page: Option<GridPage>,
     labels: Vec<String>,
-}
-
-pub(crate) async fn transaction_state(
-    control: &Client,
-    backend_pid: i32,
-) -> Result<String, AppError> {
-    let row = tokio::time::timeout(
-        std::time::Duration::from_secs(15),
-        control.query_opt(
-            "SELECT state FROM pg_catalog.pg_stat_activity WHERE pid = $1",
-            &[&backend_pid],
-        ),
-    )
-    .await
-    .map_err(|_| AppError::message("Reading transaction status timed out."))??
-    .ok_or_else(|| AppError::message("The PostgreSQL session is no longer available."))?;
-    let state: Option<String> = row.get(0);
-    match state.as_deref() {
-        Some("idle") => Ok("idle".into()),
-        Some("idle in transaction") => Ok("transaction".into()),
-        Some("idle in transaction (aborted)") => Ok("failed".into()),
-        _ => Err(AppError::message(
-            "The PostgreSQL session is busy. Try again when the query finishes.",
-        )),
-    }
 }
 
 pub(crate) fn token() -> Result<String, AppError> {

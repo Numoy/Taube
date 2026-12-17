@@ -1,9 +1,88 @@
 import type { GridColumn, QueryResult, ResultExportRequest } from '../../src/shared/types';
 import { connect, editorText, expect, test } from './fixture';
-import { gridCell, gridSnapshot, installGridFixture } from './gridSupport';
+import { gridCell, gridSnapshot, installGridFixture, menuAction } from './gridSupport';
 
 const SF_POINT_EWKB = '0101000020E610000016FBCBEEC99A5EC0D0D556EC2FE34240';
 const NYC_POINT_EWKB = '0101000020E61000006ABC7493188052C0DF4F8D976E5A4440';
+
+test('spatial views release keyboard focus and keep clipboard actions away from hidden cells', async ({
+  page,
+}) => {
+  await installGridFixture(page);
+  await page.evaluate(() => {
+    const host = window as unknown as {
+      __TAURI_INTERNALS__: {
+        invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+      };
+      __releasePaste(): void;
+      __clipboardCalls: string[];
+    };
+    const original = host.__TAURI_INTERNALS__.invoke;
+    host.__clipboardCalls = [];
+    host.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command === 'copy_text' || command === 'read_text') host.__clipboardCalls.push(command);
+      if (command === 'read_text')
+        return new Promise((resolve) => {
+          host.__releasePaste = () => resolve('stale paste');
+        });
+      const result = await original(command, args);
+      if (command === 'execute_query') {
+        const statement = (result as QueryResult).statements[0];
+        const dataType = 'geometry(Point,4326)';
+        statement.columns[2] = { name: 'geom', dataTypeId: 16400, dataType };
+        Object.assign(statement.edit!.columns[2], { name: 'geom', dataType });
+        statement.rows[0][2] = 'SRID=4326;POINT(8 48)';
+      }
+      return result;
+    };
+  });
+  await connect(page);
+  await editorText(page, 'SELECT id, display_name, geom FROM public.customers;');
+  await page.keyboard.press('Meta+Enter');
+  const name = gridCell(page, 0, 1);
+  await name.click();
+  await menuAction(page, 'edit.paste');
+  const views = page.getByRole('group', { name: 'Result view' });
+  await views.getByRole('button', { name: 'Map', exact: true }).click();
+  const map = page.getByLabel('PostGIS map view');
+  const canvas = map.getByLabel('Spatial geometry canvas');
+  await canvas.focus();
+  await page.evaluate(() => (window as unknown as { __releasePaste(): void }).__releasePaste());
+  await page.keyboard.press('Tab');
+  await expect(canvas).not.toBeFocused();
+  await canvas.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(canvas).not.toBeFocused();
+  await canvas.focus();
+  await menuAction(page, 'edit.copy');
+  await menuAction(page, 'edit.paste');
+  expect(
+    await canvas.evaluate((element) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', 'unintended edit');
+      return ['copy', 'paste'].map((type) =>
+        element.dispatchEvent(
+          new ClipboardEvent(type, { clipboardData, bubbles: true, cancelable: true }),
+        ),
+      );
+    }),
+  ).toEqual([true, true]);
+  await page.keyboard.press('Meta+Backspace');
+  await map.getByRole('button', { name: '3D Globe' }).click();
+  const globe = map.getByLabel('Spatial globe canvas');
+  await globe.focus();
+  await page.keyboard.press('Tab');
+  await expect(globe).not.toBeFocused();
+  await views.getByRole('button', { name: 'Table', exact: true }).click();
+  await expect(name).toHaveText('Ada Lovelace');
+  await expect(page.getByRole('button', { name: 'Submit changes', exact: true })).toBeDisabled();
+  const clipboardCalls = () =>
+    page.evaluate(() => (window as unknown as { __clipboardCalls: string[] }).__clipboardCalls);
+  expect(await clipboardCalls()).toEqual(['read_text']);
+  await name.click();
+  await menuAction(page, 'edit.copy');
+  await expect.poll(clipboardCalls).toEqual(['read_text', 'copy_text']);
+});
 
 test('explorer shows installed extensions and spatial results support map view, inspector preview, and GeoJSON export', async ({
   page,
@@ -495,4 +574,166 @@ test('map and globe views render all geometry types, interact via mouse and keyb
   await expect(page.getByText('1 plotted · WGS84 (reprojected)')).toBeVisible();
   await page.getByRole('button', { name: 'Native SRID', exact: true }).click();
   await expect(page.getByText('1 plotted · Cartesian plane')).toBeVisible();
+});
+
+test('reprojection covers the whole visible page and refuses a partial second batch', async ({
+  page,
+}) => {
+  await installGridFixture(page, true);
+  await page.evaluate(() => {
+    const host = window as unknown as {
+      __TAURI_INTERNALS__: {
+        invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+      };
+      __batches: number[];
+    };
+    const original = host.__TAURI_INTERNALS__.invoke;
+    host.__batches = [];
+    host.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command === 'transform_postgis_geometries') {
+        const inputs = args?.geometries as string[];
+        host.__batches.push(inputs.length);
+        if (host.__batches.length === 2) return [null];
+        return inputs.map((_, i) => 'SRID=4326;POINT(' + (9 + i * 0.00001) + ' 47.853)');
+      }
+      const result = await original(command, args);
+      if (command === 'execute_query') {
+        const statement = (result as QueryResult).statements[0];
+        statement.edit = null;
+        statement.columns = [
+          { name: 'id', dataTypeId: 23, dataType: 'integer' },
+          { name: 'geom', dataTypeId: 16400, dataType: 'geometry(Point,25832)' },
+        ];
+        statement.rows = Array.from({ length: 501 }, (_, index) => [
+          String(index),
+          'SRID=25832;POINT(' + (500000 + index) + ' 5300000)',
+        ]);
+        statement.rowCount = statement.rows.length;
+      }
+      return result;
+    };
+  });
+  await connect(page);
+  await editorText(page, 'SELECT id, geom FROM public.samples;');
+  await page.keyboard.press('Meta+Enter');
+  await page.getByLabel('Loaded result page size', { exact: true }).selectOption('1000');
+  await gridCell(page, 0, 1).click();
+  await page
+    .getByRole('group', { name: 'Result view' })
+    .getByRole('button', { name: 'Map', exact: true })
+    .click();
+  const map = page.getByLabel('PostGIS map view');
+  const summary = map.getByText('501 plotted · Cartesian plane');
+  const selected = map.getByRole('region', { name: 'Selected feature' });
+  await expect(summary).toBeVisible();
+  const reproject = map.getByRole('button', { name: 'Reproject to WGS84' });
+  await reproject.click();
+  await expect(map.getByRole('alert')).toContainText('original coordinates are unchanged');
+  await expect(summary).toBeVisible();
+  await expect(selected).toContainText('SRID 25832');
+  await expect(map.getByRole('button', { name: 'Native SRID' })).toHaveCount(0);
+  await expect(selected.getByRole('button', { name: 'Copy GeoJSON' })).toBeDisabled();
+  await reproject.click();
+  await expect(map.getByText('501 plotted · WGS84 (reprojected)')).toBeVisible();
+  await expect(map.getByRole('alert')).toHaveCount(0);
+  await expect(selected).toContainText('SRID 4326');
+  await expect(selected.getByRole('button', { name: 'Copy GeoJSON' })).toBeEnabled();
+  expect(
+    await page.evaluate(() => (window as unknown as { __batches: number[] }).__batches),
+  ).toEqual([500, 1, 500, 1]);
+  await map.getByRole('button', { name: 'Native SRID' }).click();
+  await expect(selected).toContainText('SRID 25832');
+});
+
+test('overlaid layers support color, local box filtering and sketch copies alongside vector results', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 1050 });
+  await installGridFixture(page, true);
+  await page.evaluate(() => {
+    const host = window as unknown as {
+      __TAURI_INTERNALS__: {
+        invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+      };
+    };
+    const original = host.__TAURI_INTERNALS__.invoke;
+    host.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      const result = await original(command, args);
+      if (command === 'execute_query') {
+        const statement = (result as QueryResult).statements[0];
+        statement.edit = null;
+        statement.columns = [
+          { name: 'city', dataTypeId: 25, dataType: 'text' },
+          { name: 'origin', dataTypeId: 16400, dataType: 'geometry(Point,4326)' },
+          { name: 'destination', dataTypeId: 16400, dataType: 'geometry(Point,4326)' },
+          { name: 'embedding', dataTypeId: 16401, dataType: 'vector(2)' },
+        ];
+        statement.rows = [
+          ['West', 'SRID=4326;POINT(8 48)', 'SRID=4326;POINT(9 48)', '[1,0]'],
+          ['East', 'SRID=4326;POINT(11 48)', 'SRID=4326;POINT(10 48)', '[0,1]'],
+        ];
+      }
+      return result;
+    };
+  });
+  await connect(page);
+  await editorText(page, 'SELECT * FROM public.routes;');
+  await page.keyboard.press('Meta+Enter');
+  const views = page.getByRole('group', { name: 'Result view' });
+  await views.getByRole('button', { name: 'Map', exact: true }).click();
+  const map = page.getByLabel('PostGIS map view');
+  await map.getByRole('button', { name: 'Map tools' }).click();
+  const tools = map.getByRole('complementary', { name: 'Map tools' });
+  const origin = tools.getByRole('checkbox', { name: 'origin' });
+  await expect(origin).toBeDisabled();
+  await tools.getByRole('checkbox', { name: 'destination' }).check();
+  await expect(map.getByText('4 plotted · WGS84 (4326)')).toBeVisible();
+  const legend = tools.getByRole('list', { name: 'Map legend' });
+  await expect(legend).toContainText('origin');
+  await expect(legend).toContainText('destination');
+  await tools.getByLabel('Color by').selectOption('0');
+  await expect(legend).toContainText('West');
+  await expect(legend).toContainText('East');
+  const drawing = tools.getByLabel('Drawing tool');
+  const canvas = map.getByLabel('Spatial geometry canvas');
+  const { width, height } = (await canvas.boundingBox())!;
+  const place = (x: number, y: number) =>
+    canvas.click({ position: { x: width * x, y: height * y } });
+  const copy = tools.getByRole('button', { name: 'Copy EWKT' });
+  const clipboard = () =>
+    page.evaluate(() =>
+      (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied.at(-1),
+    );
+  for (const [kind, expected, count] of [
+    ['Point', 'POINT', 1],
+    ['Line', 'LINESTRING', 2],
+    ['Polygon', 'POLYGON', 3],
+  ] as const) {
+    await drawing.selectOption({ label: kind });
+    await place(0.35, 0.25);
+    if (count > 1) await place(0.65, 0.25);
+    if (count > 2) await place(0.5, 0.75);
+    await copy.click();
+    await expect.poll(clipboard).toContain('SRID=4326;' + expected + '(');
+    await tools.getByRole('button', { name: 'Undo' }).click();
+    await expect(copy).toHaveCount(0);
+    await tools.getByRole('button', { name: 'Clear' }).click();
+  }
+  await drawing.selectOption({ label: 'Filter box' });
+  await place(0.01, 0.1);
+  await place(0.5, 0.9);
+  await tools.getByRole('button', { name: 'Filter loaded shapes' }).click();
+  await expect(map.getByText('2 plotted of 4 · WGS84 (4326)')).toBeVisible();
+  await expect(legend).not.toContainText('East');
+  await map.getByRole('button', { name: 'Clear map filter' }).click();
+  await expect(legend).toContainText('East');
+  await origin.uncheck();
+  await expect(map.getByText('2 plotted · WGS84 (4326)')).toBeVisible();
+  await views.getByRole('button', { name: 'Neighbors' }).click();
+  await expect(page.getByRole('region', { name: 'Vector neighbors' })).toBeVisible();
+  await views.getByRole('button', { name: 'Table', exact: true }).click();
+  await expect(gridCell(page, 1, 0)).toContainText('East');
+  const snapshot = await gridSnapshot(page);
+  expect(snapshot.executions).toHaveLength(1);
+  expect(snapshot.submits).toHaveLength(0);
 });

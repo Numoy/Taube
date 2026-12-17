@@ -252,8 +252,8 @@ fn choose_workspace_file<R: Runtime>(
         ),
         WorkspaceDialog::ImportProject => (
             picker
-                .set_title("Import Taube project")
-                .add_filter("Taube project", &["taube", "json"])
+                .set_title("Import Taube or BirdSQL project")
+                .add_filter("Taube or BirdSQL project", &["taube", "birdsql", "json"])
                 .blocking_pick_file(),
             "The project file is unavailable.",
         ),

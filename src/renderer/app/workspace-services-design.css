@@ -122,6 +122,40 @@
 .history-item {
   border-bottom-color: var(--border-soft);
 }
+.project-history-note {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.project-history-note > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-history-note > span:last-child {
+  flex-shrink: 0;
+}
+.history-search {
+  position: relative;
+  margin: 0 10px 4px;
+}
+.history-search > svg {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.history-search input {
+  width: 100%;
+  padding-left: 29px;
+  font-size: 12px;
+}
+.query-history .tree-empty button {
+  display: block;
+  margin: 8px auto 0;
+}
 .workbench .statusbar {
   height: 26px;
   padding: 0 13px;

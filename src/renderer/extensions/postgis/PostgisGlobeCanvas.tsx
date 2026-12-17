@@ -27,9 +27,9 @@ interface PostgisGlobeCanvasProps {
   interactive?: boolean;
   height?: number;
   fitTrigger?: number;
-  focusRowTrigger?: { rowIndex: number; id: number } | null;
+  focusRowTrigger?: { rowIndex: number; layerIndex?: number; id: number } | null;
   zoomDelta?: { id: number; factor: number } | null;
-  onSelectRow?(rowIndex: number): void;
+  onSelectRow?(rowIndex: number, layerIndex?: number): void;
   onDoubleClickRow?(rowIndex: number): void;
 }
 
@@ -374,7 +374,7 @@ export function PostgisGlobeCanvas({
   }, []);
 
   const featuresKey = features.map((f) => f.raw).join('|');
-  const fitSignature = `${featuresKey}:${mode}:${fitTrigger}:${size.width > 0 && size.height > 0 ? 1 : 0}`;
+  const fitSignature = `${featuresKey}:${mode}:${fitTrigger}:${size.width}x${size.height}`;
   const fittedRef = useRef('');
   useEffect(() => {
     if (fittedRef.current === fitSignature) return;
@@ -382,17 +382,23 @@ export function PostgisGlobeCanvas({
     setViewport(fitGlobeToFeatures(features, size.width, size.height, mode));
   }, [fitSignature, features, size.width, size.height, mode]);
 
+  const lastFocus = useRef<typeof focusRowTrigger>(null);
   useEffect(() => {
-    if (!focusRowTrigger) return;
-    const target = features.find((f) => f.rowIndex === focusRowTrigger.rowIndex);
+    if (!focusRowTrigger || lastFocus.current === focusRowTrigger) return;
+    lastFocus.current = focusRowTrigger;
+    const target = features.find(
+      (f) => f.rowIndex === focusRowTrigger.rowIndex && f.layerIndex === focusRowTrigger.layerIndex,
+    );
     if (!target) return;
     setViewport((prev) =>
       fitGlobeToSingleFeature(target, size.width, size.height, mode, prev.radius),
     );
   }, [focusRowTrigger, features, size.width, size.height, mode]);
 
+  const lastZoom = useRef<typeof zoomDelta>(null);
   useEffect(() => {
-    if (!zoomDelta) return;
+    if (!zoomDelta || lastZoom.current === zoomDelta) return;
+    lastZoom.current = zoomDelta;
     const minDim = Math.max(120, Math.min(size.width, size.height));
     setViewport((prev) => ({
       ...prev,
@@ -482,8 +488,8 @@ export function PostgisGlobeCanvas({
         size.height,
         mode,
         'default',
-        accent,
-        accentSoft,
+        feature.color ?? accent,
+        feature.color ? feature.color + '42' : accentSoft,
         featureCenterLonLat(feature, mode),
       );
     }
@@ -616,7 +622,7 @@ export function PostgisGlobeCanvas({
               size.height,
               mode,
             );
-            if (hit) onSelectRow?.(hit.rowIndex);
+            if (hit) onSelectRow?.(hit.rowIndex, hit.layerIndex);
           }
         }}
         onMouseLeave={() => {

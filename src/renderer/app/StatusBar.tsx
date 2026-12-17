@@ -20,8 +20,15 @@ export function StatusBar({ app }: StatusBarProps) {
     command,
   } = app;
   const { active, cursor, tabs, publishTabs } = workspace.editor;
-  const { databaseSessionId, gridDrafts, connection, transaction, databaseSessions, tunnel } =
-    workspace.sessions;
+  const {
+    databaseSessionId,
+    databaseSession,
+    gridDrafts,
+    connection,
+    transaction,
+    databaseSessions,
+    tunnel,
+  } = workspace.sessions;
   const { selectedMetadata, modal, selectedSourceId, catalogLoading } = workspace.sources;
   const {
     serviceOutput,
@@ -59,6 +66,18 @@ export function StatusBar({ app }: StatusBarProps) {
                 </button>
               ) : null;
             })}
+        </div>
+      )}
+      {connection && databaseSession.transactionUnverified && (
+        <div className="transaction-session-bar" role="status">
+          <span>Transaction status unknown. Check the session before retrying a write.</span>
+          <button
+            className="subtle-button"
+            disabled={busy || modal || !!projectDialog}
+            onClick={() => void resultActions.checkTransaction()}
+          >
+            {databaseSession.checkingTransaction ? 'Checking…' : 'Check transaction'}
+          </button>
         </div>
       )}
       {active?.transactionInterrupted && (
@@ -121,7 +140,7 @@ export function StatusBar({ app }: StatusBarProps) {
         <div className="grid-operation-status" role="status">
           <LoaderCircle size={14} className="spin" />
           <span>{pageBusy ? 'Loading result page…' : 'Applying grid changes…'}</span>
-          <button className="subtle-button" onClick={() => void queryExecution.cancel()}>
+          <button className="subtle-button" onClick={() => void queryExecution.cancelGrid()}>
             Cancel operation
           </button>
         </div>
@@ -176,7 +195,7 @@ export function StatusBar({ app }: StatusBarProps) {
           </span>
         )}
         {statusError ? (
-          <span className="status-error" role="alert">
+          <span className="status-error" role="alert" title={statusError}>
             {statusError}
           </span>
         ) : (

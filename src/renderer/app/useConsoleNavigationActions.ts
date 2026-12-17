@@ -1,8 +1,8 @@
 import type { ExecutionRequest } from './useQueryActions';
-import { relatedQuerySql, type RelatedRecordRequest } from '../grid/relatedRecords';
-import type { ConnectionConfig, StatementResult, TableInfo } from '../../shared/types';
-import { sessionApi } from '../api';
 import { consoleSessionKey } from './consoleSessions';
+import { relatedQuerySql, type RelatedRecordRequest } from '../grid/relatedRecords';
+import type { ConnectionConfig, Reply, StatementResult, TableInfo } from '../../shared/types';
+import { sessionApi } from '../api';
 import { quoteIdentifier } from '../editor/completion';
 import type { WorkbenchState } from './useWorkbenchState';
 import type { WorkbenchProject } from './useWorkbenchProject';
@@ -44,13 +44,12 @@ export function useConsoleNavigationActions(
     connection,
     finishExecutionOperation,
     profileId,
-    databaseSessionId,
   } = workspace.sessions;
   const { setSourceCredentials, pendingSourceRequest, setModal } = workspace.sources;
   const { gridOperation, gridOperationOwner } = workspace.results;
   const { projectGeneration } = workspace.projects;
   const { layout } = workspace.layout;
-  const { setStatusError } = workspace.dialogs;
+  const { setCancelNotice, setStatusError } = workspace.dialogs;
   const { addTab } = projectScope;
   const { pendingCatalogRequest, retryCatalog, navigationOrigin, rememberNavigation } =
     projectScope.navigation;
@@ -100,6 +99,22 @@ export function useConsoleNavigationActions(
       return success;
     }
     const pending = pendingExecution.current;
+    const ownerId = pending?.tabId ?? currentId.current;
+    const ownsDialog = () => {
+      if (currentId.current !== ownerId || pendingExecution.current !== pending) return false;
+      if (!pending) return true;
+      const owner = tabsRef.current.find((tab) => tab.id === ownerId);
+      return (
+        !!owner &&
+        consoleSessionKey(owner) === databaseSession.id &&
+        (owner.dataSourceId ?? null) === pending.sourceId &&
+        (owner.schemaName ?? null) === pending.schemaName
+      );
+    };
+    if (!ownsDialog()) {
+      setStatusError('The query tab changed. Review the connection and run again.');
+      return false;
+    }
     const resume =
       pending && (!pending.sourceId || pending.sourceId === id)
         ? { ...pending, sourceId: id }
@@ -107,20 +122,34 @@ export function useConsoleNavigationActions(
     const targetConfig = resume?.schemaName
       ? { ...nextConfig, searchPath: quoteIdentifier(resume.schemaName) }
       : nextConfig;
+    const stop = resume ? new AbortController() : null;
     executionOperation.current = true;
+    if (stop) databaseSession.set('preparing', { tabId: ownerId, startedAt: Date.now(), stop });
     try {
-      if (!(await connect(targetConfig, id)) || generation !== projectGeneration.current)
+      if (
+        !(await connect(targetConfig, id, false, ownsDialog)) ||
+        generation !== projectGeneration.current
+      )
         return false;
+      if (stop?.signal.aborted) {
+        if (pendingExecution.current === pending) pendingExecution.current = null;
+        return false;
+      }
+      if (!ownsDialog()) {
+        if (resume)
+          setStatusError('The query tab changed. SQL was not sent. Run again in the original tab.');
+        return false;
+      }
       pendingExecution.current = null;
-      const bindId = resume?.tabId ?? currentId.current;
       publishTabs((previous) =>
         previous.map((tab) =>
-          tab.id === bindId
+          tab.id === ownerId
             ? { ...tab, dataSourceId: id, schemaName: resume?.schemaName ?? null }
             : tab,
         ),
       );
-      if (resume && tabsRef.current.some((tab) => tab.id === resume.tabId)) {
+      if (resume) {
+        databaseSession.set('preparing', null);
         await execute(
           resume.execution.sql,
           resume.tabId,
@@ -131,6 +160,7 @@ export function useConsoleNavigationActions(
       }
       return generation === projectGeneration.current;
     } finally {
+      if (databaseSession.preparing?.stop === stop) databaseSession.set('preparing', null);
       finishExecutionOperation();
     }
   }
@@ -148,13 +178,35 @@ export function useConsoleNavigationActions(
     return tab.id;
   }
 
-  async function cancel() {
-    const owner = tabsRef.current.find((tab) => tab.id === running);
-    const response = await sessionApi(
-      (owner ? consoleSessionKey(owner) : (gridOperationOwner.current ?? databaseSessionId)) ||
-        null,
-    ).cancel();
-    if (!response.ok) setStatusError(response.error.message);
+  function reportCancellation(owner: object, response: Reply<boolean>) {
+    if (response.ok && response.value) {
+      setCancelNotice((previous) => (previous?.owner === owner ? null : previous));
+      return;
+    }
+    const message = response.ok
+      ? 'Cancellation was not confirmed. Wait for the result or try stopping again.'
+      : response.error.message;
+    setCancelNotice({ owner, message });
+  }
+
+  async function cancelGrid() {
+    const generation = projectGeneration.current;
+    const gridOwner = gridOperationOwner.current;
+    if (gridOwner === null) return;
+    const response = await sessionApi(gridOwner.sessionId || null).cancel();
+    if (generation !== projectGeneration.current || gridOperationOwner.current !== gridOwner)
+      return;
+    reportCancellation(gridOwner, response);
+  }
+
+  async function cancel(disconnectId?: string) {
+    const generation = projectGeneration.current;
+    const owner = databaseSession.runningActivity;
+    if (!owner || !running || databaseSession.running !== running) return;
+    const response = await databaseSession.cancelQuery(disconnectId);
+    if (generation !== projectGeneration.current || databaseSession.runningActivity !== owner)
+      return;
+    reportCancellation(owner, response);
   }
 
   async function navigateRelated(
@@ -225,6 +277,7 @@ export function useConsoleNavigationActions(
     managerConnect,
     openPlanTab,
     cancel,
+    cancelGrid,
     navigateRelated,
     previewTable,
   };
