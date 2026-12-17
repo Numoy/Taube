@@ -107,8 +107,9 @@ export function sessionApi(sessionId: string | null): DatabaseSessionApi {
     disconnect: () => command('disconnect_database', { sessionId }),
     schema: (request) => command('get_schema', { request, sessionId }),
     setSearchPath: (searchPath) => command('set_search_path', { searchPath, sessionId }),
-    execute: (sql) => command('execute_query', { sql, sessionId }),
-    openTable: (schema, table) => command('open_table', { schema, table, sessionId }),
+    execute: (sql, cancelId) => command('execute_query', { sql, sessionId, cancelId }),
+    openTable: (schema, table, cancelId) =>
+      command('open_table', { schema, table, sessionId, cancelId }),
     gridPage: (token, offset, limit, sort, filters) =>
       command('grid_page', { token, offset, limit, sort, filters, sessionId }),
     refreshGridResult: (resultId) => command('refresh_grid_result', { resultId, sessionId }),
@@ -119,9 +120,9 @@ export function sessionApi(sessionId: string | null): DatabaseSessionApi {
     submitGrid: (token, changes) => command('submit_grid', { token, changes, sessionId }),
     transactionStatus: () => command('transaction_status', { sessionId }),
     finishTransaction: (commit) => command('finish_transaction', { commit, sessionId }),
-    cancel: () => command('cancel_query', { sessionId }),
-    transformPostgisGeometries: (geometries, targetSrid) =>
-      command('transform_postgis_geometries', { geometries, targetSrid, sessionId }),
+    cancel: (cancelId, disconnect) => command('cancel_query', { sessionId, cancelId, disconnect }),
+    transformPostgisGeometries: (connectionId, geometries, targetSrid) =>
+      command('transform_postgis_geometries', { connectionId, geometries, targetSrid, sessionId }),
     restoreDatabase: (requestId, config, options) =>
       command('restore_database', { requestId, config, options, sessionId }),
     exportResult: (request) => command('export_result', { request, sessionId }),

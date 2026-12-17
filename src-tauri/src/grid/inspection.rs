@@ -314,7 +314,7 @@ pub(crate) async fn describe_result_columns(
         let oids: Vec<u32> = type_oids.into_iter().collect();
         let rows = client
             .query(
-                "SELECT t.oid, CASE WHEN n.nspname = 'pg_catalog' THEN pg_catalog.format_type(t.oid, -1) ELSE n.nspname || '.' || t.typname END
+                "SELECT t.oid, CASE WHEN n.nspname = 'pg_catalog' THEN pg_catalog.format_type(t.oid, -1) ELSE pg_catalog.quote_ident(n.nspname) || '.' || pg_catalog.quote_ident(t.typname) END
                  FROM pg_catalog.pg_type t
                  JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
                  WHERE t.oid = ANY($1::oid[])",

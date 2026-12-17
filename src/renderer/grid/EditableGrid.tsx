@@ -1,4 +1,12 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { CSSProperties } from 'react';
 import { lazyNamed } from '../components/LazyDialog';
 import { emptyGridDraft, gridCellValue, revertGridRows } from './gridDrafts';
@@ -164,8 +172,25 @@ export default function EditableGrid(props: EditableGridProps) {
     cell,
     selected,
   });
+  const extensionViews = findResultExtensionViews(statement, props.schema);
+  const resolvedExtensionView =
+    extensionViews.find((view) => view.id === activeExtensionView) ?? null;
+  const tableVisible = !resolvedExtensionView;
+  const extensionRows = useMemo(
+    () =>
+      tableVisible
+        ? []
+        : rows.map((row) =>
+            statement.columns.map((_, colIdx) => {
+              const value = gridCellValue(draft, row, colIdx, statement.rows);
+              return value.kind === 'value' ? value.value : null;
+            }),
+          ),
+    [tableVisible, rows, statement.columns, draft, statement.rows],
+  );
   const { scrollPosition, columnSizes, columnOffsets, rowSlots, columnSlots } = useGridViewport({
     viewportRef: viewport,
+    tableVisible,
     restored,
     statement,
     rows,
@@ -207,8 +232,17 @@ export default function EditableGrid(props: EditableGridProps) {
     onDraftChange: props.onDraftChange,
     refresh: () => refresh((value) => value + 1),
   });
-  const pasteState = useRef({ draft, cell, cellAnchor, selectionMode, statement, hiddenColumns });
-  pasteState.current = { draft, cell, cellAnchor, selectionMode, statement, hiddenColumns };
+  const pasteContext = {
+    draft,
+    cell,
+    cellAnchor,
+    selectionMode,
+    statement,
+    hiddenColumns,
+    tableVisible,
+  };
+  const pasteState = useRef(pasteContext);
+  pasteState.current = pasteContext;
 
   const resetSelection = useCallback(() => {
     resetSessionSelection(() => setEditor(null));
@@ -323,9 +357,6 @@ export default function EditableGrid(props: EditableGridProps) {
     setCell,
   });
 
-  const extensionViews = findResultExtensionViews(statement, props.schema);
-  const resolvedExtensionView =
-    extensionViews.find((view) => view.id === activeExtensionView) ?? null;
   const selectedColumnExtension = cell
     ? findColumnExtension({
         column: statement.columns[cell.column],
@@ -434,7 +465,8 @@ export default function EditableGrid(props: EditableGridProps) {
       data-transaction-state={transaction.state}
       style={{ '--grid-row-height': `${rowHeight}px` } as CSSProperties}
       ref={container}
-      onKeyDown={(event) =>
+      onKeyDown={(event) => {
+        if (!tableVisible) return;
         handleGridKeyDown(event, {
           modalOpen: !!(
             dialogEditor ||
@@ -480,15 +512,17 @@ export default function EditableGrid(props: EditableGridProps) {
           setCellAnchor,
           setSelected,
           deleteRows: nav.deleteRows,
-        })
-      }
+        });
+      }}
       onPaste={(event) => {
+        if (!tableVisible) return;
         if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
           return;
         event.preventDefault();
         clipboard.pasteText(event.clipboardData.getData('text/plain'));
       }}
       onCopy={(event) => {
+        if (!tableVisible) return;
         if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
           return;
         event.preventDefault();
@@ -563,12 +597,7 @@ export default function EditableGrid(props: EditableGridProps) {
           <Suspense fallback={null}>
             <resolvedExtensionView.Component
               statement={statement}
-              rows={rows.map((row) =>
-                statement.columns.map((_, colIdx) => {
-                  const value = gridCellValue(draft, row, colIdx, statement.rows);
-                  return value.kind === 'value' ? value.value : null;
-                }),
-              )}
+              rows={extensionRows}
               selectedRowIndex={
                 selectedRow ? rows.findIndex((row) => row.id === selectedRow.id) : null
               }
@@ -731,7 +760,11 @@ export default function EditableGrid(props: EditableGridProps) {
         onCustomPageSizeChange={setCustomPageSize}
         onApplyCustomPageSize={(value) => {
           if (serverPage)
-            void tableActions.loadServerPage({ offset: 0, limit: value, sort: serverPage.sort });
+            void tableActions.loadServerPage({
+              offset: 0,
+              limit: value,
+              sort: serverPage.sort,
+            });
           else {
             resetSelection();
             setPageSize(value);

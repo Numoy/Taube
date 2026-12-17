@@ -1,4 +1,5 @@
 import type { GridColumn, SchemaInfo, StatementResult } from '../../shared/types';
+import { pgvectorExtension } from './pgvector';
 import { postgisExtension } from './postgis';
 import type {
   ExtensionColumnContext,
@@ -131,7 +132,7 @@ export function createExtensionRegistry(
   };
 }
 
-export const extensionRegistry = createExtensionRegistry([postgisExtension]);
+export const extensionRegistry = createExtensionRegistry([postgisExtension, pgvectorExtension]);
 
 export const registeredExtensions = extensionRegistry.list();
 

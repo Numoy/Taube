@@ -5,6 +5,7 @@ import type { SchemaSnapshot } from '../../shared/schemaDesign';
 import { compareSchemaStructures } from './schemaCompareEngine';
 import { nonDestructiveSchemaSelection, selectedSchemaSql } from './schemaDesign';
 import { useDialogFocus } from '../components/useDialogFocus';
+import { TableComparison, type LoadRows } from './TableComparison';
 import './schema-design.css';
 
 export interface SchemaCompareSource {
@@ -17,6 +18,7 @@ export interface SchemaCompareProps {
   sources: SchemaCompareSource[];
   initialSourceId?: string;
   onLoad(sourceId: string, schema: string): Promise<Reply<SchemaSnapshot>>;
+  onLoadRows: LoadRows;
   onOpenSql(sql: string, targetSourceId: string, targetSchema: string): void;
   onClose(): void;
 }
@@ -45,6 +47,7 @@ export function SchemaCompare(props: SchemaCompareProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState(false),
     [acknowledged, setAcknowledged] = useState(false);
+  const [data, setData] = useState(false);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -59,6 +62,7 @@ export function SchemaCompare(props: SchemaCompareProps) {
   const destructive =
     review?.changes.some((change) => selected.has(change.id) && change.destructive) ?? false;
   function invalidate() {
+    setData(false);
     setCompared(null);
     setPreview(false);
     setSelected(new Set());
@@ -69,6 +73,7 @@ export function SchemaCompare(props: SchemaCompareProps) {
     if (busy || !source || !target || !sourceSchema || !targetSchema) return;
     setBusy(true);
     setError('');
+    setData(false);
     setCompared(null);
     setPreview(false);
     setAcknowledged(false);
@@ -113,9 +118,7 @@ export function SchemaCompare(props: SchemaCompareProps) {
         <header>
           <div>
             <h2>Compare schemas</h2>
-            <p>
-              Choose the desired structure and the target to change. Both catalogs are read fresh.
-            </p>
+            <p>Read both catalogs to compare structure or inspect table data.</p>
           </div>
           <button
             className="icon-button"
@@ -127,7 +130,7 @@ export function SchemaCompare(props: SchemaCompareProps) {
         </header>
         <fieldset className="schema-compare-sources" disabled={busy}>
           <div>
-            <h3>Desired structure</h3>
+            <h3>Source</h3>
             <label>
               Data source
               <select
@@ -165,7 +168,7 @@ export function SchemaCompare(props: SchemaCompareProps) {
           </div>
           <ArrowRight size={20} />
           <div>
-            <h3>Target to change</h3>
+            <h3>Target</h3>
             <label>
               Data source
               <select
@@ -222,13 +225,25 @@ export function SchemaCompare(props: SchemaCompareProps) {
             {error}
           </p>
         )}
-        <div className="schema-design-content">
+        {compared && (
+          <div className="schema-design-tabs" role="group" aria-label="Comparison mode">
+            <button aria-pressed={!data} onClick={() => setData(false)}>
+              Structure
+            </button>
+            <button aria-pressed={data} onClick={() => setData(true)}>
+              Table data
+            </button>
+          </div>
+        )}
+        <div className="schema-design-content" key={String(data)}>
           {!compared || !review ? (
             <p className="schema-design-empty">
               {busy
                 ? 'Reading both schema catalogs using separate read-only connections…'
-                : 'Compare columns, indexes and constraints, then choose the SQL changes to review.'}
+                : 'Compare columns, indexes and constraints, or select a table to compare its rows.'}
             </p>
+          ) : data ? (
+            <TableComparison {...compared} sourceId={sourceId} onLoad={props.onLoadRows} />
           ) : (
             <>
               <div className="schema-comparison-summary">
@@ -368,12 +383,14 @@ export function SchemaCompare(props: SchemaCompareProps) {
         </div>
         <footer>
           <p>
-            {target?.readOnly
-              ? 'Target is read-only · SQL preview available'
-              : 'No changes are executed automatically.'}
+            {data
+              ? 'Read-only comparison · no changes will be applied'
+              : target?.readOnly
+                ? 'Target is read-only · SQL preview available'
+                : 'No changes are executed automatically.'}
           </p>
           <button onClick={props.onClose}>Cancel</button>
-          {!preview ? (
+          {data ? null : !preview ? (
             <button
               className="primary-button"
               disabled={!selected.size}

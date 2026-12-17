@@ -1,5 +1,5 @@
 import { formatDatabaseError } from './workbenchActions';
-import { loadSchemaStructure } from '../tools/schemaDesignApi';
+import { loadSchemaStructure, loadTableRows } from '../tools/schemaDesignApi';
 import type { SchemaSnapshot } from '../../shared/schemaDesign';
 import type { BackgroundJobKind } from './backgroundJobs';
 import type { ConnectionConfig, Reply } from '../../shared/types';
@@ -137,10 +137,15 @@ export function createDatabaseTools(
         ok: false,
         error: { message: 'The data source changed while loading credentials.' },
       };
-    return action(sourceConfig(source));
+    const result = await action(sourceConfig(source));
+    if (!current())
+      return { ok: false, error: { message: 'The data source changed. Reopen the tool.' } };
+    return result;
   }
   const loadToolSchema = (sourceId: string, schema: string): Promise<Reply<SchemaSnapshot>> =>
     withToolSource(sourceId, (config) => loadSchemaStructure(config, schema));
+  const loadToolRows = (sourceId: string, schema: string, table: string) =>
+    withToolSource(sourceId, (config) => loadTableRows(config, schema, table));
   function openSchemaSql(sql: string, sourceId: string, schema: string) {
     const context = schemaTools;
     const captured = context?.sources.find((source) => source.id === sourceId);
@@ -388,6 +393,7 @@ export function createDatabaseTools(
     closeServerMonitor,
     withToolSource,
     loadToolSchema,
+    loadToolRows,
     openSchemaSql,
     openDdlExport,
     exportDdl,

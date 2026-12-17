@@ -43,6 +43,14 @@ pub(crate) async fn schema_structure(
     database::DatabaseService::schema_structure(config, schema).await
 }
 #[tauri::command]
+pub(crate) async fn table_comparison_rows(
+    config: ConnectionConfig,
+    schema: String,
+    table: String,
+) -> Result<database::StatementResult, AppError> {
+    database::DatabaseService::table_comparison_rows(config, schema, table).await
+}
+#[tauri::command]
 pub(crate) async fn server_activity(
     config: ConnectionConfig,
 ) -> Result<database::ServerActivity, AppError> {
@@ -150,11 +158,12 @@ pub(crate) async fn execute_query<R: Runtime>(
     window: WebviewWindow<R>,
     session_id: Option<String>,
     sql: String,
+    cancel_id: Option<String>,
 ) -> Result<QueryResult, AppError> {
     state
         .database_session(window.label(), session_id.as_deref())
         .map_err(AppError::message)?
-        .execute(sql)
+        .execute_with_cancel_id(sql, cancel_id)
         .await
 }
 
@@ -165,11 +174,12 @@ pub(crate) async fn open_table<R: Runtime>(
     session_id: Option<String>,
     schema: String,
     table: String,
+    cancel_id: Option<String>,
 ) -> Result<QueryResult, AppError> {
     state
         .database_session(window.label(), session_id.as_deref())
         .map_err(AppError::message)?
-        .open_table(schema, table)
+        .open_table_with_cancel_id(schema, table, cancel_id)
         .await
 }
 
@@ -293,11 +303,13 @@ pub(crate) async fn cancel_query<R: Runtime>(
     state: State<'_, ProjectWindows>,
     window: WebviewWindow<R>,
     session_id: Option<String>,
+    cancel_id: Option<String>,
+    disconnect: Option<bool>,
 ) -> Result<bool, AppError> {
     state
         .database_session(window.label(), session_id.as_deref())
         .map_err(AppError::message)?
-        .cancel()
+        .cancel_query(cancel_id.as_deref(), disconnect.unwrap_or(false))
         .await
 }
 
@@ -306,13 +318,14 @@ pub(crate) async fn transform_postgis_geometries<R: Runtime>(
     state: State<'_, ProjectWindows>,
     window: WebviewWindow<R>,
     session_id: Option<String>,
+    connection_id: String,
     geometries: Vec<String>,
     target_srid: i32,
 ) -> Result<Vec<Option<String>>, AppError> {
     state
         .database_session(window.label(), session_id.as_deref())
         .map_err(AppError::message)?
-        .transform_postgis_geometries(geometries, target_srid)
+        .transform_postgis_geometries(&connection_id, geometries, target_srid)
         .await
 }
 

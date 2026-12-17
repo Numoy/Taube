@@ -3,11 +3,13 @@ import { api } from '../../api';
 import type { Preferences } from '../../components/preferences';
 import type { Coord, ParsedGeometry } from './geometryTypes';
 import {
+  clampMapScale,
   computeScaleBar,
   coordToWorld,
   findHitFeature,
   fitViewportToFeatures,
   fitViewportToSingleFeature,
+  graticuleLines,
   lonLatToWorld,
   screenToWorld,
   tileRangeForViewport,
@@ -30,11 +32,12 @@ interface PostgisMapCanvasProps {
   autoFit?: boolean;
   height?: number;
   fitTrigger?: number;
-  focusRowTrigger?: { rowIndex: number; id: number } | null;
+  focusRowTrigger?: { rowIndex: number; layerIndex?: number; id: number } | null;
   zoomDelta?: { id: number; factor: number } | null;
-  onSelectRow?(rowIndex: number): void;
+  onSelectRow?(rowIndex: number, layerIndex?: number): void;
   onDoubleClickRow?(rowIndex: number): void;
   onPickCoordinate?(coord: [number, number]): void;
+  sketch?: ParsedGeometry | null;
 }
 
 const tileMemoryCache = new Map<string, HTMLImageElement>();
@@ -204,6 +207,7 @@ export function PostgisMapCanvas({
   onSelectRow,
   onDoubleClickRow,
   onPickCoordinate,
+  sketch,
 }: PostgisMapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -243,7 +247,7 @@ export function PostgisMapCanvas({
   }, []);
 
   const featuresKey = autoFit ? features.map((f) => f.raw).join('|') : 'manual';
-  const fitSignature = `${featuresKey}:${mode}:${fitTrigger}:${interactive ? 1 : 0}:${size.width > 0 && size.height > 0 ? 1 : 0}`;
+  const fitSignature = `${featuresKey}:${mode}:${fitTrigger}:${interactive ? 1 : 0}:${size.width}x${size.height}`;
   const fittedRef = useRef('');
   useEffect(() => {
     if (fittedRef.current === fitSignature) return;
@@ -253,9 +257,13 @@ export function PostgisMapCanvas({
     );
   }, [fitSignature, features, size.width, size.height, mode, interactive]);
 
+  const lastFocus = useRef<typeof focusRowTrigger>(null);
   useEffect(() => {
-    if (!focusRowTrigger) return;
-    const target = features.find((f) => f.rowIndex === focusRowTrigger.rowIndex);
+    if (!focusRowTrigger || lastFocus.current === focusRowTrigger) return;
+    lastFocus.current = focusRowTrigger;
+    const target = features.find(
+      (f) => f.rowIndex === focusRowTrigger.rowIndex && f.layerIndex === focusRowTrigger.layerIndex,
+    );
     if (!target) return;
     setViewport(fitViewportToSingleFeature(target, size.width, size.height, mode, 48));
   }, [focusRowTrigger, features, size.width, size.height, mode]);
@@ -264,7 +272,7 @@ export function PostgisMapCanvas({
     if (!zoomDelta) return;
     setViewport((prev) => ({
       ...prev,
-      scale: Math.max(1e-6, Math.min(1e8, prev.scale * zoomDelta.factor)),
+      scale: clampMapScale(prev.scale * zoomDelta.factor),
     }));
   }, [zoomDelta]);
 
@@ -363,14 +371,9 @@ export function PostgisMapCanvas({
       const viewMinLat = Math.max(-85, Math.min(minLatRaw, maxLatRaw));
       const viewMaxLat = Math.min(85, Math.max(minLatRaw, maxLatRaw));
 
-      const lonSpan = Math.max(0.01, viewMaxLon - viewMinLon);
-      const steps = [30, 15, 5, 1, 0.25, 0.05, 0.01];
-      const degStep = steps.find((candidate) => lonSpan / candidate <= 10) ?? 0.01;
-
       ctx.strokeStyle = isLight ? 'rgba(15, 23, 42, 0.1)' : 'rgba(148, 163, 184, 0.12)';
       ctx.lineWidth = 0.8;
-      const startLon = Math.floor(viewMinLon / degStep) * degStep;
-      for (let lon = startLon; lon <= viewMaxLon + degStep; lon += degStep) {
+      for (const lon of graticuleLines(viewMinLon, viewMaxLon)) {
         const wx = (lon + 180) / 360;
         const [sx] = worldToScreen(wx, 0.5, viewport, size.width, size.height, mode);
         ctx.beginPath();
@@ -378,9 +381,7 @@ export function PostgisMapCanvas({
         ctx.lineTo(sx, size.height);
         ctx.stroke();
       }
-      const startLat = Math.floor(viewMinLat / degStep) * degStep;
-      for (let lat = startLat; lat <= viewMaxLat + degStep; lat += degStep) {
-        if (lat < -85 || lat > 85) continue;
+      for (const lat of graticuleLines(viewMinLat, viewMaxLat)) {
         const [, wy] = lonLatToWorld(0, lat);
         const [, sy] = worldToScreen(0.5, wy, viewport, size.width, size.height, mode);
         ctx.beginPath();
@@ -446,7 +447,14 @@ export function PostgisMapCanvas({
     const hoveredRowIndex = hoverInfo?.feature?.rowIndex ?? null;
     for (const feature of features) {
       if (feature.rowIndex === selectedRowIndex || feature.rowIndex === hoveredRowIndex) continue;
-      drawGeometry(ctx, feature.geometry, toScreen, 'default', accent, accentSoft);
+      drawGeometry(
+        ctx,
+        feature.geometry,
+        toScreen,
+        'default',
+        feature.color ?? accent,
+        feature.color ? feature.color + '42' : accentSoft,
+      );
     }
     if (hoveredRowIndex !== null && hoveredRowIndex !== selectedRowIndex) {
       for (const feature of features) {
@@ -462,8 +470,30 @@ export function PostgisMapCanvas({
         }
       }
     }
+    if (sketch) {
+      ctx.setLineDash([6, 3]);
+      drawGeometry(ctx, sketch, toScreen, 'default', '#e74695', '#e746952b');
+      ctx.setLineDash([]);
+      const vertices =
+        sketch.type === 'LineString'
+          ? sketch.coordinates
+          : sketch.type === 'Polygon'
+            ? sketch.coordinates[0]
+            : [];
+      for (const point of vertices) {
+        const [x, y] = toScreen(point);
+        ctx.beginPath();
+        ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#e74695';
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1;
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }, [
+    sketch,
     features,
     mode,
     basemap,
@@ -483,7 +513,7 @@ export function PostgisMapCanvas({
     const sy = event.clientY - rect.top;
     const factor = event.deltaY < 0 ? 1.18 : 1 / 1.18;
     const [beforeX, beforeY] = screenToWorld(sx, sy, viewport, size.width, size.height, mode);
-    const nextScale = Math.max(1e-6, Math.min(1e8, viewport.scale * factor));
+    const nextScale = clampMapScale(viewport.scale * factor);
     const nextCenterX = beforeX - (sx - size.width / 2) / nextScale;
     const nextCenterY =
       mode === 'cartesian'
@@ -543,7 +573,9 @@ export function PostgisMapCanvas({
                   const [lon, lat] = worldToLonLat(wx, wy);
                   return `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
                 })()
-              : `${wx.toFixed(2)}, ${wy.toFixed(2)}`;
+              : worldToCoord(wx, wy, mode)
+                  .map((n) => n.toFixed(2))
+                  .join(', ');
           setHoverInfo({ x: sx, y: sy, feature: hit, coordsLabel });
         }}
         onMouseUp={(event) => {
@@ -560,7 +592,7 @@ export function PostgisMapCanvas({
               return;
             }
             const hit = findHitFeature(features, sx, sy, viewport, size.width, size.height, mode);
-            if (hit) onSelectRow?.(hit.rowIndex);
+            if (hit) onSelectRow?.(hit.rowIndex, hit.layerIndex);
           }
         }}
         onMouseLeave={() => {
@@ -568,7 +600,7 @@ export function PostgisMapCanvas({
           setHoverInfo(null);
         }}
         onDoubleClick={(event) => {
-          if (!interactive) return;
+          if (!interactive || onPickCoordinate) return;
           const rect = event.currentTarget.getBoundingClientRect();
           const sx = event.clientX - rect.left;
           const sy = event.clientY - rect.top;
@@ -576,17 +608,17 @@ export function PostgisMapCanvas({
           if (hit && onDoubleClickRow) {
             onDoubleClickRow(hit.rowIndex);
           } else {
-            setViewport((prev) => ({ ...prev, scale: prev.scale * 1.6 }));
+            setViewport((prev) => ({ ...prev, scale: clampMapScale(prev.scale * 1.6) }));
           }
         }}
         onKeyDown={(event) => {
           if (!interactive) return;
           if (event.key === '+' || event.key === '=') {
             event.preventDefault();
-            setViewport((prev) => ({ ...prev, scale: prev.scale * 1.4 }));
+            setViewport((prev) => ({ ...prev, scale: clampMapScale(prev.scale * 1.4) }));
           } else if (event.key === '-' || event.key === '_') {
             event.preventDefault();
-            setViewport((prev) => ({ ...prev, scale: prev.scale / 1.4 }));
+            setViewport((prev) => ({ ...prev, scale: clampMapScale(prev.scale / 1.4) }));
           } else if (event.key === '0') {
             event.preventDefault();
             setViewport(fitViewportToFeatures(features, size.width, size.height, mode, 36));

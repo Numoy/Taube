@@ -97,6 +97,17 @@ describe('PostgreSQL extension registry', () => {
         column: 'location',
       }),
     ).toContain('ST_AsGeoJSON(location)');
+    for (const action of actions[0].actions) {
+      const sql = action.buildSql({
+        schema: 'order',
+        table: 'table',
+        column: 'select',
+        extensionSchema: 'Spatial Ext',
+      });
+      expect(sql).toContain('"Spatial Ext".ST_');
+      expect(sql).toContain('FROM "order"."table"');
+      expect(sql).toContain('"select"');
+    }
 
     expect(registeredExtensionUnqualifiedTypes().has('geometry')).toBe(true);
     expect(registeredExtensionUnqualifiedTypes().has('geography')).toBe(true);

@@ -123,7 +123,12 @@ pub fn read(path: &Path) -> Result<PortableProject, String> {
     if bytes.len() > PACKAGE_LIMIT {
         return Err("Portable projects must be 32 MiB or smaller.".into());
     }
-    sanitize(serde_json::from_slice(&bytes).map_err(|_| "This is not a valid Taube project file.")?)
+    let mut package: PortableProject = serde_json::from_slice(&bytes)
+        .map_err(|_| "This is not a valid Taube or BirdSQL project file.")?;
+    if package.format == "birdsql-project" && package.version == 1 {
+        package.format = "taube-project".into();
+    }
+    sanitize(package)
 }
 
 pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -166,6 +171,30 @@ mod tests {
         assert!(!text.contains("/private/"));
         assert!(!text.contains("datagrip-id"));
         assert!(text.contains("SELECT 'ü';"));
+    }
+
+    #[test]
+    fn birdsql_import_is_read_only_and_uses_the_same_sanitizer() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("work.birdsql");
+        let mut original = package();
+        original.format = "birdsql-project".into();
+        original.project.tabs[0].data_source_id = Some("source".into());
+        let bytes = serde_json::to_vec(&original).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        assert!(encode(original.clone()).is_err());
+        let imported = read(&path).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        assert_eq!(imported.format, "taube-project");
+        let tab = &imported.project.tabs[0];
+        assert_eq!(tab.sql, "SELECT 'ü';");
+        assert_eq!(tab.data_source_id.as_deref(), Some("source"));
+        assert!(tab.path.is_none());
+        assert!(imported.project.profiles[0].config.password.is_empty());
+        assert_eq!(imported.preferences, serde_json::json!({"theme":"dark"}));
+        original.version = 2;
+        fs::write(&path, serde_json::to_vec(&original).unwrap()).unwrap();
+        assert!(read(&path).is_err());
     }
 
     #[test]

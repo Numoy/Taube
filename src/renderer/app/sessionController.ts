@@ -27,6 +27,14 @@ export interface SessionQueryRequest {
   onSettled(status: Reply<TransactionStatus>): Promise<void>;
 }
 
+interface QueryOperation {
+  phase: 'preparing' | 'sent' | 'settling';
+  stopped: boolean;
+  cancelId?: string;
+  stopTime?: number;
+  cancellation?: Promise<Reply<boolean>>;
+}
+
 export class SessionController {
   connection: ConnectionInfo | null = null;
   tunnel: string | null = null;
@@ -35,6 +43,9 @@ export class SessionController {
   readonly profileIdRef = { current: null as string | null };
   readonly target = { current: null as string | null };
   transaction: TransactionStatus = { state: 'idle', gridPending: false };
+  transactionUnverified = false;
+  checkingTransaction = false;
+  settlingPin = false;
   readonly transactionRef = { current: this.transaction };
   readonly drafts = { current: new Map<string, GridDraft>() };
   readonly releases = { current: new Set<string>() };
@@ -42,6 +53,14 @@ export class SessionController {
   readonly executionOperation = { current: false };
   readonly lastConnectFailure = { current: null as AppError | null };
   readonly lastSchemaFailure = { current: null as AppError | null };
+  preparing: {
+    tabId: string;
+    startedAt: number;
+    stop: AbortController;
+  } | null = null;
+  private operation: QueryOperation | null = null;
+  private searchPathUnverified = false;
+  private startedAt: number | null = null;
   running: string | null = null;
   connecting = false;
   refreshing = false;
@@ -57,11 +76,71 @@ export class SessionController {
   get busy() {
     return (
       this.executionOperation.current ||
+      this.preparing !== null ||
+      this.checkingTransaction ||
       this.running !== null ||
       this.connecting ||
       this.refreshing ||
       this.exporting
     );
+  }
+
+  get runningSince() {
+    return this.startedAt;
+  }
+
+  get settling() {
+    return this.settlingPin || this.operation?.phase === 'settling';
+  }
+
+  get cancelRequested() {
+    const operation = this.operation;
+    return !!operation?.stopped && (operation.phase === 'preparing' || !!operation.cancellation);
+  }
+
+  get stalledQuery() {
+    const operation = this.operation;
+    if (
+      !operation?.cancelId ||
+      !operation.stopTime ||
+      operation.cancellation ||
+      operation.phase !== 'sent'
+    )
+      return null;
+    return { id: operation.cancelId, since: operation.stopTime };
+  }
+
+  async cancelQuery(disconnectId?: string): Promise<Reply<boolean>> {
+    const operation = this.operation;
+    if (disconnectId !== undefined && disconnectId !== this.stalledQuery?.id)
+      return { ok: true, value: false };
+    if (this.settling)
+      return {
+        ok: false,
+        error: { message: 'SQL has finished. Refreshing the session state.' },
+      };
+    if (!operation) return this.running ? this.api.cancel() : { ok: true, value: false };
+    if (operation.cancellation) return operation.cancellation;
+    operation.stopped = true;
+    if (operation.phase === 'preparing') {
+      this.changed();
+      return { ok: true, value: true };
+    }
+    operation.stopTime ??= Date.now();
+    operation.cancellation = this.api.cancel(operation.cancelId, !!disconnectId).catch(() => ({
+      ok: false as const,
+      error: {
+        message: 'Could not reach the database service to cancel the query.',
+      },
+    }));
+    this.changed();
+    const response = await operation.cancellation;
+    if (disconnectId && response.ok && response.value) this.transactionUnverified = true;
+    if (this.operation === operation && operation.phase === 'sent') {
+      operation.cancellation = undefined;
+      this.changed();
+    }
+    return response;
   }
 
   targetConfig(): ConnectionConfig | null {
@@ -80,6 +159,9 @@ export class SessionController {
       | 'metadata'
       | 'profileId'
       | 'transaction'
+      | 'checkingTransaction'
+      | 'settlingPin'
+      | 'preparing'
       | 'running'
       | 'connecting'
       | 'refreshing'
@@ -92,9 +174,17 @@ export class SessionController {
       typeof value === 'function'
         ? (value as (previous: SessionController[K]) => SessionController[K])(this[field])
         : value;
+    if (field === 'running' && next !== this.running) this.startedAt = next ? Date.now() : null;
     Object.assign(this, { [field]: next });
     if (field === 'profileId') this.profileIdRef.current = this.profileId;
-    if (field === 'transaction') this.transactionRef.current = this.transaction;
+    if (field === 'transaction') {
+      this.transactionRef.current = this.transaction;
+      this.transactionUnverified = false;
+    }
+    if (field === 'connection') {
+      this.transactionUnverified = false;
+      this.searchPathUnverified = false;
+    }
     this.changed();
   }
 
@@ -107,10 +197,11 @@ export class SessionController {
     const previousTarget = this.target.current;
     const target = sessionIdentity(config);
     if (connection && this.profileId === profileId && previousTarget) {
-      if (previousTarget === target) return { ok: true, value: 'ready' };
+      if (previousTarget === target && !this.searchPathUnverified)
+        return { ok: true, value: 'ready' };
       const currentConfig = JSON.parse(previousTarget) as ConnectionConfig;
       if (serverIdentity(currentConfig) === serverIdentity(config)) {
-        if (qualifiedTable) return { ok: true, value: 'ready' };
+        if (qualifiedTable && !this.searchPathUnverified) return { ok: true, value: 'ready' };
         if (this.transactionRef.current.state !== 'idle')
           return {
             ok: false,
@@ -124,6 +215,7 @@ export class SessionController {
           this.connection?.sessionId !== connection.sessionId
         )
           return { ok: true, value: 'stale' };
+        this.searchPathUnverified = !response.ok;
         if (!response.ok) return response;
         this.target.current = target;
         this.set('metadata', (previous) =>
@@ -149,7 +241,9 @@ export class SessionController {
       if (!current())
         return {
           ok: false,
-          error: { message: 'The database session changed before its results could be retained.' },
+          error: {
+            message: 'The database session changed before its results could be retained.',
+          },
         };
       const release = [...this.releases.current];
       const held = [...new Set(retain)].filter((id) => !this.releases.current.has(id));
@@ -167,7 +261,9 @@ export class SessionController {
 
   async query(request: SessionQueryRequest): Promise<void> {
     if (this.running) {
-      request.onError({ message: 'Wait for this session’s current query to finish.' });
+      request.onError({
+        message: 'Wait for this session’s current query to finish.',
+      });
       return;
     }
     const target = this.target.current;
@@ -179,7 +275,8 @@ export class SessionController {
     const current = () => sameSession() && request.isCurrent();
     const speculative = request.release.filter((id) => !this.releases.current.has(id));
     const received = new Set<string>();
-    let started = false;
+    const operation: QueryOperation = { phase: 'preparing', stopped: false };
+    this.operation = operation;
     let published = false;
     this.set('running', request.tabId);
     try {
@@ -191,10 +288,19 @@ export class SessionController {
         request.onError(retained.error);
         return;
       }
-      started = true;
+      if (operation.stopped) {
+        request.onResult({
+          ok: false,
+          error: { message: 'Query canceled before SQL was sent.' },
+        });
+        return;
+      }
+      operation.phase = 'sent';
+      operation.cancelId = crypto.randomUUID();
       let response = await (request.table
-        ? this.api.openTable(request.table.schema, request.table.name)
-        : this.api.execute(request.sql));
+        ? this.api.openTable(request.table.schema, request.table.name, operation.cancelId)
+        : this.api.execute(request.sql, operation.cancelId));
+      operation.cancelId = undefined;
       if (response.ok)
         response.value.statements.forEach((statement) => {
           if (statement.edit?.resultId) received.add(statement.edit.resultId);
@@ -208,7 +314,13 @@ export class SessionController {
           statement.page &&
           statement.page.limit !== request.initialPageSize &&
           this.transaction.state === 'idle';
-        if (related || resize) {
+        if (related && operation.stopped) {
+          if (statement.edit?.resultId) this.releases.current.add(statement.edit.resultId);
+          response = {
+            ok: false,
+            error: { message: 'Loading related records was canceled.' },
+          };
+        } else if ((related || resize) && !operation.stopped) {
           try {
             if (!statement.page)
               throw new Error(
@@ -250,7 +362,7 @@ export class SessionController {
       }
     } catch {
       if (current()) {
-        if (started)
+        if (operation.phase === 'sent')
           request.onResult({
             ok: false,
             error: { message: 'Could not reach the database service.' },
@@ -261,11 +373,23 @@ export class SessionController {
           });
       }
     } finally {
-      if (!started && sameSession()) speculative.forEach((id) => this.releases.current.delete(id));
+      if (operation.phase === 'preparing' && sameSession())
+        speculative.forEach((id) => this.releases.current.delete(id));
+      const sent = operation.phase === 'sent';
+      operation.phase = 'settling';
+      this.changed();
       if (!published && sameSession()) received.forEach((id) => this.releases.current.add(id));
       try {
+        if (operation.cancellation) await operation.cancellation;
         if (sameSession()) {
-          await request.onSettled(await this.api.transactionStatus());
+          const status = await this.api.transactionStatus().catch(() => ({
+            ok: false as const,
+            error: { message: 'Could not refresh the database session state.' },
+          }));
+          if (sameSession()) {
+            if (sent && !status.ok) this.transactionUnverified = true;
+            await request.onSettled(status);
+          }
           if (sameSession()) await this.manageResults([], sameSession);
         }
       } catch (error) {
@@ -278,6 +402,7 @@ export class SessionController {
           });
         }
       } finally {
+        this.operation = null;
         if (this.running === request.tabId) this.set('running', null);
       }
     }

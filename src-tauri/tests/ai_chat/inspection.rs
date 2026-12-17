@@ -530,3 +530,64 @@ async fn chat_preserves_actual_single_and_composite_unique_keys_in_all_schema_pa
         [ChatPass::Inspect, ChatPass::Compose, ChatPass::Review]
     );
 }
+
+#[tokio::test]
+async fn stalled_comparison_search_asks_about_direction_and_only_suggests_unambiguous_baselines() {
+    let (fixture, service) = PostgresFixture::start().await;
+    let connection = service.connect(fixture.config.clone()).await.unwrap();
+    for (ddl, baseline) in [
+        (
+            "CREATE TABLE scores (id integer PRIMARY KEY, general_rank integer)",
+            None,
+        ),
+        (
+            "ALTER TABLE scores ADD COLUMN before_match_general_rank integer",
+            Some("before_match_general_rank"),
+        ),
+        (
+            "ALTER TABLE scores ADD COLUMN prior_general_rank integer",
+            None,
+        ),
+    ] {
+        service.execute(ddl.into()).await.unwrap();
+        let response = run(
+            request(&connection.session_id),
+            Some(&service),
+            &Cancellation::default(),
+            |pass, _, _| {
+                assert_eq!(pass, ChatPass::Inspect);
+                ready(Ok(json!({"action":"search","terms":["rank"]}).to_string()))
+            },
+            |_, _| {},
+        )
+        .await
+        .unwrap();
+        assert!(response.schema_inspected && !response.validated && response.sql.is_none());
+        assert!(response.text.contains("higher or lower"));
+        assert_eq!(
+            response.text.contains("before_match_general_rank"),
+            baseline.is_some()
+        );
+        assert!(!response.text.contains("prior_general_rank"));
+    }
+    let mut input = request(&connection.session_id);
+    input.messages[0]
+        .content
+        .push_str(" Higher values are better. Compare against prior_general_rank.");
+    let response = run(
+        input,
+        Some(&service),
+        &Cancellation::default(),
+        |pass, _, _| {
+            ready(Ok(match pass {
+                ChatPass::Inspect => json!({"action":"search","terms":["rank"]}).to_string(),
+                ChatPass::Compose => "Use the prior rank as the baseline.".to_owned(),
+                _ => panic!("Unexpected pass: {pass:?}"),
+            }))
+        },
+        |_, _| {},
+    )
+    .await
+    .unwrap();
+    assert!(response.text.contains("Use the prior rank"));
+}

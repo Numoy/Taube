@@ -29,6 +29,7 @@ export function createPinnedResultActions(
     sessionTarget,
     gridDrafts,
     databaseApi,
+    databaseSession,
     executionOperation,
     running,
     setRunning,
@@ -155,6 +156,8 @@ export function createPinnedResultActions(
       );
     gridOperation.current = true;
     gridOperationOwner.current = databaseSessionId;
+    const stop = new AbortController();
+    databaseSession.set('preparing', { tabId, startedAt: Date.now(), stop });
     setRunning(tabId);
     setStatusError('');
     if (currentId.current === tabId) {
@@ -168,7 +171,13 @@ export function createPinnedResultActions(
         fail(formatDatabaseError(retained.error));
         return;
       }
+      if (stop.signal.aborted) {
+        fail('Canceled before loading the pinned result.');
+        return;
+      }
+      databaseSession.set('preparing', null);
       const response = await databaseApi.restoreGridResult(recipe.spec);
+      databaseSession.set('settlingPin', true);
       if (!current()) {
         if (
           response.ok &&
@@ -230,6 +239,7 @@ export function createPinnedResultActions(
           'Could not restore this pinned result. Its original SQL and page settings are preserved.',
         );
     } finally {
+      if (databaseSession.preparing?.stop === stop) databaseSession.set('preparing', null);
       try {
         if (generation === projectGeneration.current && target === sessionTarget.current) {
           await syncTransaction();
@@ -238,6 +248,7 @@ export function createPinnedResultActions(
       } finally {
         gridOperation.current = false;
         gridOperationOwner.current = null;
+        databaseSession.set('settlingPin', false);
         setRunning(null);
       }
     }

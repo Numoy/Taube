@@ -15,7 +15,11 @@ export function consoleSessionKey(
 }
 
 export function sessionHasWork(session: ConsoleSession): boolean {
-  return session.drafts.current.size > 0 || session.transactionRef.current.state !== 'idle';
+  return (
+    session.drafts.current.size > 0 ||
+    session.transactionUnverified ||
+    session.transactionRef.current.state !== 'idle'
+  );
 }
 
 export function useConsoleSessions(key: string) {

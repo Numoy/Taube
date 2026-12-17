@@ -2,7 +2,7 @@
 
 Taube 0.1.1 introduced signed macOS updates. Users of 0.1.0 must install the [current DMG](https://marvinmaerz.com/projects/taube/) manually once to obtain the updater. Existing projects, SQL files and Keychain items remain in place.
 
-The configured feed at [latest.json](https://marvinmaerz.com/downloads/taube/latest.json) serves version 0.3.6 as of 24 November 2026. The public archive, signature and installer match the finalized release, and the feed is served as JSON with `Cache-Control: no-cache`. The isolated 0.1.11 → 0.3.6 update and tampering-rejection probe passed; an independent-Mac update remains unverified. See the [verification guide](VERIFICATION.md) for the published artifact hashes and native test scope.
+The [signed update feed](https://marvinmaerz.com/downloads/taube/latest.json) identifies the current public version and archive. Check the installer checksum on the [download page](https://marvinmaerz.com/projects/taube/). The [verification guide](VERIFICATION.md) describes the automated tests and separate native checks.
 
 ## User flow
 

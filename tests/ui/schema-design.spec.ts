@@ -313,3 +313,62 @@ test('Find Action keeps database tools disabled until a running query finishes',
   await search.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Restore Database', exact: true })).toBeVisible();
 });
+
+test('table data compares visible keyed rows on demand, paginates changes and invalidates on a scope change', async ({
+  page,
+}) => {
+  await connect(page);
+  await page.evaluate(() => {
+    const api = (
+      window as unknown as {
+        __TAURI_INTERNALS__: {
+          invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+        };
+      }
+    ).__TAURI_INTERNALS__;
+    const next = api.invoke;
+    api.invoke = async (command, args) => {
+      if (command !== 'table_comparison_rows') return next(command, args);
+      if (args?.table === 'parents') throw { message: 'Permission denied on parents' };
+      const source = args?.schema === 'desired';
+      const rows = Array.from({ length: 27 }, (_, i) => [String(i), source ? null : '']);
+      rows.push([source ? '28' : '29', 'Same name']);
+      return {
+        command: 'SELECT',
+        columns: ['id', 'display_name'].map((name) => ({ name, dataTypeId: 0 })),
+        rows,
+        rowCount: rows.length,
+        truncated: false,
+      };
+    };
+  });
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Compare Schemas…', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Compare schemas' });
+  await dialog.getByLabel('Desired schema', { exact: true }).fill('desired');
+  await dialog.getByRole('button', { name: 'Compare', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Table data' }).click();
+  const panel = dialog.getByRole('region', { name: 'Compare table data' });
+  await expect(panel.getByRole('status')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Compare rows' }).click();
+  await expect(panel.getByRole('status')).toContainText('29 differing rows');
+  await panel.locator('summary').first().click();
+  await expect(panel.getByRole('cell', { name: 'NULL' }).first()).toBeVisible();
+  await expect(panel.getByRole('cell', { name: 'Empty string' }).first()).toBeVisible();
+  await expect(panel.getByText('Source only')).toBeVisible();
+  await expect(panel.getByText('Target only')).toBeVisible();
+  await panel.getByRole('button', { name: 'Next' }).click();
+  await expect(panel.locator('summary')).toHaveCount(4);
+  await panel.getByRole('button', { name: 'Previous' }).click();
+  await panel.getByLabel('Unique key').selectOption({ label: 'display_name' });
+  await expect(panel.locator('summary')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Compare rows' }).click();
+  await expect(panel.getByRole('alert')).toContainText('NULL key');
+  await panel.getByRole('combobox', { name: 'Table', exact: true }).selectOption('parents');
+  await panel.getByRole('button', { name: 'Compare rows' }).click();
+  await expect(panel.getByRole('alert')).toContainText('Source: Permission denied');
+  await dialog.getByRole('button', { name: 'Structure', exact: true }).click();
+  await expect(dialog.getByText('3 differences')).toBeVisible();
+  await dialog.getByLabel('Target schema', { exact: true }).fill('other');
+  await expect(dialog.getByRole('button', { name: 'Table data' })).toHaveCount(0);
+});

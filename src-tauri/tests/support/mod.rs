@@ -30,12 +30,15 @@ pub struct PostgresFixture {
 
 impl PostgresFixture {
     pub async fn start() -> (Self, DatabaseService) {
+        Self::start_with_bin(postgres_bin()).await
+    }
+
+    pub async fn start_with_bin(binaries: PathBuf) -> (Self, DatabaseService) {
         let directory = tempfile::Builder::new()
             .prefix("taube-rust-postgres-")
             .tempdir_in("/private/tmp")
             .expect("create isolated PostgreSQL directory");
         let data = directory.path().join("data");
-        let binaries = postgres_bin();
         let listener = TcpListener::bind("127.0.0.1:0").expect("allocate isolated PostgreSQL port");
         let port = listener.local_addr().expect("read PostgreSQL port").port();
         drop(listener);

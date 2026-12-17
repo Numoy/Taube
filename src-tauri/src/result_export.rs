@@ -346,7 +346,12 @@ impl ExportFile {
                     &self.columns,
                     row,
                     self.geometry_column,
-                )?;
+                )
+                .map_err(|mut error| {
+                    error.message =
+                        format!("GeoJSON row {}. {}", self.progress.rows + 1, error.message);
+                    error
+                })?;
                 format!(
                     "{}{}",
                     if self.progress.rows == 0 { "" } else { "," },
@@ -453,6 +458,17 @@ pub(crate) async fn stream_query(
         )
     } else {
         query.sql.clone()
+    };
+    let sql = if output.format == ExportFormat::Geojson {
+        crate::extensions::postgis::geojson_query(
+            client,
+            sql,
+            query.columns.len(),
+            output.geometry_column,
+        )
+        .await?
+    } else {
+        sql
     };
     let parameters = query
         .parameters

@@ -41,8 +41,7 @@ export function App() {
     tabsRef,
     tabs,
   } = workspace.editor;
-  const { profileId, running, refreshing, connection, databaseSession, connecting, transaction } =
-    workspace.sessions;
+  const { profileId, running, connection, databaseSession, transaction } = workspace.sessions;
   const {
     modal,
     sourceCredentials,
@@ -222,17 +221,7 @@ export function App() {
       );
   }
 
-  const busy =
-    databaseSession.exporting ||
-    loadingCredentials > 0 ||
-    connecting ||
-    gridBusy ||
-    pageBusy ||
-    !!running ||
-    refreshing ||
-    projects.switching ||
-    closing ||
-    !projects.ready;
+  const busy = projectScope.queryBusy || loadingCredentials > 0;
   const paneNavigationDisabled =
     !projects.ready ||
     projects.switching ||
@@ -307,6 +296,7 @@ export function App() {
     currentProjectId: currentProject?.id,
     projectBusy,
     busy,
+    queryBusy: projectScope.queryBusy,
     ddlExportBusy: ddlExportActionBusy,
     activityBusy: activity.hasActive(),
     selectedSourceId,
@@ -316,7 +306,7 @@ export function App() {
     readOnly: !!selectedConnectionConfig?.readOnly,
     sourceCount: profiles.length,
     connection: !!connection,
-    running,
+    running: running ?? databaseSession.preparing?.tabId ?? null,
     gridBusy,
     pageBusy,
     transaction,

@@ -283,6 +283,7 @@ async fn review_corrects_valid_but_wrong_observation_selection_before_validation
         .unwrap();
     let mut input = request(&connection.session_id);
     input.messages[0].content = "Compare the latest two observations per member, where lower rank is better. Return names once each for improvement of at least 10, alphabetically.".into();
+    let mut pattern = String::new();
     let mut passes = vec![];
     let mut phases = vec![];
     let response = run(input, Some(&service), &Cancellation::default(), |pass, prompt, _| {
@@ -292,6 +293,9 @@ async fn review_corrects_valid_but_wrong_observation_selection_before_validation
             ChatPass::Compose => {
                 assert!(!prompt.contains("Unchecked claim"));
                 assert!(definitions(&prompt).contains("recorded_at"));
+                pattern = prompt.split_once("<comparison-pattern>\n").unwrap().1.split_once("\n</comparison-pattern>").unwrap().0.to_owned();
+                assert!(prompt.contains("newest = 1, previous = 2"));
+                assert!(prompt.contains("earlier - later"));
                 format!("Misleading draft explanation must not reach review.\n```sql\n{candidate}\n```")
             }
             ChatPass::Review => {
@@ -300,6 +304,8 @@ async fn review_corrects_valid_but_wrong_observation_selection_before_validation
                 assert!(!prompt.contains("Unchecked claim"));
                 assert!(prompt.contains("latest two observations per member"));
                 assert!(definitions(&prompt).contains("recorded_at"));
+                assert!(prompt.contains("newest = 1, previous = 2"));
+                assert!(prompt.contains("earlier - later"));
                 format!("The draft included older comparisons. Restrict the result to each member's newest observation.\n```sql\n{corrected}\n```")
             }
             _ => panic!("The reviewed statement must pass without repair"),
@@ -327,12 +333,16 @@ async fn review_corrects_valid_but_wrong_observation_selection_before_validation
         .execute("BEGIN READ ONLY; SET LOCAL statement_timeout = '3s'".into())
         .await
         .unwrap();
+    let sample = pattern.replace("SELECT e.*, r.gain", "SELECT e.name")
+        + " AND r.gain >= 10 ORDER BY e.name";
+    let sample_rows = service.execute(sample).await.unwrap();
     let rows = service.execute(response.sql.unwrap()).await.unwrap();
     service.execute("ROLLBACK".into()).await.unwrap();
     assert_eq!(
         rows.statements[0].rows,
         vec![vec![json!("Ada")], vec![json!("Dorothy")]]
     );
+    assert_eq!(sample_rows.statements[0].rows, rows.statements[0].rows);
     let unchanged = service
         .execute("SELECT count(*) FROM public.observations".into())
         .await
@@ -512,4 +522,51 @@ async fn canceled_or_replaced_session_review_never_reaches_validation() {
         );
         assert!(!phases.contains(&ChatPhase::Validate));
     }
+}
+
+#[tokio::test]
+async fn comparison_guidance_uses_actual_shared_keys_before_ranking_events() {
+    let (fixture, service) = PostgresFixture::start().await;
+    let connection = service.connect(fixture.config.clone()).await.unwrap();
+    service.execute("CREATE TABLE members (id int PRIMARY KEY, score int);
+        CREATE TABLE exercises (id int PRIMARY KEY, owner int REFERENCES members, baseline int);
+        CREATE TABLE events (exercise int REFERENCES exercises, actor int REFERENCES members, completed date);
+        INSERT INTO members VALUES(1,30),(2,40);
+        INSERT INTO exercises VALUES (10,1,20),(11,1,29),(12,2,39);
+        INSERT INTO events VALUES(10,1,'2026-01-01'),(11,2,'2026-02-01'),(12,2,'2026-03-01')".into()).await.unwrap();
+    let mut input = request(&connection.session_id);
+    input.messages[0].content = "Show each member whose score improved by at least 10 since their latest exercise with a matching event for the same member. Higher is better.".into();
+    let query = "WITH latest AS (SELECT DISTINCT ON (owner) owner,baseline FROM exercises x JOIN events e ON e.exercise=x.id AND e.actor=x.owner ORDER BY owner,completed DESC) SELECT id FROM members JOIN latest ON id=owner WHERE score-baseline>=10";
+    let response = run(
+        input,
+        Some(&service),
+        &Cancellation::default(),
+        |pass, prompt, _| {
+            ready(Ok(match pass {
+                ChatPass::Inspect => inspected("Use exercises and events for each member."),
+                ChatPass::Compose | ChatPass::Review => {
+                    assert!(
+                        prompt.contains(r#""also_match":[["actor"],["owner"]]"#),
+                        "{prompt}"
+                    );
+                    assert!(prompt.contains("later - earlier"));
+                    format!("```sql\n{query}\n```")
+                }
+                _ => panic!("No other passes are needed"),
+            }))
+        },
+        |_, _| {},
+    )
+    .await
+    .unwrap();
+    assert!(response.validated);
+    assert_eq!(
+        service
+            .execute(response.sql.unwrap())
+            .await
+            .unwrap()
+            .statements[0]
+            .rows,
+        vec![vec![json!("1")]]
+    );
 }

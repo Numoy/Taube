@@ -109,9 +109,7 @@ impl DatabaseService {
             transaction_open: false,
         };
         let output = if let Some(connection) = connection {
-            if grid::transaction_state(&connection.control.client, connection.backend_pid).await?
-                != "idle"
-            {
+            if connection.transaction_state().await? != "idle" {
                 return Err(AppError::message(
                     "Commit or roll back the active transaction before exporting all matching rows. Selected and loaded rows can still be exported.",
                 ));

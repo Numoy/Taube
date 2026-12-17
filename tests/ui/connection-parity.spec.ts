@@ -1,3 +1,4 @@
+import type { WorkspaceState } from '../../src/shared/types';
 import { connect, expect, test } from './fixture';
 
 async function openSources(page: import('@playwright/test').Page) {
@@ -33,6 +34,18 @@ test('isolated Test Connection leaves the connected workspace and saved profiles
   page,
 }) => {
   await connect(page);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const workspace = JSON.parse(
+          localStorage.getItem('test-workspace') ?? 'null',
+        ) as WorkspaceState | null;
+        const project = workspace?.projects.find((item) => item.id === workspace.activeProjectId);
+        const source = project?.tabs.find((item) => item.id === project.activeTabId)?.dataSourceId;
+        return !!source && !!project?.schemaCache?.[source];
+      }),
+    )
+    .toBe(true);
   const stored = await page.evaluate(() => localStorage.getItem('test-workspace'));
   const dialog = await openSources(page);
   await dialog.getByLabel('Connection name', { exact: true }).fill('Unsaved connection test');

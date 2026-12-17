@@ -1,3 +1,4 @@
+mod comparison;
 mod context;
 mod external;
 use crate::ai::{ChatRequest, ChatResponse, MessageRole};
@@ -203,6 +204,7 @@ fn contains_sql_output(text: &str) -> bool {
 
 enum Inspection {
     Ready,
+    RepeatedLookup,
     Clarify(String),
 }
 
@@ -347,7 +349,7 @@ where
             && request.tables.len() == catalog.len()
             && observations.last() == Some(&metadata_result)
         {
-            return Ok(Inspection::Ready);
+            return Ok(Inspection::RepeatedLookup);
         }
         observations.push(metadata_result);
         while observations.iter().map(String::len).sum::<usize>() > 10000 && observations.len() > 1
@@ -497,6 +499,21 @@ where
             )
             .await?,
         );
+    }
+    if matches!(inspection, Some(Inspection::RepeatedLookup))
+        && let Some(text) = comparison::unresolved_comparison(&request)
+    {
+        check(database, &request, canceled, started)?;
+        return Ok(ChatResponse {
+            text,
+            sql: None,
+            validated: false,
+            validation_error: None,
+            elapsed_ms: started.elapsed().as_millis(),
+            context_tables: request.tables,
+            schema_inspected: true,
+            catalog_table_count: catalog_count,
+        });
     }
     let compose = inspection.is_some();
     let original_prompt = prompt(

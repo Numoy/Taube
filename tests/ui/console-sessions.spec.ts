@@ -162,6 +162,56 @@ test('canceling a delayed independent grid submission targets its owning session
   await expect(gridCell(page, 0, 1)).toHaveText('Ada Lovelace');
 });
 
+test('Cancel operation stops the page load even after switching back to a running query', async ({
+  page,
+}) => {
+  await openEditableGrid(page);
+  await recordCalls(page);
+  await independentConsole(page);
+  const owner = (await calls(page)).find((call) => call.command === 'execute_query')!.session;
+  expect(owner).not.toBe('');
+  await page.evaluate(() => {
+    const host = window as unknown as {
+      __TAURI_INTERNALS__: {
+        invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+      };
+    };
+    const original = host.__TAURI_INTERNALS__.invoke;
+    const pending = new Map<string, (reason: unknown) => void>();
+    host.__TAURI_INTERNALS__.invoke = (command, args) => {
+      const session = String(args?.sessionId ?? '');
+      if (command === 'grid_page' || command === 'execute_query')
+        return new Promise((_resolve, reject) => pending.set(session, reject));
+      if (command === 'cancel_query') {
+        pending.get(session)?.({ message: 'Synthetic cancellation', code: '57014' });
+        pending.delete(session);
+      }
+      return original(command, args);
+    };
+  });
+  await queryTab(page, 'Query 1.sql').click();
+  await editorText(page, 'SELECT pg_sleep(60)');
+  await menuAction(page, 'run.all');
+  const activity = page.getByRole('group', { name: 'Query activity' });
+  await expect(activity).toContainText('Running query');
+  await queryTab(page, 'Query 2.sql').click();
+  await page.getByRole('button', { name: 'Sort by id', exact: true }).click();
+  const stop = page.getByRole('button', { name: 'Cancel operation', exact: true });
+  await expect(stop).toBeVisible();
+  await queryTab(page, 'Query 1.sql').click();
+  await stop.click();
+  await expect(stop).toHaveCount(0);
+  await expect(activity).toContainText('Running query');
+  const canceled = async () =>
+    (await calls(page))
+      .filter((call) => call.command === 'cancel_query')
+      .map((call) => call.session);
+  expect(await canceled()).toEqual([owner]);
+  await activity.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(activity).toHaveCount(0);
+  expect(await canceled()).toEqual([owner, '']);
+});
+
 type ConnectionFault = 'health' | 'statement' | 'ambiguous';
 type ConnectionCall = { command: string; session: string; sql?: string };
 
@@ -332,7 +382,7 @@ for (const fault of ['statement', 'ambiguous'] as const) {
   });
 }
 
-test('changing the selected source while its execution health check is pending cannot relabel or reroute the query', async ({
+test('a pending execution health check locks the selected source and cannot reroute the query', async ({
   page,
 }) => {
   const initial = 'SELECT id, display_name, email FROM public.customers;';
@@ -421,8 +471,9 @@ test('changing the selected source while its execution health check is pending c
       ),
     )
     .toBe(true);
-  await page.getByRole('button', { name: 'Choose data source', exact: true }).click();
-  await page.getByRole('menuitemcheckbox', { name: /Second database/ }).click();
+  await expect(
+    page.getByRole('button', { name: 'Choose data source', exact: true }),
+  ).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Choose data source', exact: true })).toContainText(
     'First database',
   );
@@ -431,6 +482,7 @@ test('changing the selected source while its execution health check is pending c
   );
   await expect(gridCell(page, 0, 1)).toHaveText('Grace Hopper');
   await expect(page.getByRole('button', { name: 'Run query', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Choose data source', exact: true })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Choose data source', exact: true })).toContainText(
     'First database',
   );

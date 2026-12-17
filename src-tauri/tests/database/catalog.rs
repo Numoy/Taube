@@ -654,6 +654,11 @@ fn legacy_schema_cache_remains_readable_without_foreign_keys() {
 #[tokio::test]
 async fn catalog_reports_installed_extensions_and_arbitrary_query_column_types() {
     let (fixture, service) = PostgresFixture::start().await;
+    let connection_id = service
+        .connect(fixture.config.clone())
+        .await
+        .unwrap()
+        .session_id;
     let summary = service.catalog(CatalogLoadRequest::Summary).await.unwrap();
     assert!(
         summary
@@ -695,25 +700,25 @@ async fn catalog_reports_installed_extensions_and_arbitrary_query_column_types()
 
     assert!(
         service
-            .transform_postgis_geometries(vec![], 4326)
+            .transform_postgis_geometries(&connection_id, vec![], 4326)
             .await
             .is_err()
     );
     assert!(
         service
-            .transform_postgis_geometries(vec!["SRID=4326;POINT(0 0)".into()], 0)
+            .transform_postgis_geometries(&connection_id, vec!["SRID=4326;POINT(0 0)".into()], 0)
             .await
             .is_err()
     );
     assert!(
         service
-            .transform_postgis_geometries(vec!["bad\0byte".into()], 4326)
+            .transform_postgis_geometries(&connection_id, vec!["bad\0byte".into()], 4326)
             .await
             .is_err()
     );
     assert!(
         service
-            .transform_postgis_geometries(vec!["SRID=3857;POINT(0 0)".into()], 4326,)
+            .transform_postgis_geometries(&connection_id,vec!["SRID=3857;POINT(0 0)".into()], 4326,)
             .await
             .is_err()
     );
@@ -764,4 +769,47 @@ async fn catalog_reports_installed_extensions_and_arbitrary_query_column_types()
     connection_task.abort();
 
     service.disconnect().await.unwrap();
+}
+
+#[tokio::test]
+async fn pgvector_types_and_nearest_neighbor_queries_use_the_extension_namespace() {
+    let Some(binaries) = std::env::var_os("TAUBE_PGVECTOR_BIN") else {
+        return;
+    };
+    let (_fixture, service) = PostgresFixture::start_with_bin(binaries.into()).await;
+    service.execute(r#"CREATE SCHEMA "Vector Ext";
+        CREATE EXTENSION vector WITH SCHEMA "Vector Ext";
+        CREATE TABLE documents(id int, embedding "Vector Ext".vector(2), half "Vector Ext".halfvec(2), sparse "Vector Ext".sparsevec(2));
+        INSERT INTO documents VALUES (1,'[1,0]','[1,0]','{1:1}/2'),(2,'[0,1]','[0,1]','{2:1}/2');"#.into()).await.unwrap();
+    let schema = service.schema().await.unwrap();
+    assert!(
+        schema
+            .extensions
+            .iter()
+            .any(|e| e.name == "vector" && e.schema == "Vector Ext")
+    );
+    let computed = service
+        .execute(r#"SELECT '[1,2]'::"Vector Ext".vector AS embedding"#.into())
+        .await
+        .unwrap();
+    assert_eq!(
+        computed.statements[0].columns[0].data_type.as_deref(),
+        Some(r#""Vector Ext".vector"#)
+    );
+    for (field, kind, parameter) in [
+        ("embedding", "vector", "[1,0]"),
+        ("half", "halfvec", "[1,0]"),
+        ("sparse", "sparsevec", "{1:1}/2"),
+    ] {
+        for operator in ["<=>", "<->", "<#>"] {
+            let distance =
+                format!(r#"item."{field}" OPERATOR("Vector Ext".{operator}) '{parameter}'"#);
+            let result=service.execute(format!("SELECT item.*, {distance} AS score FROM public.documents AS item WHERE item.{field} IS NOT NULL ORDER BY {distance} LIMIT 20")).await.unwrap();
+            let statement = &result.statements[0];
+            assert_eq!(statement.rows[0][0], "1");
+            assert_eq!(statement.rows[1][0], "2");
+            let column = statement.columns.iter().find(|c| c.name == field).unwrap();
+            assert!(column.data_type.as_deref().unwrap().contains(kind));
+        }
+    }
 }

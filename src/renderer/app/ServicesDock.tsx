@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Check, Download, Minus, Pin } from 'lucide-react';
-import { api, sessionApi } from '../api';
+import { api } from '../api';
 import { ActionMenu } from '../components/Menus';
 import { lazyNamed } from '../components/LazyDialog';
 import { HistoryIcon as Clock3, OutputIcon, ServicesIcon } from '../components/DatabaseIcons';
@@ -57,6 +57,26 @@ export function ServicesDock({ app }: ServicesDockProps) {
   const { setResultMenu, setStatusError } = workspace.dialogs;
   const { currentProject, addTab, hasGridDrafts } = projectScope;
   const { run } = projectScope.queryActions;
+  const { databaseSession, profileId } = workspace.sessions;
+  const connectionId = connection?.sessionId;
+  const transformGeometries: ExtensionHostContext['transformGeometries'] =
+    connectionId && active?.dataSourceId === profileId && !statement?.detached
+      ? async (geometries, targetSrid) => {
+          if (
+            databaseSession.connection?.sessionId !== connectionId ||
+            databaseSession.profileId !== profileId
+          ) {
+            throw new Error('The database connection changed. Run the spatial query again.');
+          }
+          const reply = await databaseSession.api.transformPostgisGeometries(
+            connectionId,
+            geometries,
+            targetSrid,
+          );
+          if (!reply.ok) throw new Error(reply.error.message);
+          return reply.value;
+        }
+      : undefined;
 
   return (
     <>
@@ -239,7 +259,7 @@ export function ServicesDock({ app }: ServicesDockProps) {
                   hidden={outputSelected}
                 >
                   {running === active.id && !outputSelected ? (
-                    <QueryRunning />
+                    <QueryRunning settling={workspace.sessions.databaseSession.settling} />
                   ) : selectedColdRecipe ? (
                     <div className="results-empty pinned-result-placeholder">
                       <Pin size={24} />
@@ -310,13 +330,7 @@ export function ServicesDock({ app }: ServicesDockProps) {
                                   preferences,
                                   updatePreferences: (patch) =>
                                     workspace.preferences.updatePreferences(patch),
-                                  transformGeometries: async (geometries, targetSrid) => {
-                                    const reply = await sessionApi(
-                                      active.databaseSessionId ?? null,
-                                    ).transformPostgisGeometries(geometries, targetSrid);
-                                    if (!reply.ok) throw new Error(reply.error.message);
-                                    return reply.value;
-                                  },
+                                  transformGeometries,
                                 } satisfies ExtensionHostContext
                               }
                               onNavigateRelated={(request) =>
@@ -411,7 +425,8 @@ export function ServicesDock({ app }: ServicesDockProps) {
                   tab={active}
                   selected={outputSelected}
                   running={running === active.id}
-                  busy={busy}
+                  settling={workspace.sessions.databaseSession.settling}
+                  busy={active.dataSourceId ? projectScope.queryBusy : busy}
                   onRun={() => void run()}
                   onAddSource={() => command('file.newConnection')}
                 />

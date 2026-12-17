@@ -506,6 +506,64 @@
 .editor-utilities > button[aria-label='Build query with local AI'] svg {
   color: var(--accent);
 }
+.query-activity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 5px 12px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--editor));
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--strong);
+  font-size: 12px;
+}
+.query-activity > svg,
+.query-owner {
+  color: var(--accent);
+}
+.query-owner {
+  min-width: 0;
+  max-width: min(33%, 220px);
+  padding: 3px 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  font-weight: 550;
+}
+.query-owner:hover {
+  text-decoration: underline;
+}
+.query-activity [role='timer'] {
+  margin-right: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.query-activity .subtle-button {
+  white-space: nowrap;
+  min-height: 24px;
+  padding: 3px 7px;
+  font-size: 11px;
+}
+.query-activity .cancel-button {
+  color: var(--error);
+}
+.stalled-query-warning {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  flex: 1 0 100%;
+  padding: 6px 0 2px;
+  line-height: 1.4;
+  border-top: 1px solid var(--border-soft);
+}
+.stalled-query-warning > span {
+  flex: 1 1 100%;
+}
 .console-source-controls {
   display: flex;
   align-items: stretch;

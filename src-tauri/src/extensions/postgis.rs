@@ -1,7 +1,11 @@
 use crate::database::AppError;
 use crate::grid::quote;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use tokio_postgres::Client;
+
+mod export;
+pub use export::geojson_feature;
+pub(crate) use export::geojson_query;
 
 const EWKB_Z: u32 = 0x8000_0000;
 const EWKB_M: u32 = 0x4000_0000;
@@ -13,6 +17,7 @@ struct WkbCursor<'a> {
     bytes: &'a [u8],
     offset: usize,
     coords_read: usize,
+    srid: Option<u32>,
 }
 
 impl<'a> WkbCursor<'a> {
@@ -21,6 +26,7 @@ impl<'a> WkbCursor<'a> {
             bytes,
             offset: 0,
             coords_read: 0,
+            srid: None,
         }
     }
 
@@ -71,15 +77,16 @@ impl<'a> WkbCursor<'a> {
         if has_m {
             let _ = self.read_f64(le)?;
         }
-        if !x.is_finite() || !y.is_finite() {
+        if x.is_nan() && y.is_nan() {
             return Some(None);
+        }
+        if !x.is_finite() || !y.is_finite() || z.is_some_and(|value| !value.is_finite()) {
+            return None;
         }
         let mut coord = Vec::with_capacity(3);
         coord.push(json!(x));
         coord.push(json!(y));
-        if let Some(z) = z
-            && z.is_finite()
-        {
+        if let Some(z) = z {
             coord.push(json!(z));
         }
         Some(Some(coord))
@@ -89,15 +96,13 @@ impl<'a> WkbCursor<'a> {
         let count = self.read_u32(le)? as usize;
         let mut ring = Vec::with_capacity(count.min(1024));
         for _ in 0..count {
-            if let Some(coord) = self.read_coord(le, has_z, has_m)? {
-                ring.push(Value::Array(coord));
-            }
+            ring.push(Value::Array(self.read_coord(le, has_z, has_m)??));
         }
         Some(ring)
     }
 }
 
-fn decode_wkb_header(cursor: &mut WkbCursor<'_>) -> Option<(bool, u32, bool, bool)> {
+fn decode_wkb_header(cursor: &mut WkbCursor<'_>, depth: usize) -> Option<(bool, u32, bool, bool)> {
     let endian = cursor.read_u8()?;
     let le = match endian {
         0 => false,
@@ -127,7 +132,12 @@ fn decode_wkb_header(cursor: &mut WkbCursor<'_>) -> Option<(bool, u32, bool, boo
         _ => return None,
     };
     if has_srid {
-        let _ = cursor.read_u32(le)?;
+        let srid = cursor.read_u32(le)?;
+        if depth == 0 {
+            cursor.srid = Some(srid);
+        } else if cursor.srid.is_some_and(|root| root != srid) {
+            return None;
+        }
     }
     Some((le, base_type, has_z, has_m))
 }
@@ -147,6 +157,8 @@ fn parse_wkb_parts(
             && let Some(coords) = obj.remove("coordinates")
         {
             parts.push(coords);
+        } else {
+            return None;
         }
     }
     Some(parts)
@@ -156,7 +168,7 @@ fn parse_wkb_geometry(cursor: &mut WkbCursor<'_>, depth: usize) -> Option<Value>
     if depth > MAX_DEPTH {
         return None;
     }
-    let (le, base_type, has_z, has_m) = decode_wkb_header(cursor)?;
+    let (le, base_type, has_z, has_m) = decode_wkb_header(cursor, depth)?;
     match base_type {
         1 => match cursor.read_coord(le, has_z, has_m)? {
             Some(coord) => Some(json!({ "type": "Point", "coordinates": coord })),
@@ -191,9 +203,10 @@ fn parse_wkb_geometry(cursor: &mut WkbCursor<'_>, depth: usize) -> Option<Value>
             let mut geometries = Vec::with_capacity(count.min(1024));
             for _ in 0..count {
                 let child = parse_wkb_geometry(cursor, depth + 1)?;
-                if !child.is_null() {
-                    geometries.push(child);
+                if child.is_null() {
+                    return None;
                 }
+                geometries.push(child);
             }
             Some(json!({ "type": "GeometryCollection", "geometries": geometries }))
         }
@@ -202,6 +215,10 @@ fn parse_wkb_geometry(cursor: &mut WkbCursor<'_>, depth: usize) -> Option<Value>
 }
 
 pub fn ewkb_hex_to_geojson(hex: &str) -> Option<Value> {
+    decode_ewkb(hex).map(|(_, geometry)| geometry)
+}
+
+fn decode_ewkb(hex: &str) -> Option<(Option<u32>, Value)> {
     let trimmed = hex.trim();
     if trimmed.len() < 18
         || !trimmed.len().is_multiple_of(2)
@@ -220,7 +237,7 @@ pub fn ewkb_hex_to_geojson(hex: &str) -> Option<Value> {
     if cursor.offset != bytes.len() {
         return None;
     }
-    Some(geometry)
+    Some((cursor.srid, geometry))
 }
 
 fn hex_nibble(byte: u8) -> Option<u8> {
@@ -475,9 +492,10 @@ impl<'a> WktParser<'a> {
                 let mut geometries = Vec::new();
                 loop {
                     let item = self.parse_geometry(depth + 1)?;
-                    if !item.is_null() {
-                        geometries.push(item);
+                    if item.is_null() {
+                        return None;
                     }
+                    geometries.push(item);
                     if !self.eat_char(',') {
                         break;
                     }
@@ -491,16 +509,22 @@ impl<'a> WktParser<'a> {
 }
 
 pub fn wkt_to_geojson(text: &str) -> Option<Value> {
+    decode_ewkt(text).map(|(_, geometry)| geometry)
+}
+
+fn decode_ewkt(text: &str) -> Option<(Option<u32>, Value)> {
     let mut trimmed = text.trim();
-    if trimmed.len() >= 5 && trimmed[..5].eq_ignore_ascii_case("SRID=") {
-        let semicolon = trimmed.find(';')?;
-        if !trimmed[5..semicolon]
-            .bytes()
-            .all(|byte| byte.is_ascii_digit())
-        {
+    let mut srid = None;
+    if trimmed
+        .get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("SRID="))
+    {
+        let (digits, body) = trimmed[5..].split_once(';')?;
+        if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
             return None;
         }
-        trimmed = trimmed[semicolon + 1..].trim();
+        srid = Some(digits.parse().ok()?);
+        trimmed = body.trim();
     }
     let mut parser = WktParser::new(trimmed);
     let geometry = parser.parse_geometry(0)?;
@@ -508,7 +532,7 @@ pub fn wkt_to_geojson(text: &str) -> Option<Value> {
     if parser.pos != trimmed.len() {
         return None;
     }
-    Some(geometry)
+    Some((srid, geometry))
 }
 
 pub fn geometry_value_to_geojson(raw: &str) -> Option<Value> {
@@ -539,44 +563,7 @@ pub fn geometry_value_to_geojson(raw: &str) -> Option<Value> {
     None
 }
 
-pub fn geojson_feature(
-    columns: &[String],
-    row: &[Value],
-    geometry_column: usize,
-) -> Result<Value, AppError> {
-    let geometry = match row.get(geometry_column) {
-        Some(Value::String(text)) => geometry_value_to_geojson(text).unwrap_or(Value::Null),
-        Some(Value::Object(_)) => row[geometry_column].clone(),
-        _ => Value::Null,
-    };
-    let mut properties = Map::new();
-    for (index, column) in columns.iter().enumerate() {
-        if index == geometry_column {
-            continue;
-        }
-        let value = row.get(index).cloned().unwrap_or(Value::Null);
-        let mut key = column.clone();
-        if properties.contains_key(&key) {
-            let mut suffix = 2usize;
-            while properties.contains_key(&format!("{column}_{suffix}")) {
-                suffix += 1;
-            }
-            key = format!("{column}_{suffix}");
-        }
-        properties.insert(key, value);
-    }
-    Ok(json!({
-        "type": "Feature",
-        "geometry": geometry,
-        "properties": properties
-    }))
-}
-
-pub(crate) async fn transform_geometries(
-    client: &Client,
-    geometries: &[String],
-    target_srid: i32,
-) -> Result<Vec<Option<String>>, AppError> {
+async fn extension_schema(client: &Client) -> Result<Option<String>, AppError> {
     let row = client
         .query_opt(
             "SELECT n.nspname::text
@@ -587,12 +574,20 @@ pub(crate) async fn transform_geometries(
             &[],
         )
         .await?;
-    let Some(row) = row else {
+    Ok(row.map(|row| row.get(0)))
+}
+
+pub(crate) async fn transform_geometries(
+    client: &Client,
+    geometries: &[String],
+    target_srid: i32,
+) -> Result<Vec<Option<String>>, AppError> {
+    let Some(schema) = extension_schema(client).await? else {
         return Err(AppError::message(
             "PostGIS is not installed in this database.",
         ));
     };
-    transform_geometries_in_schema(client, &row.get::<_, String>(0), geometries, target_srid).await
+    transform_geometries_in_schema(client, &schema, geometries, target_srid).await
 }
 
 pub async fn transform_geometries_in_schema(
@@ -834,7 +829,12 @@ mod tests {
 
         let feat = geojson_feature(
             &["name".into(), "name".into(), "name".into(), "geom".into()],
-            &[json!("A"), json!("B"), json!("C"), json!("POINT(1 2)")],
+            &[
+                json!("A"),
+                json!("B"),
+                json!("C"),
+                json!("SRID=4326;POINT(1 2)"),
+            ],
             3,
         )
         .unwrap();
@@ -853,7 +853,7 @@ mod tests {
         );
         assert_eq!(
             ewkb_hex_to_geojson("0101000000000000000000F87F0000000000000000"),
-            Some(Value::Null)
+            None
         );
         assert!(ewkb_hex_to_geojson("01010000000000000000").is_none());
 

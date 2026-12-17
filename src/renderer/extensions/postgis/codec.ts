@@ -1,6 +1,6 @@
 import type { GridColumn } from '../../../shared/types';
 import { encodeEwkbHex, looksLikeEwkbHex, parseEwkbHex } from './ewkb';
-import { geometryToGeoJson, parseGeoJsonInput } from './geojson';
+import { geometryToGeoJson, parseGeoJsonInput, supportsGeoJson } from './geojson';
 import type { ParsedGeometry, PostgisColumnTypeInfo } from './geometryTypes';
 import { formatWkt, parseWkt } from './wkt';
 
@@ -95,6 +95,13 @@ export function validatePostgisValue(raw: string, column: GridColumn): string | 
   }
 
   const colType = parsePostgisColumnType(column.dataType);
+  if (trimmed.startsWith('{') && colType?.srid && colType.srid !== 4326) {
+    return (
+      'GeoJSON uses WGS84. Transform the geometry to SRID ' +
+      colType.srid +
+      ' before editing this column.'
+    );
+  }
   if (colType?.subtype) {
     const expected = normalizeDeclaredSubtype(colType.subtype);
     if (expected.type !== 'GEOMETRY' && expected.type !== 'GEOGRAPHY') {
@@ -123,8 +130,8 @@ export function normalizePostgisInput(raw: string, column: GridColumn): string {
   if (trimmed.startsWith('{')) {
     try {
       const geometry = parseGeoJsonInput(trimmed);
-      const srid = geometry.srid ?? columnSrid ?? 4326;
-      return formatWkt({ ...geometry, srid }, { includeSrid: true });
+      if (columnSrid && columnSrid !== 4326) return raw;
+      return formatWkt(geometry, { includeSrid: true });
     } catch {
       return raw;
     }
@@ -143,6 +150,7 @@ export function normalizePostgisInput(raw: string, column: GridColumn): string {
 export function formatPostgisCopy(
   raw: string,
   format: 'wkt' | 'ewkt' | 'geojson' | 'ewkb',
+  fallbackSrid?: number | null,
 ): string | null {
   const parsed = parsePostgisValue(raw);
   if (!parsed) return null;
@@ -153,6 +161,7 @@ export function formatPostgisCopy(
     case 'ewkt':
       return formatWkt(geometry, { includeSrid: true });
     case 'geojson': {
+      if (!supportsGeoJson(geometry, fallbackSrid)) return null;
       const geojson = geometryToGeoJson(geometry);
       return geojson ? JSON.stringify(geojson, null, 2) : null;
     }

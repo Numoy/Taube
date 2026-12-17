@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Minus } from 'lucide-react';
-import { QueryConsoleIcon as FileCode2 } from '../components/DatabaseIcons';
+import { QueryHistory } from './QueryHistory';
 import { DatabaseExplorer } from '../explorer/DatabaseExplorer';
 import type { AppController } from './appController';
 
@@ -100,7 +100,7 @@ export function SidebarPane({ app, navigatorMenu }: SidebarPaneProps) {
             onAction={command}
             onCopy={(text) => void app.copyText(text)}
             onQuery={(text, sourceId) => {
-              addTab(text, sourceId);
+              addTab(text, sourceId, sourceId && sourceId !== selectedSourceId ? null : undefined);
             }}
             onOpenTable={queryExecution.previewTable}
             onInsert={(text, sourceId) => {
@@ -120,26 +120,13 @@ export function SidebarPane({ app, navigatorMenu }: SidebarPaneProps) {
                 <Minus size={15} />
               </button>
             </div>
-            <div className="project-history-note">{projectName}</div>
-            <div className="query-history">
-              {history.length ? (
-                history.map((entry, index) => (
-                  <button key={index} className="history-item" onClick={() => addTab(entry.sql)}>
-                    <span>
-                      <FileCode2 size={14} />
-                      {entry.time}
-                      <small>{Math.round(entry.duration)} ms</small>
-                    </span>
-                    <code>{entry.sql.slice(0, 150)}</code>
-                  </button>
-                ))
-              ) : (
-                <div className="tree-empty">
-                  No query history.
-                  <small>Executed SQL appears here for this project.</small>
-                </div>
-              )}
-            </div>
+            <QueryHistory
+              key={currentProject?.id}
+              projectName={projectName}
+              history={history}
+              sourceName={profiles.find((profile) => profile.id === selectedSourceId)?.config.name}
+              onOpen={(sql) => addTab(sql)}
+            />
           </>
         )}
       </aside>

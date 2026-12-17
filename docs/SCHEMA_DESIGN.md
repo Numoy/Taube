@@ -47,3 +47,9 @@ This is structural comparison, not a full database clone. Rows, standalone seque
 ## Verification
 
 Generator tests cover exact identifier quoting, SQL fragment validation, dependency selection, destructive changes, unsupported cross-schema expressions and referenced-key removal. Checked-in SQL fixtures must exactly match the TypeScript generator output. Isolated PostgreSQL tests execute those fixtures and reread catalogs to validate types, defaults, indexes, foreign keys and target-schema mapping; catalog loading also preserves an unrelated pending editor transaction. WebKit tests cover designer review, comparison selection/dependencies, explicit destructive acknowledgment, read-only preview and captured-source invalidation. No test uses saved user data sources.
+
+## Compare table data
+
+Choose **File → Compare Schemas**, pick two databases or schemas, then select **Compare**. This step only reads catalogs. Switch to **Table data** and choose a table present on both sides. Use its primary key (including composite keys) or a shared column with unique, non-null values. Select **Compare rows** to fetch the data. Expand any difference to see changed values side by side. NULL, empty text and an absent row are distinct.
+
+Each connection takes its own read-only snapshot and sees only rows available to that PostgreSQL role. The snapshots may differ in time. Shared columns are matched by name and compared using PostgreSQL text output with UTC timestamps. Formatting differences can count as changes. Columns found on one side only are listed separately. Taube rejects partial results, duplicate keys and NULL keys. Each table must fit within 5,000 visible rows and the 32 MiB display budget. The comparison never creates update SQL or changes an open transaction.

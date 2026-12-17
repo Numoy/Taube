@@ -1,3 +1,4 @@
+import type { AppError } from '../../shared/types';
 import { formatDatabaseError } from './workbenchActions';
 import type { ExecutionRequest } from './useQueryActions';
 import type { RelatedRecordRequest } from '../grid/relatedRecords';
@@ -209,7 +210,10 @@ export function useConsoleExecution(
             [
               {
                 sql,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                time: new Date().toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
                 duration: response.value.durationMs,
               },
               ...previous,
@@ -217,7 +221,10 @@ export function useConsoleExecution(
           );
           if (currentId.current === id) setStatementIndex(replacement.selectedIndex);
           else
-            resultSelections.current.set(id, { index: replacement.selectedIndex, output: false });
+            resultSelections.current.set(id, {
+              index: replacement.selectedIndex,
+              output: false,
+            });
         } else {
           queryFailed(id, response.error, sql);
           if (response.error.position && currentId.current === id)
@@ -226,9 +233,14 @@ export function useConsoleExecution(
       },
       onSettled: async (status) => {
         if (generation !== projectGeneration.current) return;
-        if (status.ok && status.value) applyTransaction(status.value);
+        if (!status.ok) {
+          setStatusError(
+            `Could not verify the transaction after execution. Check its state before retrying. ${formatDatabaseError(status.error)}`,
+          );
+          return;
+        }
+        if (status.value) applyTransaction(status.value);
         if (
-          status.ok &&
           status.value &&
           !status.value.connectionLost &&
           ((previousTransaction.state !== 'idle' && status.value.state === 'idle') ||
@@ -236,7 +248,6 @@ export function useConsoleExecution(
         )
           await refreshGridTabs(priorResults);
         if (
-          status.ok &&
           status.value?.state === 'idle' &&
           !status.value.connectionLost &&
           databaseSession.catalogDirty
@@ -432,10 +443,8 @@ export function useConsoleExecution(
 
   async function runExecution(request: ExecutionRequest) {
     if (
-      databaseSession.exporting ||
-      executionOperation.current ||
-      running ||
-      refreshing ||
+      databaseSession.busy ||
+      closingRef.current ||
       projects.switching ||
       !projects.ready ||
       !request.execution.sql.trim()
@@ -444,11 +453,14 @@ export function useConsoleExecution(
     const originTab = tabsRef.current.find((tab) => tab.id === request.tabId && !tab.definition);
     if (!originTab) return;
     const generation = projectGeneration.current;
+    const stop = new AbortController();
     const requestedSource = profilesRef.current.find((source) => source.id === request.sourceId);
     const requestedTarget = requestedSource && serverIdentity(requestedSource.config);
     const requestCurrent = () => {
       const tab = tabsRef.current.find((item) => item.id === request.tabId);
       if (
+        stop.signal.aborted ||
+        closingRef.current ||
         generation !== projectGeneration.current ||
         !tab ||
         tab.definition ||
@@ -464,6 +476,22 @@ export function useConsoleExecution(
       const source = profilesRef.current.find((item) => item.id === request.sourceId);
       return !!source && serverIdentity(source.config) === requestedTarget;
     };
+    const ownsDialog = () => currentId.current === request.tabId && requestCurrent();
+    function queueConnectionPrompt(failure?: AppError | null) {
+      if (ownsDialog()) {
+        pendingExecution.current = request;
+        return true;
+      }
+      const error = {
+        ...(failure ?? { message: 'Connection details are required.' }),
+        hint: 'SQL was not sent. Run again in this tab to review the connection.',
+      };
+      resultSelections.current.set(request.tabId, { index: 0, output: true });
+      publishTabs((items) =>
+        items.map((tab) => (tab.id === request.tabId ? { ...tab, error } : tab)),
+      );
+      return false;
+    }
     if (consoleSessionKey(originTab) !== databaseSessionId) {
       setSessionExecution(request);
       setActiveId(request.tabId);
@@ -492,7 +520,10 @@ export function useConsoleExecution(
         publishTabs((items) =>
           items.map((tab) =>
             tab.id === request.tabId
-              ? { ...coldSessionTab(tab, true), databaseSessionId: crypto.randomUUID() }
+              ? {
+                  ...coldSessionTab(tab, true),
+                  databaseSessionId: crypto.randomUUID(),
+                }
               : tab,
           ),
         );
@@ -506,9 +537,15 @@ export function useConsoleExecution(
       return;
     }
     executionOperation.current = true;
+    databaseSession.set('preparing', {
+      tabId: request.tabId,
+      startedAt: Date.now(),
+      stop,
+    });
     try {
       if (connection) {
         const previous = transactionRef.current;
+        const unverified = databaseSession.transactionUnverified;
         const health = await syncTransaction();
         if (!requestCurrent()) return;
         if (!health.ok) {
@@ -518,7 +555,7 @@ export function useConsoleExecution(
           return;
         }
         if (health.value?.connectionLost) {
-          if (previous.state !== 'idle' || previous.gridPending) {
+          if (unverified || previous.state !== 'idle' || previous.gridPending) {
             setStatusError(
               'This console lost its transaction. SQL was not executed. Verify any uncertain commit before running it again.',
             );
@@ -570,14 +607,13 @@ export function useConsoleExecution(
           !nextConfig.ssh.password &&
           !nextConfig.credentialSources?.sshPassword
         ) {
-          pendingExecution.current = request;
-          void manage(source);
+          if (queueConnectionPrompt()) void manage(source);
           return;
         }
-        const connected = await connect(nextConfig, source.id, true);
+        const connected = await connect(nextConfig, source.id, true, ownsDialog);
         if (!requestCurrent()) return;
         if (!connected) {
-          pendingExecution.current = request;
+          if (!queueConnectionPrompt(lastConnectFailure.current)) return;
           if (
             request.origin === 'table' &&
             lastConnectFailure.current?.code === '28P01' &&
@@ -604,11 +640,15 @@ export function useConsoleExecution(
             );
             const message = connectionErrorText(failure, nextConfig);
             setStatusError(message);
-            setSourceErrors((previous) => ({ ...previous, [source.id]: message }));
+            setSourceErrors((previous) => ({
+              ...previous,
+              [source.id]: message,
+            }));
           } else void manage(source, true);
           return;
         }
       }
+      databaseSession.set('preparing', null);
       await execute(
         request.execution.sql,
         request.tabId,
@@ -617,14 +657,30 @@ export function useConsoleExecution(
         request.recipeId,
       );
     } finally {
+      if (databaseSession.preparing?.stop === stop) databaseSession.set('preparing', null);
       finishExecutionOperation();
     }
   }
-  const { managerConnect, openPlanTab, cancel, navigateRelated, previewTable } =
-    useConsoleNavigationActions(workspace, projectScope, sqlAssistant, dataSources, {
-      execute,
-      runExecution,
-    });
+  const {
+    managerConnect,
+    openPlanTab,
+    cancel: cancelOperation,
+    cancelGrid,
+    navigateRelated,
+    previewTable,
+  } = useConsoleNavigationActions(workspace, projectScope, sqlAssistant, dataSources, {
+    execute,
+    runExecution,
+  });
+
+  async function cancel(disconnectId?: string) {
+    if (disconnectId) return cancelOperation(disconnectId);
+    const preparation = databaseSession.preparing;
+    if (!preparation) return cancelOperation();
+    preparation.stop.abort();
+    databaseSession.set('preparing', preparation);
+    setStatusError('Canceled before sending SQL.');
+  }
 
   return {
     selectSource,
@@ -632,6 +688,7 @@ export function useConsoleExecution(
     managerConnect,
     openPlanTab,
     cancel,
+    cancelGrid,
     navigateRelated,
     previewTable,
   };

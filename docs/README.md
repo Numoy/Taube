@@ -10,14 +10,16 @@ Guides are organized by user workflow and contributor engineering area.
 - [SQL intelligence](SQL_INTELLIGENCE.md): Schema-aware completion, definitions, usages, and formatting
 - [Query parameters](QUERY_PARAMETERS.md): Named parameter prompts and value types
 - [Data workflows](DATA_WORKFLOWS.md): Result grid editing, sorting, filtering, transactions, and CSV/TSV/JSON import & export
+- [PostGIS maps](POSTGIS.md) covers layers, styling, spatial filters, drawing and reprojection.
+- [pgvector](PGVECTOR.md) covers embedding inspection, similarity charts and nearest-neighbor SQL.
 - [Related records](RELATED_RECORDS.md): Following foreign keys across tables and result tabs
 - [Query plans](QUERY_PLANS.md): `EXPLAIN` / `ANALYZE`, plan comparison, and bottleneck inspection
-- [Schema design and comparison](SCHEMA_DESIGN.md): Comparing schemas, viewing DDL, and generating ordered migrations
+- [Schema design and comparison](SCHEMA_DESIGN.md): Comparing schemas and table contents, viewing DDL, and generating ordered migrations
 - [DDL export](DDL_EXPORT.md): Structure-only SQL script export
 - [Backup and restore tools](POSTGRES_TOOLS.md): `pg_dump` / `pg_restore` directory backups and selective restores
 - [Server activity](SERVER_ACTIVITY.md): Monitoring active PostgreSQL sessions and canceling or terminating backends
 - [Activity and diagnostics](ACTIVITY.md): Application diagnostics and support reports
-- [Portable projects](PORTABLE_PROJECTS.md): Exporting and importing sanitized `.taube` packages
+- [Portable projects](PORTABLE_PROJECTS.md): Importing BirdSQL projects and transferring sanitized `.taube` packages
 - [Preferences](PREFERENCES.md): Workspace appearance, font sizing, row density, and execution settings
 
 ## AI & Automation

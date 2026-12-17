@@ -35,7 +35,7 @@ describe('database API ownership', () => {
       await scoped.execute('SELECT 1');
       await scoped.finishTransaction(false);
       await scoped.cancel();
-      await scoped.transformPostgisGeometries(['0101000000'], 4326);
+      await scoped.transformPostgisGeometries('connection-2', ['0101000000'], 4326);
       await scoped.exportResult({
         exportId: 'export-1',
         format: 'csv',
@@ -49,7 +49,12 @@ describe('database API ownership', () => {
         ['cancel_query', { sessionId: owner }],
         [
           'transform_postgis_geometries',
-          { geometries: ['0101000000'], targetSrid: 4326, sessionId: owner },
+          {
+            connectionId: 'connection-2',
+            geometries: ['0101000000'],
+            targetSrid: 4326,
+            sessionId: owner,
+          },
         ],
         [
           'export_result',

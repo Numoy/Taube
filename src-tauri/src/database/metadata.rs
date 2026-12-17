@@ -74,6 +74,31 @@ impl DatabaseService {
         }).await.map_err(|_| AppError::message("Inspecting schema structure timed out."))?
     }
 
+    pub async fn table_comparison_rows(
+        config: ConnectionConfig,
+        schema: String,
+        table: String,
+    ) -> Result<super::StatementResult, AppError> {
+        if [&schema, &table]
+            .iter()
+            .any(|name| name.is_empty() || name.len() > 63 || name.contains('\0'))
+        {
+            return Err(AppError::message(
+                "Choose an exact PostgreSQL schema and table name.",
+            ));
+        }
+        let (_, connection) = Self::connect_one_shot(config, "Compare Table Rows").await?;
+        let client = &connection.control.client;
+        timeout(METADATA_TIMEOUT, async {
+            client.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = '12s'; SET LOCAL lock_timeout = '2s'; SET LOCAL search_path = pg_catalog; SET LOCAL TimeZone = 'UTC'; SET LOCAL DateStyle = 'ISO, YMD'; SET LOCAL IntervalStyle = 'iso_8601'; SET LOCAL bytea_output = 'hex'; SET LOCAL extra_float_digits = 3").await?;
+            let result = crate::schema_design::comparison_rows(client, &schema, &table).await;
+            let finished = client.batch_execute("ROLLBACK").await;
+            let rows = result?;
+            finished?;
+            Ok::<_, AppError>(rows)
+        }).await.map_err(|_| AppError::message("Reading table rows for comparison timed out."))?
+    }
+
     pub async fn object_definition(
         config: ConnectionConfig,
         target: crate::definitions::ObjectDefinitionTarget,

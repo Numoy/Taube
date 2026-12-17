@@ -346,10 +346,23 @@ export function useWorkbenchState() {
   useEffect(() => {
     const target = keyboardQueryTab.current;
     keyboardQueryTab.current = null;
-    if (target && target === active?.id)
-      queryTabList.current
-        ?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
-        ?.focus();
+    const list = queryTabList.current;
+    const selected = list?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]');
+    const tab = selected?.parentElement;
+    if (!list || !selected || !tab) return;
+    if (target && target === active?.id) selected.focus({ preventScroll: true });
+    const reveal = () => {
+      const bounds = list.getBoundingClientRect();
+      const item = tab.getBoundingClientRect();
+      if (item.left < bounds.left || item.width > bounds.width)
+        list.scrollLeft += item.left - bounds.left;
+      else if (item.right > bounds.right) list.scrollLeft += item.right - bounds.right;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    observer.observe(tab);
+    return () => observer.disconnect();
   }, [active?.id]);
   const {
     selectedSourceId,

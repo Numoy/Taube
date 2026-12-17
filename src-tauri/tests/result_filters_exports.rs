@@ -685,3 +685,139 @@ async fn geojson_export_streams_feature_collection_for_selected_and_all_scopes()
         json!({"id": "1", "label": "Origin"})
     );
 }
+
+#[tokio::test]
+async fn geojson_invalid_or_projected_local_rows_preserve_the_destination() {
+    let service = DatabaseService::default();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("existing.geojson");
+    std::fs::write(&path, "original").unwrap();
+    for (geometry, reason) in [
+        ("SRID=25832;POINT(500000 0)", "25832"),
+        ("0101000020110F000000000000000000000000000000000000", "3857"),
+        ("POINT(10 20)", "no known SRID"),
+        ("SRID=4326;POINT(0 100)", "Invalid geometry"),
+        ("not a spatial value", "Invalid geometry"),
+    ] {
+        let request = ResultExportRequest {
+            export_id: "geojson-offline".into(),
+            format: ExportFormat::Geojson,
+            scope: ExportScope::Loaded,
+            token: None,
+            columns: Some(vec!["geom".into()]),
+            rows: Some(vec![vec![Value::Null], vec![json!(geometry)]]),
+            geometry_column: Some(0),
+        };
+        let error = service
+            .export_result(request, &path, |_| {})
+            .await
+            .unwrap_err();
+        assert!(error.message.contains("row 2"), "{error}");
+        assert!(error.message.contains(reason), "{error}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "original");
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+}
+
+#[tokio::test]
+async fn geojson_postgis_transforms_and_streams_across_cursor_batches() {
+    let custom = std::env::var_os("TAUBE_POSTGIS_BIN");
+    let required = custom.is_some() || std::env::var_os("TAUBE_TEST_POSTGIS").is_some();
+    let binaries = custom.map_or_else(support::postgres_bin, std::path::PathBuf::from);
+    let (fixture, service) = PostgresFixture::start_with_bin(binaries).await;
+    let connection_id = service
+        .connect(fixture.config.clone())
+        .await
+        .unwrap()
+        .session_id;
+    let available = service
+        .execute(
+            "SELECT name FROM pg_catalog.pg_available_extensions WHERE name = 'postgis'".into(),
+        )
+        .await
+        .unwrap();
+    if available.statements[0].rows.is_empty() {
+        assert!(
+            !required,
+            "PostGIS is required but missing from the fixture PostgreSQL distribution."
+        );
+        eprintln!(
+            "Skipping the real PostGIS fixture. Set TAUBE_POSTGIS_BIN to a PostGIS-enabled PostgreSQL bin directory to require it."
+        );
+        return;
+    }
+    service
+        .execute(
+            "CREATE SCHEMA spatial;
+         CREATE EXTENSION postgis WITH SCHEMA spatial;
+         CREATE TABLE locations (id integer PRIMARY KEY, geom spatial.geometry(Point,25832));
+         INSERT INTO locations SELECT n, spatial.st_setsrid(spatial.st_point(500000 + n, 0), 25832)
+         FROM generate_series(0, 500) n;
+         INSERT INTO locations VALUES (501, NULL)"
+                .into(),
+        )
+        .await
+        .unwrap();
+    let transformed = service
+        .transform_postgis_geometries(
+            &connection_id,
+            vec![
+                "SRID=25832;POINT(500000 0)".into(),
+                "SRID=3857;POINT(0 0)".into(),
+            ],
+            4326,
+        )
+        .await
+        .unwrap();
+    let decoded = transformed
+        .iter()
+        .map(|value| {
+            taube_lib::extensions::postgis::ewkb_hex_to_geojson(value.as_deref().unwrap()).unwrap()
+        })
+        .collect::<Vec<_>>();
+    assert!((decoded[0]["coordinates"][0].as_f64().unwrap() - 9.0).abs() < 1e-8);
+    assert_eq!(decoded[1]["coordinates"], json!([0.0, 0.0]));
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("places.geojson");
+    for sql in [
+        "SELECT id, geom FROM locations ORDER BY id",
+        "SELECT id, spatial.st_asewkt(geom) AS geom FROM locations ORDER BY id",
+    ] {
+        let queried = service.execute(sql.into()).await.unwrap();
+        let mut export = request(
+            queried.statements[0].export_token.as_ref().unwrap(),
+            ExportFormat::Geojson,
+        );
+        export.geometry_column = Some(1);
+        let result = service.export_result(export, &path, |_| {}).await.unwrap();
+        assert_eq!(result.rows, 502);
+        let parsed: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let features = parsed["features"].as_array().unwrap();
+        assert_eq!(features.len(), 502);
+        for (index, feature) in features.iter().take(501).enumerate() {
+            assert_eq!(feature["properties"]["id"], json!(index.to_string()));
+            let coords = &feature["geometry"]["coordinates"];
+            let expected = 9.0 + index as f64 / 111_274.96;
+            assert!((coords[0].as_f64().unwrap() - expected).abs() < 1e-7);
+            assert!(coords[1].as_f64().unwrap().abs() < 1e-8);
+        }
+        assert!(features[501]["geometry"].is_null());
+    }
+    let previous = std::fs::read(&path).unwrap();
+    let broken = service
+        .execute("SELECT 'SRID=25832;POINT(bad)' AS geom".into())
+        .await
+        .unwrap();
+    let export = request(
+        broken.statements[0].export_token.as_ref().unwrap(),
+        ExportFormat::Geojson,
+    );
+    let error = service
+        .export_result(export, &path, |_| {})
+        .await
+        .unwrap_err();
+    assert!(error.code.is_some(), "{error}");
+    assert_eq!(std::fs::read(&path).unwrap(), previous);
+    service.execute("SELECT 1".into()).await.unwrap();
+}

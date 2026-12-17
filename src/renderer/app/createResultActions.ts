@@ -64,7 +64,10 @@ export function createResultActions(
   const { refreshSchema } = dataSources;
 
   function applyTransaction(status: TransactionStatus) {
-    const interrupted = transactionRef.current.state !== 'idle';
+    const interrupted =
+      databaseSession.transactionUnverified ||
+      transactionRef.current.state !== 'idle' ||
+      transactionRef.current.gridPending;
     transactionRef.current = status;
     setTransaction(status);
     if (status.connectionLost) {
@@ -103,6 +106,7 @@ export function createResultActions(
                         ...result,
                         edit: null,
                         page: null,
+                        detached: true,
                         exportToken: null,
                         exportUnavailableReason: 'This result belongs to a previous connection.',
                         readOnlyReason:
@@ -130,6 +134,20 @@ export function createResultActions(
     )
       applyTransaction(response.value);
     return response;
+  }
+
+  async function checkTransaction() {
+    if (databaseSession.busy || gridOperation.current || !databaseSession.connection) return;
+    const generation = projectGeneration.current;
+    databaseSession.set('checkingTransaction', true);
+    try {
+      const response = await syncTransaction();
+      if (generation !== projectGeneration.current) return;
+      if (!response.ok) setStatusError(formatDatabaseError(response.error));
+      else if (response.value && !response.value.connectionLost) setStatusError('');
+    } finally {
+      databaseSession.set('checkingTransaction', false);
+    }
   }
   function gridResultId(tab: Tab, index: number) {
     const id = tab.resultIds?.[index] ?? tab.result?.statements[index]?.edit?.resultId;
@@ -456,6 +474,7 @@ export function createResultActions(
                               ...value,
                               edit: null,
                               page: null,
+                              detached: true,
                               exportToken: null,
                               exportUnavailableReason:
                                 'This result belongs to a previous connection.',
@@ -600,6 +619,7 @@ export function createResultActions(
   }
   return {
     applyTransaction,
+    checkTransaction,
     syncTransaction,
     gridResultId,
     gridResultIds,

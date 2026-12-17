@@ -237,12 +237,16 @@ test('Output selection and pinned recipe order survive restart without restoring
   expect((await gridSnapshot(page)).executions).toEqual([]);
 });
 
-test('disconnected restore keeps its exact placeholder identity while lease admission waits for React to render', async ({
-  page,
-}) => {
+async function holdPinnedRestore(page: Page, withExistingResult = false) {
   await openEditableGrid(page);
   await pin(page);
-  await restart(page, 1);
+  if (withExistingResult) {
+    await runSql(page, sqlFor(2));
+    await pin(page, 1);
+    await restart(page, 2);
+    await resultTabs(page).nth(1).click();
+    await expect(gridCell(page, 0, 0)).toHaveText('2');
+  } else await restart(page, 1);
   await page.evaluate(() => {
     const host = window as unknown as {
       __TAURI_INTERNALS__: {
@@ -263,7 +267,11 @@ test('disconnected restore keeps its exact placeholder identity while lease admi
     };
   });
   await resultTabs(page).first().click();
-  await expect(page.getByText('Running your query…', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(withExistingResult ? 'Running your query…' : 'Updating session…', {
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect
     .poll(() =>
       page.evaluate(
@@ -272,6 +280,15 @@ test('disconnected restore keeps its exact placeholder identity while lease admi
       ),
     )
     .toBe('function');
+}
+
+test('disconnected restore keeps its exact placeholder identity while lease admission waits for React to render', async ({
+  page,
+}) => {
+  await holdPinnedRestore(page);
+  await expect(
+    page.getByRole('group', { name: 'Query activity' }).getByRole('button', { name: 'Cancel' }),
+  ).toBeDisabled();
   await page.evaluate(() =>
     (window as unknown as { __releasePinnedLease: () => void }).__releasePinnedLease(),
   );
@@ -279,6 +296,26 @@ test('disconnected restore keeps its exact placeholder identity while lease admi
   await expect(resultTabs(page).first()).toBeFocused();
   expect((await gridSnapshot(page)).restores).toHaveLength(1);
   expect((await gridSnapshot(page)).executions).toEqual([]);
+});
+
+test('stopping a pinned result before its leases settle prevents the restore and keeps the recipe', async ({
+  page,
+}) => {
+  await holdPinnedRestore(page, true);
+  const activity = page.getByRole('group', { name: 'Query activity' });
+  await expect(activity).toContainText('Preparing query');
+  await expect(activity.getByRole('button', { name: 'Independent console' })).toHaveCount(0);
+  await activity.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Canceled before sending SQL');
+  await page.evaluate(() =>
+    (window as unknown as { __releasePinnedLease: () => void }).__releasePinnedLease(),
+  );
+  await expect(page.locator('.pinned-result-placeholder')).toContainText('Canceled before loading');
+  expect((await gridSnapshot(page)).restores.map((entry) => entry.sql)).toEqual([sqlFor(2)]);
+  expect((await gridSnapshot(page)).canceled).toBe(0);
+  await page.getByRole('button', { name: 'Load Result', exact: true }).click();
+  await expect(gridCell(page, 0, 1)).toHaveText('Ada Lovelace');
+  expect((await gridSnapshot(page)).restores).toHaveLength(2);
 });
 
 test('unpinning the selected result omits its recipe and does not persist an invalid selected reference', async ({

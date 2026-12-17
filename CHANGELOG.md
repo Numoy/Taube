@@ -2,6 +2,19 @@
 
 Notable changes for each Taube release. The signed update feed reads the per-version notes under [docs/releases](docs/releases).
 
+## 1.2.0
+
+- See which tab is using a shared session, how long it has been busy, and open an independent console without interrupting it.
+- Stop queued SQL before it is sent, retry cancellation, or explicitly disconnect a stalled session after cancellation. Check uncertain transaction state without repeating the query.
+- Search full SQL in project history and reopen a match for review. Keep the active tab visible when resizing the window.
+- Keep keyboard and clipboard actions away from hidden grid cells in Map and Neighbors, and limit offline grid drawing at extreme zoom levels.
+- Import version 1 BirdSQL project exports with a preview and fresh project identities.
+- Reproject complete PostGIS pages, validate GeoJSON exports, and transform known spatial projections when streaming through PostGIS. Explore multiple layers, style by column, filter with a box and draw shapes to copy as WKT or EWKT.
+- Inspect pgvector embeddings, rank neighbors on the current page and prepare nearest-neighbor queries in Explorer.
+- Compare visible table rows by key across databases or schemas using separate read-only snapshots.
+- Give SQL chat clearer guidance about historical comparisons and matching event ownership from catalog keys.
+- Update the build and lint dependency `semver` to 7.8.6.
+
 ## 1.1.0
 
 Adds a declarative PostgreSQL extension plugin architecture (`src/renderer/extensions`, `src-tauri/src/extensions`) with an Extensions preferences tab and Explorer plugin badges.

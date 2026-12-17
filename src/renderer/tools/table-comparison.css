@@ -1,0 +1,55 @@
+.row-comparison-controls,
+.row-comparison-pages {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  padding: 0;
+  border: none;
+  min-width: 0;
+  margin: 0;
+}
+.row-comparison-pages {
+  align-items: center;
+  margin-top: 12px;
+}
+.row-comparison-controls label {
+  flex: 1;
+}
+.row-difference {
+  border-bottom: 1px solid var(--border-soft);
+  overflow-wrap: anywhere;
+}
+.row-difference summary {
+  padding: 10px 6px;
+  cursor: pointer;
+}
+.row-difference summary:hover {
+  background: var(--selection);
+}
+.row-difference strong {
+  display: inline-block;
+  min-width: 104px;
+  color: var(--strong);
+}
+.row-difference table {
+  table-layout: fixed;
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+}
+.row-difference th,
+.row-difference td {
+  padding: 7px;
+  vertical-align: top;
+  border: 1px solid var(--border-soft);
+}
+.row-difference th:first-child {
+  width: 24%;
+}
+.row-difference em {
+  color: var(--muted);
+}
+.row-difference code {
+  white-space: pre-wrap;
+}

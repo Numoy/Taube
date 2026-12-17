@@ -330,3 +330,33 @@ async fn disconnected_requests_reject_schema_tables_and_run_with_mode_delegates(
     assert_eq!(reply.text, "Returns literal 1.");
     assert!(!reply.validated);
 }
+
+#[test]
+fn latest_pair_guidance_respects_word_boundaries_and_short_follow_ups() {
+    let user = |content: &str| ChatMessage {
+        role: MessageRole::User,
+        content: content.to_owned(),
+    };
+    for text in [
+        "last 24 hours",
+        "last 2 days",
+        "latest 20 events",
+        "last two months",
+    ] {
+        let request = conversation(vec![user(text)]);
+        assert!(!comparison::guidance(&request).contains("newest = 1"));
+    }
+    let request = conversation(vec![
+        user("Compare the latest two observations for an improvement of 10."),
+        user("Do that."),
+    ]);
+    let guidance = comparison::guidance(&request);
+    assert!(guidance.contains("newest = 1") && guidance.contains("earlier - later"));
+    let revised = conversation(vec![
+        user("Show improvements. Lower is better."),
+        user("Correction, higher numeric ranks are better."),
+        user("Raise the threshold to 11."),
+    ]);
+    let guidance = comparison::guidance(&revised);
+    assert!(guidance.contains("later - earlier") && !guidance.contains("earlier - later"));
+}

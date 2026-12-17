@@ -26,6 +26,7 @@ const deferred = <T>() => {
 };
 const setup = (id = 'owner') => {
   const api = {
+    cancel: vi.fn().mockResolvedValue({ ok: true, value: true }),
     execute: vi.fn().mockResolvedValue({ ok: true, value: result }),
     openTable: vi.fn().mockResolvedValue({ ok: true, value: result }),
     manageGridResults: vi.fn().mockResolvedValue({ ok: true }),
@@ -134,6 +135,21 @@ describe('preparing a captured query target', () => {
     expect(setSearchPath).not.toHaveBeenCalled();
   });
 
+  it('reapplies the original search path after a partially failed schema change', async () => {
+    const { session, setSearchPath } = connected();
+    setSearchPath.mockResolvedValueOnce({
+      ok: false,
+      error: { message: 'Control connection failed' },
+    });
+    expect(await session.prepareQueryTarget('source', nextSchema, false)).toMatchObject({
+      ok: false,
+    });
+    expect(await session.prepareQueryTarget('source', config, false)).toMatchObject({ ok: true });
+    expect(setSearchPath).toHaveBeenLastCalledWith('public');
+    await session.prepareQueryTarget('source', config, false);
+    expect(setSearchPath).toHaveBeenCalledTimes(2);
+  });
+
   it('preserves native schema errors and discards late replies from a replaced connection', async () => {
     const { session, setSearchPath } = connected();
     const failure = { ok: false as const, error: { code: '3F000', message: 'schema missing' } };
@@ -151,6 +167,165 @@ describe('preparing a captured query target', () => {
 });
 
 describe('session-owned queries', () => {
+  it('distinguishes preparation, running time, and an idle session', async () => {
+    const { session, request, api } = setup();
+    session.set('preparing', {
+      tabId: request.tabId,
+      startedAt: Date.now(),
+      stop: new AbortController(),
+    });
+    expect(session.busy).toBe(true);
+    expect(session.runningSince).toBeNull();
+    session.set('preparing', null);
+    expect(session.busy).toBe(false);
+    expect(await session.cancelQuery()).toEqual({ ok: true, value: false });
+    expect(api.cancel).not.toHaveBeenCalled();
+    session.set('running', request.tabId);
+    const since = session.runningSince;
+    expect(since).toBeTypeOf('number');
+    session.set('running', request.tabId);
+    expect(session.runningSince).toBe(since);
+    await session.cancelQuery();
+    expect(api.cancel).toHaveBeenCalledOnce();
+    session.set('running', null);
+    expect(session.runningSince).toBeNull();
+  });
+
+  it('stops during result retention without sending SQL or canceling another operation', async () => {
+    const { session, request, api } = setup();
+    const held = deferred<Reply<void>>();
+    api.manageGridResults.mockReturnValueOnce(held.promise);
+    const pending = session.query({ ...request, sql: 'DELETE FROM users' });
+    await vi.waitFor(() => expect(api.manageGridResults).toHaveBeenCalledOnce());
+    const since = session.runningSince;
+    expect(since).toBeTypeOf('number');
+    expect(await session.cancelQuery()).toEqual({ ok: true, value: true });
+    expect(session.cancelRequested).toBe(true);
+    expect(session.runningSince).toBe(since);
+    held.resolve({ ok: true, value: undefined });
+    await pending;
+    expect(api.execute).not.toHaveBeenCalled();
+    expect(api.cancel).not.toHaveBeenCalled();
+    expect(request.onResult).toHaveBeenCalledExactlyOnceWith({
+      ok: false,
+      error: { message: expect.stringContaining('before SQL was sent') },
+    });
+    expect(session.busy).toBe(false);
+    expect(session.cancelRequested).toBe(false);
+    expect(session.runningSince).toBeNull();
+    await session.query(request);
+    expect(api.execute).toHaveBeenCalledExactlyOnceWith('SELECT 1', expect.any(String));
+  });
+
+  it('waits for the cancel reply before probing status and keeps a completed write authoritative', async () => {
+    const { session, request, api } = setup();
+    const held = deferred<Reply<QueryResult>>();
+    const cancel = deferred<Reply<boolean>>();
+    api.execute.mockReturnValueOnce(held.promise);
+    api.cancel.mockReturnValueOnce(cancel.promise);
+    const pending = session.query({ ...request, sql: 'UPDATE users SET active = true' });
+    await vi.waitFor(() => expect(api.execute).toHaveBeenCalledOnce());
+    const stopping = session.cancelQuery();
+    const second = session.cancelQuery();
+    expect(api.cancel).toHaveBeenCalledOnce();
+    expect(session.cancelRequested).toBe(true);
+    held.resolve({ ok: true, value: result });
+    await vi.waitFor(() =>
+      expect(request.onResult).toHaveBeenCalledWith({ ok: true, value: result }),
+    );
+    expect(session.busy).toBe(true);
+    expect(api.transactionStatus).not.toHaveBeenCalled();
+    cancel.resolve({ ok: true, value: true });
+    await Promise.all([stopping, second, pending]);
+    expect(request.onSettled).toHaveBeenCalledExactlyOnceWith({ ok: true, value: idle });
+    expect(api.execute).toHaveBeenCalledOnce();
+    expect(session.busy).toBe(false);
+  });
+
+  it('allows retrying a failed cancellation without releasing the running query', async () => {
+    const { session, request, api } = setup();
+    const held = deferred<Reply<QueryResult>>();
+    api.execute.mockReturnValueOnce(held.promise);
+    api.cancel
+      .mockResolvedValueOnce({ ok: true, value: false })
+      .mockRejectedValueOnce(new Error('offline'));
+    const pending = session.query(request);
+    await vi.waitFor(() => expect(api.execute).toHaveBeenCalledOnce());
+    expect(await session.cancelQuery()).toEqual({ ok: true, value: false });
+    expect(session.cancelRequested).toBe(false);
+    expect(await session.cancelQuery()).toMatchObject({ ok: false });
+    expect(session.cancelRequested).toBe(false);
+    expect(await session.cancelQuery()).toEqual({ ok: true, value: true });
+    expect(session.cancelRequested).toBe(false);
+    expect(session.busy).toBe(true);
+    const canceled = { ok: false as const, error: { message: 'Canceled', code: '57014' } };
+    held.resolve(canceled);
+    await pending;
+    expect(request.onResult).toHaveBeenCalledExactlyOnceWith(canceled);
+    expect(session.busy).toBe(false);
+    expect(api.execute).toHaveBeenCalledOnce();
+  });
+
+  it('lets the user repeat Stop if a successful cancellation signal did not finish the query', async () => {
+    const { session, request, api } = setup();
+    const held = deferred<Reply<QueryResult>>();
+    api.execute.mockReturnValueOnce(held.promise);
+    const pending = session.query(request);
+    await vi.waitFor(() => expect(api.execute).toHaveBeenCalledOnce());
+    await session.cancelQuery();
+    expect(api.cancel).toHaveBeenCalledOnce();
+    expect(session.cancelRequested).toBe(false);
+    expect(session.busy).toBe(true);
+    await session.cancelQuery();
+    expect(api.cancel).toHaveBeenCalledTimes(2);
+    held.resolve({ ok: true, value: result });
+    await pending;
+    expect(api.execute).toHaveBeenCalledOnce();
+  });
+
+  it('scopes disconnect to a stopped query and never carries its confirmation to the next query', async () => {
+    const { session, request, api } = setup();
+    const held = deferred<Reply<QueryResult>>();
+    api.execute.mockReturnValueOnce(held.promise);
+    const pending = session.query(request);
+    await vi.waitFor(() => expect(api.execute).toHaveBeenCalledOnce());
+    const id = api.execute.mock.calls[0][1] as string;
+    expect(await session.cancelQuery(id)).toEqual({ ok: true, value: false });
+    expect(api.cancel).not.toHaveBeenCalled();
+    await session.cancelQuery();
+    expect(api.cancel).toHaveBeenCalledExactlyOnceWith(id, false);
+    expect(session.stalledQuery?.id).toBe(id);
+    await session.cancelQuery(id);
+    expect(api.cancel).toHaveBeenLastCalledWith(id, true);
+    expect(session.busy).toBe(true);
+    held.resolve({ ok: false, error: { message: 'Disconnected' } });
+    await pending;
+    expect(session.busy).toBe(false);
+    expect(session.stalledQuery).toBeNull();
+    const second = deferred<Reply<QueryResult>>();
+    api.execute.mockReturnValueOnce(second.promise);
+    const next = session.query(request);
+    await vi.waitFor(() => expect(api.execute).toHaveBeenCalledTimes(2));
+    expect(api.execute.mock.calls[1][1]).not.toBe(id);
+    expect(await session.cancelQuery(id)).toEqual({ ok: true, value: false });
+    expect(api.cancel).toHaveBeenCalledTimes(2);
+    second.resolve({ ok: true, value: result });
+    await next;
+  });
+
+  it('does not send a cancellation to the backend while checking transaction status', async () => {
+    const { session, request, api } = setup();
+    const held = deferred<Reply<TransactionStatus>>();
+    api.transactionStatus.mockReturnValueOnce(held.promise);
+    const pending = session.query(request);
+    await vi.waitFor(() => expect(api.transactionStatus).toHaveBeenCalledOnce());
+    expect(await session.cancelQuery()).toMatchObject({ ok: false });
+    expect(api.cancel).not.toHaveBeenCalled();
+    held.resolve({ ok: true, value: idle });
+    await pending;
+    expect(session.busy).toBe(false);
+  });
+
   it('allows different sessions to execute concurrently and settle in either order', async () => {
     const first = setup('first');
     const second = setup('second');
@@ -158,7 +333,7 @@ describe('session-owned queries', () => {
     first.api.execute.mockReturnValue(held.promise);
     const pending = first.session.query(first.request);
     await second.session.query(second.request);
-    expect(first.api.execute).toHaveBeenCalledExactlyOnceWith('SELECT 1');
+    expect(first.api.execute).toHaveBeenCalledExactlyOnceWith('SELECT 1', expect.any(String));
     expect(first.session.running).toBe('first-tab');
     expect(second.session.running).toBeNull();
     expect(second.request.onResult).toHaveBeenCalledWith({ ok: true, value: result });
@@ -221,7 +396,7 @@ describe('session-owned queries', () => {
     api.execute.mockResolvedValue({ ok: false, error });
     request.sql = 'UPDATE users SET active = true';
     await session.query(request);
-    expect(api.execute).toHaveBeenCalledExactlyOnceWith(request.sql);
+    expect(api.execute).toHaveBeenCalledExactlyOnceWith(request.sql, expect.any(String));
     expect(request.onResult).toHaveBeenCalledWith({ ok: false, error });
     expect(request.onSettled).toHaveBeenCalledWith({ ok: true, value: idle });
   });
@@ -308,6 +483,41 @@ const related = {
 };
 
 describe('session-owned initial pages', () => {
+  it('keeps the first page without requesting a resize after Stop', async () => {
+    const { api, request, session } = pageSetup();
+    const held = deferred<Reply<QueryResult>>();
+    api.execute.mockReturnValueOnce(held.promise);
+    api.cancel.mockResolvedValueOnce({ ok: true, value: false });
+    const pending = session.query({ ...request, initialPageSize: 500 });
+    await vi.waitFor(() => expect(api.execute).toHaveBeenCalledOnce());
+    await session.cancelQuery();
+    const first = { ok: true as const, value: pagedResult() };
+    held.resolve(first);
+    await pending;
+    expect(api.gridPage).not.toHaveBeenCalled();
+    expect(request.onResult).toHaveBeenCalledExactlyOnceWith(first);
+    expect(session.cancelRequested).toBe(false);
+  });
+
+  it('never publishes unfiltered related rows when Stop prevents the filter request', async () => {
+    const { api, request, session } = pageSetup();
+    const held = deferred<Reply<QueryResult>>();
+    api.openTable.mockReturnValueOnce(held.promise);
+    request.table = { schema: 'public', name: 'customers', related };
+    const pending = session.query(request);
+    await vi.waitFor(() => expect(api.openTable).toHaveBeenCalledOnce());
+    await session.cancelQuery();
+    held.resolve({ ok: true, value: pagedResult() });
+    await pending;
+    expect(api.gridPage).not.toHaveBeenCalled();
+    expect(request.onResult).toHaveBeenCalledExactlyOnceWith({
+      ok: false,
+      error: { message: expect.stringContaining('canceled') },
+    });
+    expect(api.manageGridResults).toHaveBeenLastCalledWith([], ['result-id']);
+    expect(session.busy).toBe(false);
+  });
+
   it('applies relationship keys through native filter parameters before publishing any rows', async () => {
     const { api, request, session } = pageSetup();
     request.table = { schema: 'public', name: 'customers', related };
@@ -337,7 +547,7 @@ describe('session-owned initial pages', () => {
     session.transaction = { state: 'transaction', gridPending: false };
     await session.query(request);
     expect(api.gridPage).not.toHaveBeenCalled();
-    expect(api.execute).toHaveBeenCalledExactlyOnceWith('SELECT 1');
+    expect(api.execute).toHaveBeenCalledExactlyOnceWith('SELECT 1', expect.any(String));
     session.transaction = idle;
     await session.query(request);
     expect(api.gridPage).toHaveBeenCalledExactlyOnceWith('page-token', 0, 1000, [], undefined);

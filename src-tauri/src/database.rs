@@ -1,4 +1,4 @@
-use crate::grid::{self, GridCache};
+use crate::grid::GridCache;
 use crate::ssh::SshSession;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -58,10 +58,16 @@ struct Connected {
     _ssh: Option<Arc<SshSession>>,
 }
 
+struct QueryCancellation {
+    id: String,
+    attempted: bool,
+}
+
 #[derive(Default)]
 struct ServiceState {
     connection: Option<Connected>,
     querying: bool,
+    query_cancellation: Option<QueryCancellation>,
     refreshing: bool,
     transitioning: bool,
     canceling: bool,
@@ -108,6 +114,7 @@ impl Drop for OperationGuard {
             match self.operation {
                 Operation::Query | Operation::Transaction => {
                     state.querying = false;
+                    state.query_cancellation = None;
                     state.result_export = None;
                 }
                 Operation::Refresh => state.refreshing = false,
@@ -208,6 +215,23 @@ impl DatabaseService {
     }
 
     fn begin(&self, operation: Operation) -> Result<(OperationGuard, Option<Connected>), AppError> {
+        self.begin_with_cancel_id(operation, None)
+    }
+
+    fn begin_with_cancel_id(
+        &self,
+        operation: Operation,
+        cancel_id: Option<String>,
+    ) -> Result<(OperationGuard, Option<Connected>), AppError> {
+        if cancel_id.as_deref().is_some_and(|id| {
+            id.is_empty()
+                || id.len() > 128
+                || !id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        }) {
+            return Err(AppError::message("Invalid query cancellation ID."));
+        }
         let mut state = self.lock()?;
         Self::idle(&state)?;
         let connection = match operation {
@@ -215,7 +239,14 @@ impl DatabaseService {
             _ => Some(Self::connected(&state)?),
         };
         match operation {
-            Operation::Query | Operation::Transaction => state.querying = true,
+            Operation::Query => {
+                state.querying = true;
+                state.query_cancellation = cancel_id.map(|id| QueryCancellation {
+                    id,
+                    attempted: false,
+                });
+            }
+            Operation::Transaction => state.querying = true,
             Operation::Refresh => state.refreshing = true,
             Operation::Transition => state.transitioning = true,
             Operation::Cancel => state.canceling = true,
@@ -319,7 +350,8 @@ impl DatabaseService {
     }
 
     async fn reconcile_idle(&self, connection: &Connected) {
-        if grid::transaction_state(&connection.control.client, connection.backend_pid)
+        if connection
+            .transaction_state()
             .await
             .is_ok_and(|state| state == "idle")
             && let Ok(mut state) = self.lock()
@@ -330,15 +362,49 @@ impl DatabaseService {
     }
 
     pub async fn cancel(&self) -> Result<bool, AppError> {
-        if let Some(export) = self.lock()?.result_export.as_ref() {
-            export.cancel();
-            return Ok(true);
-        }
+        self.cancel_query(None, false).await
+    }
+
+    pub async fn cancel_query(
+        &self,
+        cancel_id: Option<&str>,
+        disconnect: bool,
+    ) -> Result<bool, AppError> {
         let (connection, _operation) = {
             let mut state = self.lock()?;
-            let connection = Self::connected(&state)?;
-            if !state.querying || state.canceling {
+            if let Some(id) = cancel_id {
+                let Some(query) = state.query_cancellation.as_ref() else {
+                    return Ok(false);
+                };
+                if query.id != id || state.canceling {
+                    return Ok(false);
+                }
+                if disconnect {
+                    if !query.attempted {
+                        return Ok(false);
+                    }
+                    let Some(connection) = &state.connection else {
+                        return Ok(false);
+                    };
+                    if let Ok(mut failure) = connection.query.failure.lock() {
+                        *failure = Some(AppError::message(
+                            "Disconnected during query execution. Verify the outcome before running SQL again.",
+                        ));
+                    }
+                    connection.query.driver.abort();
+                    connection.control.driver.abort();
+                    state.query_cancellation = None;
+                    return Ok(true);
+                }
+            } else if disconnect {
                 return Ok(false);
+            } else if let Some(export) = &state.result_export {
+                export.cancel();
+                return Ok(true);
+            }
+            let connection = Self::connected(&state);
+            if !state.querying || state.canceling {
+                return connection.map(|_| false);
             }
             state.canceling = true;
             (
@@ -349,16 +415,27 @@ impl DatabaseService {
                 },
             )
         };
-        let rows = timeout(
-            METADATA_TIMEOUT,
-            connection
-                .control
-                .client
-                .query("SELECT pg_cancel_backend($1)", &[&connection.backend_pid]),
-        )
-        .await
-        .map_err(|_| AppError::message("Canceling the query timed out."))??;
-        Ok(rows.first().map(|row| row.get(0)).unwrap_or(false))
+        let result = async {
+            let connection = connection?;
+            let rows = timeout(
+                METADATA_TIMEOUT,
+                connection.control.client.query(
+                    "SELECT pg_catalog.pg_cancel_backend($1)",
+                    &[&connection.backend_pid],
+                ),
+            )
+            .await
+            .map_err(|_| AppError::message("Canceling the query timed out."))??;
+            Ok(rows.first().map(|row| row.get(0)).unwrap_or(false))
+        }
+        .await;
+        if let Some(id) = cancel_id
+            && let Some(query) = self.lock()?.query_cancellation.as_mut()
+            && query.id == id
+        {
+            query.attempted = true;
+        }
+        result
     }
 }
 

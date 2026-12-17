@@ -3,12 +3,16 @@ import type { AppError } from '../../shared/types';
 import { OutputIcon, RunIcon } from '../components/DatabaseIcons';
 import type { WorkspaceTab } from '../app/workspaceTab';
 
-export function QueryRunning() {
+export function QueryRunning({ settling }: { settling: boolean }) {
   return (
     <div className="results-empty running-state">
       <LoaderCircle size={24} className="spin" />
-      <h3>Running your query…</h3>
-      <p>You can cancel it from the editor toolbar.</p>
+      <h3>{settling ? 'Updating session…' : 'Running your query…'}</h3>
+      <p>
+        {settling
+          ? 'Waiting for transaction and result details.'
+          : 'You can cancel from the editor.'}
+      </p>
     </div>
   );
 }
@@ -32,12 +36,13 @@ interface Props {
   tab: WorkspaceTab;
   selected: boolean;
   running: boolean;
+  settling: boolean;
   busy: boolean;
   onRun(): void;
   onAddSource(): void;
 }
 
-export function QueryOutput({ tab, selected, running, busy, onRun, onAddSource }: Props) {
+export function QueryOutput({ tab, selected, running, settling, busy, onRun, onAddSource }: Props) {
   const result = tab.result;
   return (
     <div
@@ -49,7 +54,7 @@ export function QueryOutput({ tab, selected, running, busy, onRun, onAddSource }
     >
       <div role="log" aria-label="Query output log">
         {tab.resultSql && <pre className="output-sql">{tab.resultSql}</pre>}
-        {running && selected && <QueryRunning />}
+        {running && selected && <QueryRunning settling={settling} />}
         {tab.error && selected && <QueryError error={tab.error} output />}
         {!running &&
           !tab.error &&

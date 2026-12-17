@@ -1,0 +1,9 @@
+Taube 1.2.0
+
+See which query is using a shared session and how long it has been running. Jump to its tab, open an independent console, or cancel the query. If it stays stuck after cancellation, you can disconnect that session. Check the outcome of any write before retrying.
+
+Search the full SQL in project history and reopen a match for review. Import BirdSQL projects with a preview while keeping the original files intact.
+
+Explore PostGIS results with multiple map layers, color by column, box selection and drawing tools. Reprojection now covers the full page, and GeoJSON export handles projected coordinates and empty values more reliably.
+
+Inspect pgvector embeddings, rank neighbors on the current page and prepare nearest-neighbor SQL. Compare table rows by key across databases or schemas using separate read-only snapshots.

@@ -215,6 +215,34 @@ describe('PostGIS codec', () => {
     );
   });
 
+  it('only copies known WGS84 positions as GeoJSON and preserves elevation without treating a measure as altitude', () => {
+    for (const input of [
+      'SRID=3857;POINT(8 48)',
+      'POINT(11 49)',
+      'SRID=4326;POINT(181 40)',
+      'SRID=4326;POINT(0 -91)',
+      'SRID=4326;POINT EMPTY',
+      '{"type":"Point","coordinates":[10,45],"srid":3857}',
+      '{"type":"Feature","crs":"legacy","geometry":{"type":"Point","coordinates":[1,2]}}',
+      '{"type":"Point","coordinates":[2000000,2000000]}',
+    ])
+      expect(formatPostgisCopy(input, 'geojson')).toBeNull();
+    expect(JSON.parse(formatPostgisCopy('POINT(11 49)', 'geojson', 4326)!)).toMatchObject({
+      coordinates: [11, 49],
+    });
+    expect(JSON.parse(formatPostgisCopy('SRID=4326;POINT M (1 2 4)', 'geojson')!)).toMatchObject({
+      coordinates: [1, 2],
+    });
+    expect(JSON.parse(formatPostgisCopy('SRID=4326;POINT ZM (1 2 4 5)', 'geojson')!)).toMatchObject(
+      { coordinates: [1, 2, 4] },
+    );
+    const geojson = '{"type":"Point","coordinates":[11,49]}';
+    const projected = col('geometry(Point,3857)');
+    expect(validatePostgisValue(geojson, projected)).toContain('Transform');
+    expect(normalizePostgisInput(geojson, projected)).toBe(geojson);
+    expect(formatPostgisCopy(geojson, 'ewkt')).toBe('SRID=4326;POINT(11 49)');
+  });
+
   it('validates and normalizes spatial cell inputs against column constraints', () => {
     const pointCol = col('geometry(Point,4326)');
     expect(validatePostgisValue('POINT(-122.4 37.7)', pointCol)).toBeNull();

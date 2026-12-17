@@ -23,6 +23,7 @@
     "allow-set-search-path",
     "allow-get-object-definition",
     "allow-schema-structure",
+    "allow-table-comparison-rows",
     "allow-server-activity",
     "allow-signal-server-backend",
     "allow-get-object-usages",
