@@ -157,6 +157,7 @@ test('canceling a delayed independent grid submission targets its owning session
   await expect(cancel).toBeEnabled();
   await cancel.click();
   await expect(cancel).toHaveCount(0);
+  await expect(page.getByText(/Cancellation was not confirmed/)).toHaveCount(0);
   await expect
     .poll(async () =>
       (await calls(page))

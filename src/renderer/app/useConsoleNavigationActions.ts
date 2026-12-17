@@ -1,7 +1,7 @@
 import type { ExecutionRequest } from './useQueryActions';
 import { consoleSessionKey } from './consoleSessions';
 import { relatedQuerySql, type RelatedRecordRequest } from '../grid/relatedRecords';
-import type { ConnectionConfig, StatementResult, TableInfo } from '../../shared/types';
+import type { ConnectionConfig, Reply, StatementResult, TableInfo } from '../../shared/types';
 import { sessionApi } from '../api';
 import { quoteIdentifier } from '../editor/completion';
 import type { WorkbenchState } from './useWorkbenchState';
@@ -49,7 +49,7 @@ export function useConsoleNavigationActions(
   const { gridOperation, gridOperationOwner } = workspace.results;
   const { projectGeneration } = workspace.projects;
   const { layout } = workspace.layout;
-  const { setStatusError } = workspace.dialogs;
+  const { setCancelNotice, setStatusError } = workspace.dialogs;
   const { addTab } = projectScope;
   const { pendingCatalogRequest, retryCatalog, navigationOrigin, rememberNavigation } =
     projectScope.navigation;
@@ -178,26 +178,35 @@ export function useConsoleNavigationActions(
     return tab.id;
   }
 
+  function reportCancellation(owner: object, response: Reply<boolean>) {
+    if (response.ok && response.value) {
+      setCancelNotice((previous) => (previous?.owner === owner ? null : previous));
+      return;
+    }
+    const message = response.ok
+      ? 'Cancellation was not confirmed. Wait for the result or try stopping again.'
+      : response.error.message;
+    setCancelNotice({ owner, message });
+  }
+
   async function cancelGrid() {
     const generation = projectGeneration.current;
     const gridOwner = gridOperationOwner.current;
     if (gridOwner === null) return;
-    const response = await sessionApi(gridOwner || null).cancel();
+    const response = await sessionApi(gridOwner.sessionId || null).cancel();
     if (generation !== projectGeneration.current || gridOperationOwner.current !== gridOwner)
       return;
-    if (!response.ok) setStatusError(response.error.message);
-    else if (!response.value)
-      setStatusError('Cancellation was not confirmed. Wait for the result or try stopping again.');
+    reportCancellation(gridOwner, response);
   }
 
   async function cancel(disconnectId?: string) {
     const generation = projectGeneration.current;
-    if (!running || databaseSession.running !== running) return;
+    const owner = databaseSession.runningActivity;
+    if (!owner || !running || databaseSession.running !== running) return;
     const response = await databaseSession.cancelQuery(disconnectId);
-    if (generation !== projectGeneration.current || databaseSession.running !== running) return;
-    if (!response.ok) setStatusError(response.error.message);
-    else if (!response.value)
-      setStatusError('Cancellation was not confirmed. Wait for the result or try stopping again.');
+    if (generation !== projectGeneration.current || databaseSession.runningActivity !== owner)
+      return;
+    reportCancellation(owner, response);
   }
 
   async function navigateRelated(

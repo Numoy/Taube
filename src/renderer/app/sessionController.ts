@@ -60,7 +60,7 @@ export class SessionController {
   } | null = null;
   private operation: QueryOperation | null = null;
   private searchPathUnverified = false;
-  private startedAt: number | null = null;
+  runningActivity: { startedAt: number } | null = null;
   running: string | null = null;
   connecting = false;
   refreshing = false;
@@ -86,7 +86,7 @@ export class SessionController {
   }
 
   get runningSince() {
-    return this.startedAt;
+    return this.runningActivity?.startedAt ?? null;
   }
 
   get settling() {
@@ -174,7 +174,8 @@ export class SessionController {
       typeof value === 'function'
         ? (value as (previous: SessionController[K]) => SessionController[K])(this[field])
         : value;
-    if (field === 'running' && next !== this.running) this.startedAt = next ? Date.now() : null;
+    if (field === 'running' && next !== this.running)
+      this.runningActivity = next ? { startedAt: Date.now() } : null;
     Object.assign(this, { [field]: next });
     if (field === 'profileId') this.profileIdRef.current = this.profileId;
     if (field === 'transaction') {

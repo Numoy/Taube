@@ -106,6 +106,7 @@ export function useWorkbenchState() {
     databaseSessions.current.get(consoleSessionKey(tab))?.running === tab.id;
   const projectGeneration = useRef(0);
   const [statusError, setStatusError] = useState('');
+  const [cancelNotice, setCancelNotice] = useState<{ owner: object; message: string } | null>(null);
   const sourcesState = useWorkbenchSourcesState({ projectGeneration, setStatusError });
   const { schemaCache, profiles } = sourcesState;
   const { preferences, preferencesError, updatePreferences, resetPreferences } = usePreferences();
@@ -180,7 +181,7 @@ export function useWorkbenchState() {
     });
   }, [activity]);
   const gridOperation = useRef(false);
-  const gridOperationOwner = useRef<string | null>(null);
+  const gridOperationOwner = useRef<{ sessionId: string } | null>(null);
   const lastContentFocus = useRef<{ element: HTMLElement; fallback: HTMLElement | null } | null>(
     null,
   );
@@ -604,7 +605,13 @@ export function useWorkbenchState() {
       setGettingStartedOpen,
       diagnosticsOpen,
       setDiagnosticsOpen,
-      statusError,
+      statusError:
+        cancelNotice &&
+        (cancelNotice.owner === databaseSession.runningActivity ||
+          cancelNotice.owner === gridOperationOwner.current)
+          ? cancelNotice.message
+          : statusError,
+      setCancelNotice,
       setStatusError,
       help,
       setHelp,

@@ -155,7 +155,7 @@ export function createPinnedResultActions(
         ),
       );
     gridOperation.current = true;
-    gridOperationOwner.current = databaseSessionId;
+    gridOperationOwner.current = { sessionId: databaseSessionId };
     const stop = new AbortController();
     databaseSession.set('preparing', { tabId, startedAt: Date.now(), stop });
     setRunning(tabId);

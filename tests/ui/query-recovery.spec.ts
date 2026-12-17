@@ -49,6 +49,48 @@ test('a shared console identifies the running tab and an independent one stays u
     .toEqual(['SELECT pg_sleep(30)', 'SELECT 42', 'SELECT 43']);
 });
 
+test('a cancel failure stays with its query and disappears when SQL finishes on its own', async ({
+  page,
+}) => {
+  await connect(page);
+  await page.evaluate(() => {
+    const host = window as unknown as {
+      __TAURI_INTERNALS__: {
+        invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+      };
+      finishQuery(): void;
+    };
+    const original = host.__TAURI_INTERNALS__.invoke;
+    host.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command === 'cancel_query') throw { message: 'The cancel request timed out.' };
+      const result = await original(command, args);
+      if (command === 'execute_query' && args?.sql === 'SELECT 17')
+        await new Promise<void>((resolve) => {
+          host.finishQuery = resolve;
+        });
+      return result;
+    };
+  });
+  await editorText(page, 'SELECT 17');
+  await run(page).click();
+  await expect(activity(page)).toContainText('Running query');
+  await activity(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+  const notice = page.getByText('The cancel request timed out.', { exact: true });
+  await expect(notice).toBeVisible();
+  await activity(page).getByRole('button', { name: 'Independent console' }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(run(page)).toBeEnabled();
+  await page.getByRole('tab', { name: 'Query 1.sql', exact: true }).click();
+  await expect(notice).toBeVisible();
+  await page.evaluate(() => (window as unknown as { finishQuery(): void }).finishQuery());
+  await expect(run(page)).toBeEnabled();
+  await expect(notice).toHaveCount(0);
+  await editorText(page, 'SELECT 18');
+  await run(page).click();
+  await expect.poll(() => executions(page)).toEqual(['SELECT 17', 'SELECT 18']);
+  await expect(notice).toHaveCount(0);
+});
+
 test('disconnect is an explicit fallback after Stop and reopens Run without replaying SQL', async ({
   page,
 }) => {
@@ -95,6 +137,7 @@ test('disconnect is an explicit fallback after Stop and reopens Run without repl
   await expect(run(page)).toBeDisabled();
   await expect(disconnect).toHaveCount(0);
   await cancel.click();
+  await expect(page.locator('.status-error')).toHaveCount(0);
   await expect(run(page)).toBeDisabled();
   await expect(disconnect).toBeVisible({ timeout: 10000 });
   await page.setViewportSize({ width: 900, height: 650 });

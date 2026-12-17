@@ -275,7 +275,7 @@ export function createResultActions(
       );
     };
     gridOperation.current = true;
-    gridOperationOwner.current = databaseSessionId;
+    gridOperationOwner.current = { sessionId: databaseSessionId };
     setPageBusy(true);
     setStatusError('');
     try {
@@ -366,7 +366,7 @@ export function createResultActions(
       );
     };
     gridOperation.current = true;
-    gridOperationOwner.current = databaseSessionId;
+    gridOperationOwner.current = { sessionId: databaseSessionId };
     setGridBusy(true);
     setStatusError('');
     try {
@@ -500,7 +500,7 @@ export function createResultActions(
     const target = sessionTarget.current;
     const items = tabsRef.current.filter((tab) => gridResultIds([tab]).length);
     gridOperation.current = true;
-    gridOperationOwner.current = databaseSessionId;
+    gridOperationOwner.current = { sessionId: databaseSessionId };
     setGridBusy(true);
     setStatusError('');
     try {

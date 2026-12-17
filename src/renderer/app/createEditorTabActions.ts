@@ -327,7 +327,7 @@ export function createEditorTabActions(
       const generation = projectGeneration.current;
       const target = sessionTarget.current;
       gridOperation.current = true;
-      gridOperationOwner.current = databaseSessionId;
+      gridOperationOwner.current = { sessionId: databaseSessionId };
       setGridBusy(true);
       void (async () => {
         const response = await manageGridResults(resultId ? [resultId] : []);

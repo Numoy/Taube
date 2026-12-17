@@ -182,13 +182,18 @@ describe('session-owned queries', () => {
     expect(api.cancel).not.toHaveBeenCalled();
     session.set('running', request.tabId);
     const since = session.runningSince;
+    const activity = session.runningActivity;
     expect(since).toBeTypeOf('number');
     session.set('running', request.tabId);
     expect(session.runningSince).toBe(since);
+    expect(session.runningActivity).toBe(activity);
     await session.cancelQuery();
     expect(api.cancel).toHaveBeenCalledOnce();
     session.set('running', null);
     expect(session.runningSince).toBeNull();
+    expect(session.runningActivity).toBeNull();
+    session.set('running', request.tabId);
+    expect(session.runningActivity).not.toBe(activity);
   });
 
   it('stops during result retention without sending SQL or canceling another operation', async () => {
