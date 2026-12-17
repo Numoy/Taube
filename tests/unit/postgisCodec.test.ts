@@ -15,6 +15,7 @@ import {
 import {
   geometryToGeoJson,
   parseGeoJsonInput,
+  supportsGeoJson,
 } from '../../src/renderer/extensions/postgis/geojson';
 import {
   formatGeometrySummary,
@@ -241,6 +242,21 @@ describe('PostGIS codec', () => {
     expect(validatePostgisValue(geojson, projected)).toContain('Transform');
     expect(normalizePostgisInput(geojson, projected)).toBe(geojson);
     expect(formatPostgisCopy(geojson, 'ewkt')).toBe('SRID=4326;POINT(11 49)');
+  });
+
+  it('checks each collection member before offering GeoJSON copy', () => {
+    const text = 'SRID=4326;GEOMETRYCOLLECTION(POINT(1 2),POINT(3 4))';
+    const collection = parseWkt(text);
+    if (collection.type !== 'GeometryCollection') throw new Error('Expected a collection');
+    expect(JSON.parse(formatPostgisCopy(text, 'geojson')!)).toEqual({
+      type: 'GeometryCollection',
+      geometries: [
+        { type: 'Point', coordinates: [1, 2] },
+        { type: 'Point', coordinates: [3, 4] },
+      ],
+    });
+    collection.geometries[1].srid = 3857;
+    expect(supportsGeoJson(collection)).toBe(false);
   });
 
   it('validates and normalizes spatial cell inputs against column constraints', () => {

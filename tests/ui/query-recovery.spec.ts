@@ -63,12 +63,13 @@ test('disconnect is an explicit fallback after Stop and reopens Run without repl
     const original = host.__TAURI_INTERNALS__.invoke;
     let activeId: unknown;
     let lost = false;
+    let attempts = 0;
     host.disconnects = 0;
     host.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === 'execute_query') activeId = args?.cancelId;
       if (command === 'cancel_query') {
         if (!activeId || activeId !== args?.cancelId) throw { message: 'Wrong query' };
-        if (!args.disconnect) return true;
+        if (!args.disconnect) return ++attempts > 1;
         host.disconnects++;
         lost = true;
       }
@@ -85,7 +86,15 @@ test('disconnect is an explicit fallback after Stop and reopens Run without repl
   await run(page).click();
   const group = activity(page);
   const disconnect = group.getByRole('button', { name: 'Disconnect…', exact: true });
-  await group.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const cancel = group.getByRole('button', { name: 'Cancel', exact: true });
+  await cancel.click();
+  await expect(page.locator('.status-error')).toHaveAttribute(
+    'title',
+    /Cancellation was not confirmed/,
+  );
+  await expect(run(page)).toBeDisabled();
+  await expect(disconnect).toHaveCount(0);
+  await cancel.click();
   await expect(run(page)).toBeDisabled();
   await expect(disconnect).toBeVisible({ timeout: 10000 });
   await page.setViewportSize({ width: 900, height: 650 });
@@ -93,6 +102,17 @@ test('disconnect is an explicit fallback after Stop and reopens Run without repl
   await expect(group).toContainText('Uncommitted changes can be lost');
   await expect(group.getByRole('button', { name: 'Keep waiting' })).toBeFocused();
   await page.screenshot({ path: 'verification/query-recovery/disconnect.png' });
+  await page.keyboard.press('Escape');
+  await expect(disconnect).toBeFocused();
+  await expect(disconnect).toHaveAttribute('aria-expanded', 'false');
+  await expect(group.getByRole('button', { name: 'Disconnect session', exact: true })).toHaveCount(
+    0,
+  );
+  await expect(run(page)).toBeDisabled();
+  expect(
+    await page.evaluate(() => (window as unknown as { disconnects: number }).disconnects),
+  ).toBe(0);
+  await disconnect.click();
   await group.getByRole('button', { name: 'Keep waiting' }).click();
   await expect(disconnect).toBeFocused();
   await expect(run(page)).toBeDisabled();

@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
         generated: '',
         collation: null,
       });
-      return {
+      const snapshot = {
         schema,
         database: 'postgres',
         serverVersion: '14',
@@ -73,6 +73,8 @@ test.beforeEach(async ({ page }) => {
           },
         ],
       };
+      if (schema === 'empty') snapshot.tables = [];
+      return snapshot;
     };
   });
 });
@@ -371,4 +373,9 @@ test('table data compares visible keyed rows on demand, paginates changes and in
   await expect(dialog.getByText('3 differences')).toBeVisible();
   await dialog.getByLabel('Target schema', { exact: true }).fill('other');
   await expect(dialog.getByRole('button', { name: 'Table data' })).toHaveCount(0);
+  await dialog.getByLabel('Target schema', { exact: true }).fill('empty');
+  await dialog.getByRole('button', { name: 'Compare', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Table data' }).click();
+  await expect(dialog.getByText('No tables with matching names in these schemas.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Compare rows' })).toHaveCount(0);
 });

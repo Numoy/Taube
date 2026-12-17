@@ -1,6 +1,6 @@
 import type { QueryResult, SchemaInfo } from '../../src/shared/types';
 import { connect, editorText, expect, test } from './fixture';
-import { gridCell, gridSnapshot, installGridFixture } from './gridSupport';
+import { gridCell, gridSnapshot, installGridFixture, menuAction } from './gridSupport';
 
 test('inspect and compare displayed pgvector rows without sending another query', async ({
   page,
@@ -59,9 +59,27 @@ test('inspect and compare displayed pgvector rows without sending another query'
   await expect(view.getByText(/Cosine similarity is undefined/)).toBeVisible();
   await view.getByLabel('Rank by').selectOption('inner');
   await view.getByRole('button', { name: /Use Row 3/ }).click();
+  const copied = () =>
+    page.evaluate(
+      () => (window as unknown as { __taubeTest: { copied: string[] } }).__taubeTest.copied,
+    );
+  await view.getByRole('button', { name: 'Copy reference vector' }).click();
+  await expect.poll(copied).toEqual(['[2,0]']);
   await view.getByRole('button', { name: 'Inspect reference row' }).click();
   const inspector = page.getByRole('complementary', { name: 'Record inspector' });
-  await expect(inspector.getByRole('textbox', { name: 'embedding value' })).toHaveValue('[2,0]');
+  const embedding = inspector.getByRole('textbox', { name: 'embedding value' });
+  await expect(embedding).toHaveValue('[2,0]');
+  await embedding.focus();
+  await embedding.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(1, 2));
+  await menuAction(page, 'edit.copy');
+  await expect.poll(copied).toEqual(['[2,0]', '2']);
+  await menuAction(page, 'edit.paste');
+  await menuAction(page, 'edit.undo');
+  await menuAction(page, 'edit.redo');
+  await menuAction(page, 'edit.selectAll');
+  await menuAction(page, 'edit.copy');
+  await expect.poll(copied).toEqual(['[2,0]', '2', '[2,0]']);
+  await expect(embedding).toHaveValue('[2,0]');
   await expect(inspector.getByText('L2 norm 2')).toBeVisible();
   await view.getByLabel('Vector column').selectOption('2');
   await expect(view.getByRole('listitem').first()).toContainText('Empty');

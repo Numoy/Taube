@@ -128,6 +128,7 @@ test('canceling a delayed independent grid submission targets its owning session
     };
     const original = host.__TAURI_INTERNALS__.invoke;
     let pending: { session: string; reject(reason: unknown): void } | null = null;
+    let attempts = 0;
     host.__TAURI_INTERNALS__.invoke = (command, args) => {
       if (command === 'submit_grid')
         return new Promise((_resolve, reject) => {
@@ -138,6 +139,7 @@ test('canceling a delayed independent grid submission targets its owning session
         pending &&
         pending.session === String(args?.sessionId ?? '')
       ) {
+        if (++attempts === 1) return Promise.resolve(false);
         pending.reject({ message: 'Synthetic query canceled', code: '57014' });
         pending = null;
       }
@@ -146,9 +148,15 @@ test('canceling a delayed independent grid submission targets its owning session
   });
   await editGridCell(page, 0, 1, 'display_name', 'Pending independent edit');
   await page.getByRole('button', { name: 'Submit changes', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Cancel operation', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Cancel operation', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Cancel operation', exact: true })).toHaveCount(0);
+  const cancel = page.getByRole('button', { name: 'Cancel operation', exact: true });
+  await cancel.click();
+  await expect(page.locator('.status-error')).toHaveAttribute(
+    'title',
+    /Cancellation was not confirmed/,
+  );
+  await expect(cancel).toBeEnabled();
+  await cancel.click();
+  await expect(cancel).toHaveCount(0);
   await expect
     .poll(async () =>
       (await calls(page))
