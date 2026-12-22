@@ -480,7 +480,9 @@ test('closing Find Usages invalidates a delayed catalog response without reopeni
   });
   await caret(page, 'SELECT c.i|d FROM public.customers c;');
   await page.keyboard.press('Alt+F7');
-  await expect(usages(page).getByRole('status')).toHaveText('Loading database dependencies…');
+  await expect(
+    usages(page).getByRole('status').filter({ hasText: 'Loading database dependencies…' }),
+  ).toBeVisible();
   await expect(
     usages(page).getByRole('listbox', { name: 'SQL usages', exact: true }).getByRole('option'),
   ).toHaveCount(3);

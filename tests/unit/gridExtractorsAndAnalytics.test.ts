@@ -130,6 +130,15 @@ describe('grid extractors, statistics, and chart series', () => {
     expect(markdown).toContain('| id | category |');
     expect(markdown).toContain('Beta\\|Pipe');
     expect(markdown).toContain('*NULL*');
+    const escapedMarkdown = buildSelectedText(
+      [escapedRows[0]],
+      [0, 1],
+      draft,
+      escapedStatement.rows,
+      'markdown',
+      context,
+    );
+    expect(escapedMarkdown).toContain('line1<br>line2\\\\end');
 
     const json = JSON.parse(
       buildSelectedText([rows[0], rows[3]], [0, 1], draft, statement.rows, 'json', context),

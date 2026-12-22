@@ -66,9 +66,13 @@ function uniqueKeys(names: string[]): string[] {
   });
 }
 
+function escapeMarkdownText(text: string): string {
+  return text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
+}
+
 function formatMarkdownCell(cell: GridValue): string {
   if (cell.kind === 'null') return '*NULL*';
-  return gridValueText(cell).replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
+  return escapeMarkdownText(gridValueText(cell));
 }
 
 function rowToJsonObject(keys: string[], row: GridValue[]): Record<string, string | null> {
@@ -170,7 +174,7 @@ export function buildSelectedText(
     return `(${tuples.join(', ')})`;
   }
   if (copyFormat === 'markdown') {
-    const header = `| ${columnNames.map((name) => name.replace(/\|/g, '\\|')).join(' | ')} |`;
+    const header = `| ${columnNames.map((name) => escapeMarkdownText(name)).join(' | ')} |`;
     const divider = `| ${columnNames.map(() => '---').join(' | ')} |`;
     const body = rawValues.map((row) => `| ${row.map(formatMarkdownCell).join(' | ')} |`);
     return [header, divider, ...body].join('\n');
