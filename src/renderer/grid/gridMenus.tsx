@@ -1,10 +1,12 @@
 import { Columns3, Copy, FileDown, FileUp, Link2, Plus, Undo2 } from 'lucide-react';
 import type { MenuEntry } from '../components/Menus';
+import { copyFormatLabel } from './gridClipboardHelpers';
 import type { GridDisplayRow } from './gridDrafts';
 import type { RelatedRecordChoice } from './relatedRecords';
 import type {
   CellAddress,
   EditableStatement,
+  GridCopyFormat,
   StatementColumn,
   StatementResultPage,
 } from './gridTypes';
@@ -59,7 +61,7 @@ interface BuildContextEntriesInput {
   selectedNullable: boolean;
   selectedPending: boolean;
   cell: CellAddress | null;
-  copyFormat: 'tsv' | 'csv';
+  copyFormat: GridCopyFormat;
   selectedRowsCount: number;
   selectedColumnsCount: number;
   selectedCount: number;
@@ -144,9 +146,13 @@ export function buildGridContextEntries({
     {
       id: 'cell.copy',
       label:
-        copyFormat === 'csv' && (selectedRowsCount > 1 || selectedColumnsCount > 1)
-          ? 'Copy Using Data Extractor (CSV)'
-          : 'Copy',
+        copyFormat === 'tsv'
+          ? 'Copy'
+          : copyFormat === 'csv'
+            ? selectedRowsCount > 1 || selectedColumnsCount > 1
+              ? 'Copy Using Data Extractor (CSV)'
+              : 'Copy'
+            : `Copy Using Data Extractor (${copyFormatLabel(copyFormat)})`,
       shortcut: '⌘C',
       keybinding: 'Meta+C',
       icon: <Copy size={14} />,
@@ -169,6 +175,12 @@ export function buildGridContextEntries({
       children: [
         { id: 'extractor.tsv', label: 'TSV', checked: copyFormat === 'tsv' },
         { id: 'extractor.csv', label: 'CSV', checked: copyFormat === 'csv' },
+        { id: 'extractor.sql-insert', label: 'SQL INSERT', checked: copyFormat === 'sql-insert' },
+        { id: 'extractor.sql-update', label: 'SQL UPDATE', checked: copyFormat === 'sql-update' },
+        { id: 'extractor.sql-in', label: 'SQL IN (...)', checked: copyFormat === 'sql-in' },
+        { id: 'extractor.markdown', label: 'Markdown', checked: copyFormat === 'markdown' },
+        { id: 'extractor.json', label: 'JSON', checked: copyFormat === 'json' },
+        { id: 'extractor.ndjson', label: 'NDJSON', checked: copyFormat === 'ndjson' },
       ],
     },
     {

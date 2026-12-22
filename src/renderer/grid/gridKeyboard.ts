@@ -12,6 +12,7 @@ interface GridKeyboardContext {
   pending: number;
   hasPendingDrafts?: boolean;
   transactionState: string;
+  selectionMode: 'cells' | 'rows' | 'column';
   editor: CellEditor | null;
   selectedRow: GridDisplayRow | null | undefined;
   visibleColumns: number[];
@@ -251,5 +252,6 @@ export function handleGridKeyDown(event: KeyboardEvent, ctx: GridKeyboardContext
   } else if (event.key === 'Delete' || event.key === 'Backspace') {
     event.preventDefault();
     event.stopPropagation();
+    if (ctx.selectionMode === 'rows') ctx.deleteRows();
   }
 }

@@ -1,5 +1,6 @@
 import type { StatementResult } from '../../shared/types';
 import type { SchemaTable } from '../../shared/schemaDesign';
+import { schemaIdentifier, schemaQualified } from './schemaDesign';
 
 export type RowDifference = {
   key: string;
@@ -7,6 +8,19 @@ export type RowDifference = {
   source?: unknown[];
   target?: unknown[];
 };
+
+export interface SharedColumnMapping {
+  name: string;
+  source: number;
+  target: number;
+}
+
+export interface TableComparisonResult {
+  columns: SharedColumnMapping[];
+  excluded: string[];
+  identical: number;
+  differences: RowDifference[];
+}
 
 export function comparisonKeys(source: SchemaTable, target: SchemaTable) {
   const available = new Set(target.columns.map((column) => column.name));
@@ -19,7 +33,11 @@ export function comparisonKeys(source: SchemaTable, target: SchemaTable) {
   return keys;
 }
 
-export function compareRows(source: StatementResult, target: StatementResult, key: string[]) {
+export function compareRows(
+  source: StatementResult,
+  target: StatementResult,
+  key: string[],
+): TableComparisonResult {
   if (source.truncated || target.truncated) throw new Error('Cannot compare partial results.');
   const targetNames = new Map(target.columns.map((column, index) => [column.name, index]));
   const sourceNames = new Set(source.columns.map((column) => column.name));
@@ -61,4 +79,73 @@ export function compareRows(source: StatementResult, target: StatementResult, ke
     if (!left.has(id)) differences.push({ key: id, kind: 'Target only', target: row });
   differences.sort((a, b) => a.key.localeCompare(b.key));
   return { columns, excluded, identical, differences };
+}
+
+function sqlLiteral(value: unknown): string {
+  if (value === null || value === undefined) return 'NULL';
+  const text = typeof value === 'string' ? value : String(value);
+  if (/[\\\r\n]/.test(text)) {
+    const escaped = text
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "''")
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r');
+    return `E'${escaped}'`;
+  }
+  return `'${text.replace(/'/g, "''")}'`;
+}
+
+export function generateTableSyncSql(input: {
+  targetSchema: string;
+  tableName: string;
+  keyColumns: string[];
+  columns: SharedColumnMapping[];
+  differences: RowDifference[];
+  selectedKeys: Set<string>;
+  generatedColumns?: Set<string>;
+}): { sql: string; hasDeletes: boolean; statements: number } {
+  const target = schemaQualified(input.targetSchema, input.tableName);
+  const generated = input.generatedColumns ?? new Set<string>();
+  const writableColumns = input.columns.filter((col) => !generated.has(col.name));
+  const keySet = new Set(input.keyColumns);
+  const statements: string[] = [];
+  let hasDeletes = false;
+
+  for (const diff of input.differences) {
+    if (!input.selectedKeys.has(diff.key)) continue;
+    if (diff.kind === 'Source only' && diff.source) {
+      const cols = writableColumns.map((col) => schemaIdentifier(col.name)).join(', ');
+      const vals = writableColumns.map((col) => sqlLiteral(diff.source![col.source])).join(', ');
+      statements.push(`INSERT INTO ${target} (${cols}) VALUES (${vals});`);
+    } else if (diff.kind === 'Changed' && diff.source && diff.target) {
+      const updates = writableColumns
+        .filter(
+          (col) => !keySet.has(col.name) && diff.source![col.source] !== diff.target![col.target],
+        )
+        .map((col) => `${schemaIdentifier(col.name)} = ${sqlLiteral(diff.source![col.source])}`);
+      if (!updates.length) continue;
+      const whereClause = input.keyColumns
+        .map((name) => {
+          const col = input.columns.find((item) => item.name === name)!;
+          return `${schemaIdentifier(name)} = ${sqlLiteral(diff.target![col.target])}`;
+        })
+        .join(' AND ');
+      statements.push(`UPDATE ${target} SET ${updates.join(', ')} WHERE ${whereClause};`);
+    } else if (diff.kind === 'Target only' && diff.target) {
+      hasDeletes = true;
+      const whereClause = input.keyColumns
+        .map((name) => {
+          const col = input.columns.find((item) => item.name === name)!;
+          return `${schemaIdentifier(name)} = ${sqlLiteral(diff.target![col.target])}`;
+        })
+        .join(' AND ');
+      statements.push(`DELETE FROM ${target} WHERE ${whereClause};`);
+    }
+  }
+
+  return {
+    sql: statements.length ? `BEGIN;\n\n${statements.join('\n')}\n\nCOMMIT;` : '',
+    hasDeletes,
+    statements: statements.length,
+  };
 }

@@ -39,6 +39,8 @@ export function parseConnectionUrl(value: string): ConnectionConfig {
         : 'verify',
     searchPath: url.searchParams.get('currentSchema') ?? undefined,
     sslRootCert: url.searchParams.get('sslrootcert') ?? undefined,
+    sslClientCert: url.searchParams.get('sslcert') ?? undefined,
+    sslClientKey: url.searchParams.get('sslkey') ?? undefined,
     ...(binding ? { channelBinding: binding as ChannelBindingMode } : {}),
   };
 }

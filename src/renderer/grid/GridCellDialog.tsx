@@ -10,6 +10,7 @@ import {
   validateGridValue,
 } from './gridCellTypes';
 import { useDialogFocus } from '../components/useDialogFocus';
+import { JsonTreeViewer, parseJsonSafe } from './JsonTreeViewer';
 
 export function GridCellDialog({
   column,
@@ -189,6 +190,7 @@ export function GridCellDialog({
                   Format {kind === 'array' ? 'array as JSON' : 'JSON'}
                 </button>
               )}
+              {kind === 'json' && parseJsonSafe(text).ok && <JsonTreeViewer raw={text} />}
             </>
           )}
           {error && (

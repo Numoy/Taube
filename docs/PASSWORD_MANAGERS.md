@@ -1,10 +1,11 @@
 # Password managers and SSH agents
 
-Taube supports three credential sources independently for the database password, SSH password and private-key passphrase:
+Taube supports four credential sources independently for the database password, SSH password and private-key passphrase:
 
 - **macOS Keychain** retains the existing manually entered credential workflow.
 - **1Password** stores an `op://vault/item/field` reference and resolves it through the official 1Password CLI when opening a database session.
-- **Environment variable** reads a named variable from Taube's process when connecting. This is a connection point for other password managers and secret launchers without adding arbitrary shell commands to saved projects.
+- **Environment variable** reads a named variable from Taube's process when connecting.
+- **Custom command (CLI / IAM)** executes an absolute executable path directly without a shell (30-second timeout, 64 KiB stdout limit) and uses its trimmed stdout as the credential — useful for ephemeral tokens from `aws rds generate-db-auth-token`, `gcloud`, Vault, or custom secret tools. Portable project exports clear all credential sources.
 
 The native provider layer is `src-tauri/src/secret_sources.rs`; the typed contract is `CredentialSources` / `SecretSource` in `src/shared/types.ts`. Adding another provider requires a deliberate native resolver, validation, UI and tests. This is not a runtime plugin loader.
 

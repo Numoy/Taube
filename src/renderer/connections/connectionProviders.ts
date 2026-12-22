@@ -87,7 +87,14 @@ export function readConnectionString(
   const endpointError = connectionEndpointError({ ...config, ssh });
   if (endpointError) throw new Error(endpointError);
   const url = new URL(input);
-  const supported = new Set(['sslmode', 'sslrootcert', 'currentSchema', 'channel_binding']);
+  const supported = new Set([
+    'sslmode',
+    'sslrootcert',
+    'sslcert',
+    'sslkey',
+    'currentSchema',
+    'channel_binding',
+  ]);
   if ([...url.searchParams.keys()].some((key) => !supported.has(key)))
     throw new Error(
       'This connection string includes unsupported options. Use a plain PostgreSQL URI with sslmode, sslrootcert, currentSchema or channel_binding, or enter the settings manually.',

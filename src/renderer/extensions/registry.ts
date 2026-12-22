@@ -1,6 +1,12 @@
 import type { GridColumn, SchemaInfo, StatementResult } from '../../shared/types';
+import { hstoreExtension } from './hstore';
+import { ltreeExtension } from './ltree';
+import { pgCronExtension } from './pg_cron';
+import { pgStatStatementsExtension } from './pg_stat_statements';
+import { pgTrgmExtension } from './pg_trgm';
 import { pgvectorExtension } from './pgvector';
 import { postgisExtension } from './postgis';
+import { timescaledbExtension } from './timescaledb';
 import type {
   ExtensionColumnContext,
   ExtensionColumnSqlAction,
@@ -132,7 +138,16 @@ export function createExtensionRegistry(
   };
 }
 
-export const extensionRegistry = createExtensionRegistry([postgisExtension, pgvectorExtension]);
+export const extensionRegistry = createExtensionRegistry([
+  postgisExtension,
+  pgvectorExtension,
+  timescaledbExtension,
+  pgCronExtension,
+  ltreeExtension,
+  hstoreExtension,
+  pgTrgmExtension,
+  pgStatStatementsExtension,
+]);
 
 export const registeredExtensions = extensionRegistry.list();
 

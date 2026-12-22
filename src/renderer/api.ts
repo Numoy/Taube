@@ -65,11 +65,22 @@ export const api: ProjectApi = {
     command('backup_database', { requestId, config, options }),
   serverActivity: (config) => command('server_activity', { config }),
   signalServerBackend: (config, signal) => command('signal_server_backend', { config, signal }),
+  databaseHealth: (config) => command('database_health', { config }),
+  startChannelListener: (config, channel) => command('start_channel_listener', { config, channel }),
+  stopChannelListener: (channel) => command('stop_channel_listener', { channel }),
+  sendChannelNotification: (config, channel, payload) =>
+    command('send_channel_notification', { config, channel, payload }),
+  onChannelNotification: (listener) =>
+    listen<import('../shared/tools').PgChannelNotification>('pg-channel-notification', (event) =>
+      listener(event.payload),
+    ),
   chooseBackupFile: () => command('choose_backup_file'),
   chooseBackupDirectory: () => command('choose_backup_directory'),
   listBackupContents: (file, toolPath) => command('list_backup_contents', { file, toolPath }),
   cancelDatabaseTool: (requestId) => command('cancel_database_tool', { requestId }),
   exportDdl: (config, options) => command('export_ddl', { config, options }),
+  chooseBulkImportFile: () => command('choose_bulk_import_file'),
+  bulkImportTable: (config, options) => command('bulk_import_table', { config, options }),
   exportCsv: (csv) => command('export_csv', { csv }),
   loadCredentials: (profileId, config) => command('load_credentials', { profileId, config }),
   saveCredentials: (profileId, config, secrets) =>
@@ -96,6 +107,9 @@ export const api: ProjectApi = {
   downloadUpdate: () => command('download_update'),
   installUpdate: () => command('install_update'),
   discoverDataGrip: () => command('discover_datagrip'),
+  discoverLocalPostgres: () => command('discover_local_postgres'),
+  importClientFile: (format) => command('import_client_file', { format }),
+  importClientText: (format, content) => command('import_client_text', { format, content }),
   importDataGripFile: (path) => command('import_datagrip_file', { path: path ?? null }),
   importDataGripXml: (xml) => command('import_datagrip_xml', { xml }),
   fetchMapTile: (provider, z, x, y) => command('fetch_map_tile', { provider, z, x, y }),

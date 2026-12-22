@@ -57,6 +57,8 @@ impl PostgresFixture {
             tls: TlsMode::Disable,
             search_path: None,
             ssl_root_cert: None,
+            ssl_client_cert: None,
+            ssl_client_key: None,
             ssh: None,
         };
         let mut fixture = Self {
@@ -111,6 +113,11 @@ impl PostgresFixture {
             .await
             .expect("connect to isolated PostgreSQL");
         (fixture, service)
+    }
+
+    #[allow(dead_code)]
+    pub fn socket_dir(&self) -> &std::path::Path {
+        self._directory.path()
     }
 
     pub fn enable_tls(&mut self) -> PathBuf {

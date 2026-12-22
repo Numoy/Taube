@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod assistant;
+pub mod client_imports;
 pub mod completion_learning;
 pub mod credentials;
 pub mod database;
@@ -199,6 +200,10 @@ pub fn run() {
                     .app_handle()
                     .state::<assistant::Assistant>()
                     .close_window(window.label());
+                window
+                    .app_handle()
+                    .state::<database::ChannelListeners>()
+                    .close_window(window.label());
                 let state = window.app_handle().state::<ProjectWindows>();
                 if let Ok(mut pending) = state.quit.lock() {
                     let progress = pending.destroyed(window.label());
@@ -219,6 +224,7 @@ pub fn run() {
         .manage(ai::cloud::CloudState::default())
         .manage(completion_learning::CompletionLearning::default())
         .manage(map_tiles::MapTileCache::default())
+        .manage(database::ChannelListeners::default())
         .invoke_handler(tauri::generate_handler![
             diagnostics::support_diagnostics,
             diagnostics::export_support_diagnostics,
@@ -249,6 +255,10 @@ pub fn run() {
             ipc::queries::table_comparison_rows,
             ipc::queries::server_activity,
             ipc::queries::signal_server_backend,
+            ipc::queries::database_health,
+            ipc::queries::start_channel_listener,
+            ipc::queries::stop_channel_listener,
+            ipc::queries::send_channel_notification,
             ipc::queries::get_object_usages,
             ipc::queries::introspect_source,
             ipc::queries::introspect_table,
@@ -265,6 +275,8 @@ pub fn run() {
             ipc::queries::cancel_query,
             ipc::queries::transform_postgis_geometries,
             ipc::queries::fetch_map_tile,
+            ipc::transfers::choose_bulk_import_file,
+            ipc::transfers::bulk_import_table,
             ipc::transfers::export_csv,
             ipc::transfers::export_result,
             ipc::transfers::cancel_result_export,
@@ -298,6 +310,9 @@ pub fn run() {
             ipc::lifecycle::download_update,
             ipc::lifecycle::install_update,
             ipc::imports::discover_datagrip,
+            ipc::imports::discover_local_postgres,
+            ipc::imports::import_client_file,
+            ipc::imports::import_client_text,
             ipc::imports::import_datagrip_credentials,
             ipc::imports::import_datagrip_file,
             ipc::imports::import_datagrip_xml,

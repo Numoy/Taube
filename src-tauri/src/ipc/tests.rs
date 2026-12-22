@@ -66,6 +66,7 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
         .manage(ProjectWindows::default())
         .manage(updates::Updates::default())
         .manage(map_tiles::MapTileCache::default())
+        .manage(crate::database::ChannelListeners::default())
         .invoke_handler(tauri::generate_handler![
             ipc::assistant::assistant_status,
             ipc::assistant::download_assistant_model,
@@ -96,6 +97,8 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
             ipc::transfers::cancel_database_tool,
             ipc::transfers::export_result,
             ipc::transfers::cancel_result_export,
+            ipc::transfers::choose_bulk_import_file,
+            ipc::transfers::bulk_import_table,
             ipc::transfers::export_csv,
             ipc::queries::connect_database,
             ipc::queries::disconnect_database,
@@ -109,6 +112,10 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
             ipc::queries::get_object_definition,
             ipc::queries::get_object_usages,
             ipc::queries::server_activity,
+            ipc::queries::database_health,
+            ipc::queries::start_channel_listener,
+            ipc::queries::stop_channel_listener,
+            ipc::queries::send_channel_notification,
             ipc::queries::open_table,
             ipc::queries::grid_page,
             ipc::queries::manage_grid_results,
@@ -125,6 +132,9 @@ pub(crate) fn app(directory: &Path) -> tauri::App<MockRuntime> {
             ipc::queries::close_database_session,
             ipc::queries::database_session_statuses,
             ipc::imports::discover_datagrip,
+            ipc::imports::discover_local_postgres,
+            ipc::imports::import_client_file,
+            ipc::imports::import_client_text,
             ipc::imports::import_datagrip_file,
             ipc::imports::import_datagrip_xml,
             ipc::imports::import_datagrip_credentials,

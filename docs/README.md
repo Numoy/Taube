@@ -5,19 +5,19 @@ Guides are organized by user workflow and contributor engineering area.
 ## Using Taube
 
 - [Getting started](GETTING_STARTED.md): First connection, query execution, and project basics
-- [Connections and SSH](CONNECTORS.md): Direct TCP, TLS certificates, SSH tunnels, and DataGrip import
-- [Password managers and Keychain](PASSWORD_MANAGERS.md): macOS Keychain storage, environment variables, and 1Password CLI integration
+- [Connections and SSH](CONNECTORS.md): Direct TCP, Unix sockets, TLS/mTLS certificates, SSH tunnels, local discovery, and client imports (DataGrip, TablePlus, DBeaver, pgAdmin, `.pgpass`, `pg_service.conf`)
+- [Password managers and Keychain](PASSWORD_MANAGERS.md): macOS Keychain storage, environment variables, custom CLI credential commands, and 1Password CLI integration
 - [SQL intelligence](SQL_INTELLIGENCE.md): Schema-aware completion, definitions, usages, and formatting
 - [Query parameters](QUERY_PARAMETERS.md): Named parameter prompts and value types
-- [Data workflows](DATA_WORKFLOWS.md): Result grid editing, sorting, filtering, transactions, and CSV/TSV/JSON import & export
+- [Data workflows](DATA_WORKFLOWS.md): Result grid editing, extractors, column stats, SVG charts, rich cell viewers, SQL snippets, streaming exports (CSV/JSON/NDJSON/SQL/Markdown/XLSX), and bulk `COPY` import
 - [PostGIS maps](POSTGIS.md) covers layers, styling, spatial filters, drawing and reprojection.
 - [pgvector](PGVECTOR.md) covers embedding inspection, similarity charts and nearest-neighbor SQL.
 - [Related records](RELATED_RECORDS.md): Following foreign keys across tables and result tabs
 - [Query plans](QUERY_PLANS.md): `EXPLAIN` / `ANALYZE`, plan comparison, and bottleneck inspection
-- [Schema design and comparison](SCHEMA_DESIGN.md): Comparing schemas and table contents, viewing DDL, and generating ordered migrations
+- [Schema design and comparison](SCHEMA_DESIGN.md): Creating/modifying tables, interactive ER diagrams, comparing schemas and table data with reviewable sync SQL
 - [DDL export](DDL_EXPORT.md): Structure-only SQL script export
 - [Backup and restore tools](POSTGRES_TOOLS.md): `pg_dump` / `pg_restore` directory backups and selective restores
-- [Server activity](SERVER_ACTIVITY.md): Monitoring active PostgreSQL sessions and canceling or terminating backends
+- [Server activity](SERVER_ACTIVITY.md): Monitoring sessions, locks, slow queries, storage bloat, unused indexes, progress views, and live `LISTEN`/`NOTIFY` channels
 - [Activity and diagnostics](ACTIVITY.md): Application diagnostics and support reports
 - [Portable projects](PORTABLE_PROJECTS.md): Importing BirdSQL projects and transferring sanitized `.taube` packages
 - [Preferences](PREFERENCES.md): Workspace appearance, font sizing, row density, and execution settings

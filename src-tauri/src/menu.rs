@@ -82,9 +82,12 @@ pub fn application_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<
         &file,
         &[
             ("file.exportDdl", "Export DDL…", None),
+            ("tools.createTable", "Create Table…", None),
             ("tools.tableDesigner", "Table Designer…", None),
+            ("tools.schemaDiagram", "Schema Diagram…", None),
             ("tools.compareSchemas", "Compare Schemas…", None),
             ("tools.serverActivity", "Server Activity…", None),
+            ("tools.bulkImport", "Bulk Import (COPY)…", None),
             ("file.backupDatabase", "Back Up Database…", None),
             ("file.restoreDatabase", "Restore Database…", None),
             ("file.openSql", "Open SQL File…", Some("CmdOrCtrl+O")),

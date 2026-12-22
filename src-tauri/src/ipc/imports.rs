@@ -146,6 +146,74 @@ pub(crate) async fn discover_datagrip<R: Runtime>(
 }
 
 #[tauri::command]
+pub(crate) async fn discover_local_postgres()
+-> Result<Vec<crate::client_imports::LocalPostgresDiscovery>, String> {
+    tauri::async_runtime::spawn_blocking(crate::client_imports::discover_local_postgres)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub(crate) async fn import_client_text(
+    format: crate::client_imports::ExternalClientFormat,
+    content: String,
+) -> Result<ImportResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::client_imports::parse_client_import(format, &content, None)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn import_client_file<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    format: crate::client_imports::ExternalClientFormat,
+) -> Result<Option<ImportResult>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (title, extensions): (&str, &[&str]) = match format {
+            crate::client_imports::ExternalClientFormat::Tableplus => {
+                ("Import TablePlus Connections.plist", &["plist", "xml"])
+            }
+            crate::client_imports::ExternalClientFormat::Dbeaver => {
+                ("Import DBeaver data-sources.json", &["json"])
+            }
+            crate::client_imports::ExternalClientFormat::Pgadmin => {
+                ("Import pgAdmin servers.json", &["json"])
+            }
+            crate::client_imports::ExternalClientFormat::Pgpass => {
+                ("Import .pgpass file", &["pgpass", "conf", "txt"])
+            }
+            crate::client_imports::ExternalClientFormat::Pgservice => {
+                ("Import pg_service.conf", &["conf", "ini", "txt"])
+            }
+        };
+        #[cfg(test)]
+        if let Some(choices) =
+            tauri::Manager::try_state::<super::tests::DialogChoices<&'static str>>(&app)
+        {
+            let Some(selected) = choices.take(title) else {
+                return Ok(None);
+            };
+            return crate::client_imports::import_client_file(format, &selected).map(Some);
+        }
+        let selected = app
+            .dialog()
+            .file()
+            .set_title(title)
+            .add_filter("Connection configuration", extensions)
+            .blocking_pick_file();
+        let Some(selected) = selected else {
+            return Ok(None);
+        };
+        let path = selected.into_path().map_err(|error| error.to_string())?;
+        crate::client_imports::import_client_file(format, &path).map(Some)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub(crate) async fn import_datagrip_xml(xml: String) -> Result<ImportResult, String> {
     tauri::async_runtime::spawn_blocking(move || datagrip::parse_datagrip_xml(&xml, None))
         .await

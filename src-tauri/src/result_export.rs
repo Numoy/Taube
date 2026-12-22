@@ -1,3 +1,5 @@
+mod xlsx;
+
 use crate::database::AppError;
 use crate::grid;
 use futures_util::{TryStreamExt, pin_mut};
@@ -19,6 +21,10 @@ pub enum ExportFormat {
     Csv,
     Json,
     Geojson,
+    Ndjson,
+    Sql,
+    Markdown,
+    Xlsx,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -40,6 +46,8 @@ pub struct ResultExportRequest {
     pub rows: Option<Vec<Vec<Value>>>,
     #[serde(default)]
     pub geometry_column: Option<usize>,
+    #[serde(default)]
+    pub table_name: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -68,6 +76,13 @@ impl ResultExportRequest {
                 .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
         {
             return Err(AppError::message("The export identifier is invalid."));
+        }
+        if self
+            .table_name
+            .as_deref()
+            .is_some_and(|name| name.len() > 512 || name.contains('\0'))
+        {
+            return Err(AppError::message("The export table name is invalid."));
         }
         if self.scope == ExportScope::All {
             if self
@@ -115,6 +130,10 @@ impl ResultExportRequest {
             ExportFormat::Csv => "csv",
             ExportFormat::Json => "json",
             ExportFormat::Geojson => "geojson",
+            ExportFormat::Ndjson => "ndjson",
+            ExportFormat::Sql => "sql",
+            ExportFormat::Markdown => "md",
+            ExportFormat::Xlsx => "xlsx",
         }
     }
 }
@@ -222,12 +241,19 @@ pub(crate) fn read_query(sql: &str) -> Option<String> {
     Some(normalized)
 }
 
+enum ExportWriter {
+    Text(BufWriter<tokio::fs::File>),
+    Xlsx(Box<xlsx::XlsxWriter>),
+}
+
 pub(crate) struct ExportFile {
     temporary: tempfile::NamedTempFile,
-    file: BufWriter<tokio::fs::File>,
+    writer: ExportWriter,
     destination: PathBuf,
     format: ExportFormat,
     columns: Vec<String>,
+    unique_keys: Vec<String>,
+    sql_table: String,
     geometry_column: usize,
     progress: ResultExportProgress,
     last_progress: Instant,
@@ -257,16 +283,25 @@ impl ExportFile {
                     AppError::message("The export destination has no parent folder.")
                 })?)
                 .map_err(io_error)?;
-        let file = BufWriter::with_capacity(
-            64 * 1024,
-            tokio::fs::File::from_std(temporary.reopen().map_err(io_error)?),
-        );
+        let reopened = temporary.reopen().map_err(io_error)?;
+        let writer = if request.format == ExportFormat::Xlsx {
+            ExportWriter::Xlsx(Box::new(xlsx::XlsxWriter::create(reopened, columns)?))
+        } else {
+            ExportWriter::Text(BufWriter::with_capacity(
+                64 * 1024,
+                tokio::fs::File::from_std(reopened),
+            ))
+        };
+        let unique_keys = unique_column_keys(columns);
+        let sql_table = format_sql_table_name(request.table_name.as_deref());
         let mut output = Self {
             temporary,
-            file,
+            writer,
             destination: path.to_owned(),
             format: request.format.clone(),
             columns: columns.to_vec(),
+            unique_keys,
+            sql_table,
             geometry_column,
             progress: ResultExportProgress {
                 export_id: request.export_id.clone(),
@@ -298,6 +333,19 @@ impl ExportFile {
                     .write("{\"type\":\"FeatureCollection\",\"features\":[")
                     .await?
             }
+            ExportFormat::Markdown => {
+                let header = markdown_record(columns.iter().map(|value| Some(value.as_str())));
+                let divider = format!(
+                    "| {} |\n",
+                    columns
+                        .iter()
+                        .map(|_| "---")
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                );
+                output.write(&format!("{header}{divider}")).await?;
+            }
+            ExportFormat::Ndjson | ExportFormat::Sql | ExportFormat::Xlsx => {}
         }
         Ok(output)
     }
@@ -308,11 +356,10 @@ impl ExportFile {
                 "A result row exceeds the 32 MiB export limit. Export fewer or smaller columns.",
             ));
         }
-        self.file
-            .write_all(text.as_bytes())
-            .await
-            .map_err(io_error)?;
-        self.progress.bytes += text.len() as u64;
+        if let ExportWriter::Text(file) = &mut self.writer {
+            file.write_all(text.as_bytes()).await.map_err(io_error)?;
+            self.progress.bytes += text.len() as u64;
+        }
         Ok(())
     }
 
@@ -323,16 +370,20 @@ impl ExportFile {
         progress: &impl Fn(ResultExportProgress),
     ) -> Result<(), AppError> {
         cancellation.check()?;
+        if let ExportWriter::Xlsx(writer) = &mut self.writer {
+            self.progress.bytes = writer.write_row(row)?;
+            self.progress.rows += 1;
+            if self.progress.rows.is_multiple_of(128)
+                || self.last_progress.elapsed() >= Duration::from_millis(150)
+            {
+                progress(self.progress.clone());
+                self.last_progress = Instant::now();
+            }
+            return Ok(());
+        }
         let text = match self.format {
             ExportFormat::Csv => {
-                let cells = row
-                    .iter()
-                    .map(|value| match value {
-                        Value::Null => None,
-                        Value::String(value) => Some(value.clone()),
-                        other => Some(other.to_string()),
-                    })
-                    .collect::<Vec<_>>();
+                let cells = row_cells(row);
                 csv_record(cells.iter().map(Option::as_deref))
             }
             ExportFormat::Json => format!(
@@ -360,6 +411,22 @@ impl ExportFile {
                     ))?
                 )
             }
+            ExportFormat::Ndjson => {
+                let mut object = serde_json::Map::with_capacity(self.unique_keys.len());
+                for (key, value) in self.unique_keys.iter().zip(row.iter()) {
+                    object.insert(key.clone(), value.clone());
+                }
+                let mut line = serde_json::to_string(&Value::Object(object))
+                    .map_err(|_| AppError::message("A result row could not be encoded."))?;
+                line.push('\n');
+                line
+            }
+            ExportFormat::Sql => sql_insert_record(&self.sql_table, &self.columns, row),
+            ExportFormat::Markdown => {
+                let cells = row_cells(row);
+                markdown_record(cells.iter().map(Option::as_deref))
+            }
+            ExportFormat::Xlsx => unreachable!(),
         };
         self.write(&text).await?;
         self.progress.rows += 1;
@@ -380,11 +447,17 @@ impl ExportFile {
         if matches!(self.format, ExportFormat::Json | ExportFormat::Geojson) {
             self.write("]}\n").await?;
         }
-        self.file.flush().await.map_err(io_error)?;
-        self.file.get_ref().sync_all().await.map_err(io_error)?;
+        match self.writer {
+            ExportWriter::Text(mut file) => {
+                file.flush().await.map_err(io_error)?;
+                file.get_ref().sync_all().await.map_err(io_error)?;
+            }
+            ExportWriter::Xlsx(writer) => {
+                self.progress.bytes = writer.finish()?;
+            }
+        }
         progress(self.progress.clone());
         cancellation.check()?;
-        drop(self.file);
         self.temporary
             .persist(&self.destination)
             .map_err(|error| io_error(error.error))?;
@@ -394,6 +467,93 @@ impl ExportFile {
             bytes: self.progress.bytes,
         })
     }
+}
+
+fn row_cells(row: &[Value]) -> Vec<Option<String>> {
+    row.iter()
+        .map(|value| match value {
+            Value::Null => None,
+            Value::String(value) => Some(value.clone()),
+            other => Some(other.to_string()),
+        })
+        .collect()
+}
+
+fn unique_column_keys(columns: &[String]) -> Vec<String> {
+    let mut counts = std::collections::HashMap::<String, usize>::new();
+    let mut keys = Vec::with_capacity(columns.len());
+    for name in columns {
+        let entry = counts.entry(name.clone()).or_insert(0);
+        *entry += 1;
+        if *entry == 1 {
+            keys.push(name.clone());
+        } else {
+            keys.push(format!("{name}_{}", *entry));
+        }
+    }
+    keys
+}
+
+fn format_sql_table_name(raw: Option<&str>) -> String {
+    let trimmed = raw.map(str::trim).filter(|value| !value.is_empty());
+    let Some(name) = trimmed else {
+        return grid::quote("exported_rows");
+    };
+    if let Some((schema, table)) = name.split_once('.')
+        && !schema.is_empty()
+        && !table.is_empty()
+    {
+        return format!("{}.{}", grid::quote(schema), grid::quote(table));
+    }
+    grid::quote(name)
+}
+
+fn sql_literal(value: &Value) -> String {
+    match value {
+        Value::Null => "NULL".to_owned(),
+        Value::Bool(flag) => if *flag { "TRUE" } else { "FALSE" }.to_owned(),
+        Value::Number(number) => number.to_string(),
+        Value::String(text) => {
+            if text.contains('\\') || text.contains('\n') || text.contains('\r') {
+                let escaped = text
+                    .replace('\\', "\\\\")
+                    .replace('\'', "''")
+                    .replace('\n', "\\n")
+                    .replace('\r', "\\r");
+                format!("E'{escaped}'")
+            } else {
+                format!("'{}'", text.replace('\'', "''"))
+            }
+        }
+        other => {
+            let text = other.to_string();
+            format!("'{}'", text.replace('\'', "''"))
+        }
+    }
+}
+
+fn sql_insert_record(table: &str, columns: &[String], row: &[Value]) -> String {
+    let cols = columns
+        .iter()
+        .map(|col| grid::quote(col))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let vals = row.iter().map(sql_literal).collect::<Vec<_>>().join(", ");
+    format!("INSERT INTO {table} ({cols}) VALUES ({vals});\n")
+}
+
+fn markdown_record<'a>(cells: impl Iterator<Item = Option<&'a str>>) -> String {
+    let rendered = cells
+        .map(|cell| match cell {
+            None => "*NULL*".to_owned(),
+            Some(text) => text
+                .replace('|', "\\|")
+                .replace("\r\n", "<br>")
+                .replace(['\n', '\r'], "<br>"),
+        })
+        .collect::<Vec<_>>()
+        .join(" | ");
+    format!("| {rendered} |\n")
 }
 
 fn io_error(error: std::io::Error) -> AppError {
@@ -557,6 +717,7 @@ mod tests {
             columns: None,
             rows: None,
             geometry_column: Some(3),
+            table_name: None,
         };
         assert_eq!(request.extension(), "geojson");
         let temp = tempfile::tempdir().unwrap();
@@ -565,5 +726,83 @@ mod tests {
             .err()
             .unwrap();
         assert!(err.message.contains("geometry column"));
+    }
+
+    #[tokio::test]
+    async fn ndjson_sql_markdown_and_xlsx_exports_stream_and_persist() {
+        let temp = tempfile::tempdir().unwrap();
+        let columns = vec!["id".into(), "label".into(), "id".into()];
+        let rows = vec![
+            vec![
+                Value::String("1".into()),
+                Value::String("O'Hare\nLine".into()),
+                Value::Null,
+            ],
+            vec![
+                Value::String("2".into()),
+                Value::String("a|b".into()),
+                Value::Bool(true),
+            ],
+        ];
+        let cancel = ExportCancellation::new("export-2".into());
+        for (format, ext) in [
+            (ExportFormat::Ndjson, "ndjson"),
+            (ExportFormat::Sql, "sql"),
+            (ExportFormat::Markdown, "md"),
+            (ExportFormat::Xlsx, "xlsx"),
+        ] {
+            let request = ResultExportRequest {
+                export_id: "export-2".into(),
+                format,
+                scope: ExportScope::Selected,
+                token: None,
+                columns: Some(columns.clone()),
+                rows: Some(rows.clone()),
+                geometry_column: None,
+                table_name: Some("public.items".into()),
+            };
+            assert_eq!(request.extension(), ext);
+            request.validate().unwrap();
+            let path = temp.path().join(format!("out.{ext}"));
+            let mut file = ExportFile::create(&path, &request, &columns).await.unwrap();
+            for row in &rows {
+                file.row(row, &cancel, &|_| {}).await.unwrap();
+            }
+            let summary = file.finish(&cancel, &|_| {}).await.unwrap();
+            assert_eq!(summary.rows, 2);
+            assert!(summary.bytes > 0);
+        }
+        let ndjson = std::fs::read_to_string(temp.path().join("out.ndjson")).unwrap();
+        assert_eq!(ndjson.lines().count(), 2);
+        assert!(ndjson.contains("\"id_2\":null"));
+        let sql = std::fs::read_to_string(temp.path().join("out.sql")).unwrap();
+        assert!(sql.contains(r#"INSERT INTO "public"."items""#));
+        assert!(sql.contains("E'O''Hare\\nLine'"));
+        let md = std::fs::read_to_string(temp.path().join("out.md")).unwrap();
+        assert!(md.contains("a\\|b"));
+        assert!(md.contains("*NULL*"));
+        let archive =
+            zip::ZipArchive::new(std::fs::File::open(temp.path().join("out.xlsx")).unwrap())
+                .unwrap();
+        assert!(archive.len() >= 6);
+        assert_eq!(sql_literal(&serde_json::json!(42)), "42");
+        assert_eq!(sql_literal(&serde_json::json!([1, 2])), "'[1,2]'");
+        assert_eq!(sql_literal(&serde_json::json!(false)), "FALSE");
+        assert_eq!(format_sql_table_name(None), "\"exported_rows\"");
+        assert_eq!(
+            format_sql_table_name(Some("plain_table")),
+            "\"plain_table\""
+        );
+        let bad_table = ResultExportRequest {
+            export_id: "export-3".into(),
+            format: ExportFormat::Sql,
+            scope: ExportScope::Selected,
+            token: None,
+            columns: Some(vec!["id".into()]),
+            rows: Some(vec![]),
+            geometry_column: None,
+            table_name: Some("x".repeat(600)),
+        };
+        assert!(bad_table.validate().is_err());
     }
 }

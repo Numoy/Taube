@@ -12,7 +12,7 @@ interface SidebarPaneProps {
 export function SidebarPane({ app, navigatorMenu }: SidebarPaneProps) {
   const { workspace, projectScope, dataSources, queryExecution, databaseTools, busy, command } =
     app;
-  const { editor, history } = workspace.editor;
+  const { editor, history, setHistory, snippets, setSnippets } = workspace.editor;
   const { profileId, refreshing, connection, anySessionHasWork, validSessionSource, metadata } =
     workspace.sessions;
   const {
@@ -47,7 +47,11 @@ export function SidebarPane({ app, navigatorMenu }: SidebarPaneProps) {
             onDesignTable={(id, schema, table) =>
               databaseTools.openSchemaTools('design', id, schema, table)
             }
+            onSchemaDiagram={(id, schema, table) =>
+              databaseTools.openSchemaTools('diagram', id, schema, table)
+            }
             onCompareSchemas={(id) => databaseTools.openSchemaTools('compare', id)}
+            onBulkImport={(id, schema, table) => databaseTools.openBulkImport(id, schema, table)}
             restoreBlocked={anySessionHasWork()}
             onBackup={(id, scope) => databaseTools.openPgTool('backup', id, scope)}
             onRestore={(id) => databaseTools.openPgTool('restore', id)}
@@ -124,6 +128,16 @@ export function SidebarPane({ app, navigatorMenu }: SidebarPaneProps) {
               key={currentProject?.id}
               projectName={projectName}
               history={history}
+              snippets={snippets}
+              onSaveSnippets={setSnippets}
+              onToggleStar={(index) =>
+                setHistory((previous) =>
+                  previous.map((entry, idx) =>
+                    idx === index ? { ...entry, starred: !entry.starred } : entry,
+                  ),
+                )
+              }
+              onInsertSnippet={(sql) => editor.current?.insert(sql)}
               sourceName={profiles.find((profile) => profile.id === selectedSourceId)?.config.name}
               onOpen={(sql) => addTab(sql)}
             />

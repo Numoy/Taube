@@ -15,6 +15,8 @@ import type { GridSort } from './gridView';
 export type EditableStatement = NonNullable<StatementResult['edit']>;
 export type StatementColumn = StatementResult['columns'][number];
 export type StatementResultPage = NonNullable<StatementResult['page']>;
+export type GridCopyFormat =
+  'tsv' | 'csv' | 'sql-insert' | 'sql-update' | 'sql-in' | 'markdown' | 'json' | 'ndjson';
 
 export interface EditableGridProps {
   statement: StatementResult;
@@ -60,7 +62,7 @@ export interface GridHistory {
 
 export interface GridSession {
   statement: StatementResult;
-  copyFormat: 'tsv' | 'csv';
+  copyFormat: GridCopyFormat;
   search: string;
   resultPage: number;
   pageSize: number | 'all';
@@ -77,6 +79,8 @@ export interface GridSession {
   scrollLeft: number;
   error: string;
   inspectorOpen?: boolean;
+  statsOpen?: boolean;
+  chartOpen?: boolean;
   activeExtensionView?: string | null;
 }
 

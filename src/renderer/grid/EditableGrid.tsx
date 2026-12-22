@@ -31,9 +31,12 @@ import { GridToolbar } from './GridToolbar';
 import { GridTable } from './GridTable';
 import { GridPagination } from './GridPagination';
 import { GridDialogs } from './GridDialogs';
+import { computeSelectionStats } from './gridStats';
 import './editable-grid.css';
 
 const RecordInspector = lazyNamed(() => import('./RecordInspector'), 'RecordInspector');
+const GridStatsPanel = lazyNamed(() => import('./GridStatsPanel'), 'GridStatsPanel');
+const ResultChartView = lazyNamed(() => import('./ResultChartView'), 'ResultChartView');
 import './record-inspector.css';
 
 export type { EditableGridProps, GridSession } from './gridTypes';
@@ -94,6 +97,10 @@ export default function EditableGrid(props: EditableGridProps) {
     setError,
     inspectorOpen,
     setInspectorOpen,
+    statsOpen,
+    setStatsOpen,
+    chartOpen,
+    setChartOpen,
     activeExtensionView,
     setActiveExtensionView,
     focusFrame,
@@ -172,10 +179,19 @@ export default function EditableGrid(props: EditableGridProps) {
     cell,
     selected,
   });
+  const [statsColumn, setStatsColumn] = useState(0);
   const extensionViews = findResultExtensionViews(statement, props.schema);
   const resolvedExtensionView =
     extensionViews.find((view) => view.id === activeExtensionView) ?? null;
-  const tableVisible = !resolvedExtensionView;
+  const chartActive = chartOpen && !resolvedExtensionView;
+  const tableVisible = !resolvedExtensionView && !chartActive;
+  const selectionStats = useMemo(
+    () =>
+      selectedRows.length && selectedColumns.length
+        ? computeSelectionStats(statement, selectedRows, selectedColumns, draft)
+        : null,
+    [statement, selectedRows, selectedColumns, draft],
+  );
   const extensionRows = useMemo(
     () =>
       tableVisible
@@ -483,6 +499,7 @@ export default function EditableGrid(props: EditableGridProps) {
           pending,
           hasPendingDrafts: props.hasPendingDrafts,
           transactionState: transaction.state,
+          selectionMode,
           editor,
           selectedRow,
           visibleColumns,
@@ -556,6 +573,8 @@ export default function EditableGrid(props: EditableGridProps) {
         selectedPending={selectedPending}
         rowsLength={rows.length}
         inspectorOpen={inspectorOpen}
+        statsOpen={statsOpen}
+        chartOpen={chartActive}
         serverPage={serverPage}
         serverBlocked={serverBlocked}
         canExport={!!(props.onExport || props.onExportCsv)}
@@ -566,9 +585,12 @@ export default function EditableGrid(props: EditableGridProps) {
         hiddenColumnsSize={hiddenColumns.size}
         extensionViews={extensionViews.map(({ id, label }) => ({ id, label }))}
         activeExtensionView={resolvedExtensionView?.id ?? null}
-        onSelectExtensionView={setActiveExtensionView}
+        onSelectExtensionView={(id) => {
+          setActiveExtensionView(id);
+          if (id) setChartOpen(false);
+        }}
         error={error}
-        onAddRow={nav.addRow}
+        onAddRow={() => nav.addRow()}
         onDeleteRows={nav.deleteRows}
         onRevertLocal={() => {
           setEditor(null);
@@ -580,6 +602,14 @@ export default function EditableGrid(props: EditableGridProps) {
         }}
         onAction={(kind) => void nav.action(kind)}
         onToggleInspector={() => (inspectorOpen ? nav.closeInspector() : nav.openInspector())}
+        onToggleStats={() => {
+          if (cell) setStatsColumn(cell.column);
+          setStatsOpen((open) => !open);
+        }}
+        onToggleChart={() => {
+          setActiveExtensionView(null);
+          setChartOpen((open) => !open);
+        }}
         onContextAction={tableActions.contextAction}
         onOpenFilter={() => setFilterDialog(true)}
         onOpenImport={() => importFile.current?.click()}
@@ -619,6 +649,20 @@ export default function EditableGrid(props: EditableGridProps) {
               onCopyText={clipboard.copyText}
             />
           </Suspense>
+        ) : chartActive ? (
+          <Suspense fallback={null}>
+            <ResultChartView
+              statement={statement}
+              rows={extensionRows}
+              onSelectRow={(displayIndex) => {
+                const targetRow = rows[displayIndex];
+                if (targetRow) {
+                  nav.selectCells({ row: targetRow.id, column: cell?.column ?? 0 }, false, false);
+                }
+              }}
+              onCopyText={clipboard.copyText}
+            />
+          </Suspense>
         ) : (
           <GridTable
             viewportRef={viewport}
@@ -650,6 +694,7 @@ export default function EditableGrid(props: EditableGridProps) {
             applySort={tableActions.applySort}
             setHeaderContext={setHeaderContext}
             selectRow={nav.selectRow}
+            toggleSelectAllRows={nav.toggleSelectAllRows}
             isCellSelected={nav.isCellSelected}
             selectCells={nav.selectCells}
             focusAddress={nav.focusAddress}
@@ -689,6 +734,18 @@ export default function EditableGrid(props: EditableGridProps) {
             />
           </Suspense>
         )}
+        {statsOpen && (
+          <Suspense fallback={null}>
+            <GridStatsPanel
+              statement={statement}
+              rows={filtered}
+              draft={draft}
+              selectedColumnIndex={statsColumn}
+              onSelectColumn={setStatsColumn}
+              onClose={() => setStatsOpen(false)}
+            />
+          </Suspense>
+        )}
       </div>
       <GridPagination
         statement={statement}
@@ -698,6 +755,11 @@ export default function EditableGrid(props: EditableGridProps) {
         selectedRow={selectedRow}
         selectedColumn={selectedColumn}
         selectedValue={selectedValue}
+        selectionMode={selectionMode}
+        selectedCount={selectedCount}
+        selectedRowsCount={selectedRows.length}
+        anySelectedDeleted={selectedRows.some((row) => row.deleted)}
+        inspectorOpen={inspectorOpen}
         locked={!!locked}
         busy={busy}
         editor={editor}
@@ -709,6 +771,18 @@ export default function EditableGrid(props: EditableGridProps) {
         sortLength={sort.length}
         search={search}
         serverBlocked={serverBlocked}
+        selectionStats={selectionStats}
+        onToggleStats={() => {
+          if (cell) setStatsColumn(cell.column);
+          setStatsOpen((open) => !open);
+        }}
+        onDeleteRows={nav.deleteRows}
+        onRevertSelected={() => {
+          setEditor(null);
+          changeDraft(revertGridRows(draft, selected));
+        }}
+        onCloneRows={clipboard.cloneRows}
+        onToggleInspector={() => (inspectorOpen ? nav.closeInspector() : nav.openInspector())}
         onChangeCell={nav.changeCell}
         onFinishEditor={nav.finishEditor}
         onGoToPage={tableActions.goToPage}

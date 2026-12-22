@@ -243,7 +243,13 @@ export function SchemaCompare(props: SchemaCompareProps) {
                 : 'Compare columns, indexes and constraints, or select a table to compare its rows.'}
             </p>
           ) : data ? (
-            <TableComparison {...compared} sourceId={sourceId} onLoad={props.onLoadRows} />
+            <TableComparison
+              {...compared}
+              sourceId={sourceId}
+              targetReadOnly={target?.readOnly}
+              onLoad={props.onLoadRows}
+              onOpenSql={props.onOpenSql}
+            />
           ) : (
             <>
               <div className="schema-comparison-summary">

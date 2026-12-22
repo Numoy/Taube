@@ -1,0 +1,175 @@
+.ext-inspector-card {
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--editor);
+  padding: 8px;
+  font-size: 12px;
+}
+
+.ext-inspector-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+
+.ext-ltree-crumbs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ext-ltree-crumbs li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ext-ltree-depth {
+  font-size: 10px;
+  color: var(--muted);
+  min-width: 18px;
+}
+
+.ext-kv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.ext-kv-table th,
+.ext-kv-table td {
+  text-align: left;
+  padding: 3px 6px;
+  border-top: 1px solid var(--border-soft);
+  vertical-align: top;
+}
+
+.ext-kv-table th {
+  color: var(--accent);
+  font-weight: 500;
+  width: 36%;
+}
+
+.ext-result-panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--editor);
+}
+
+.ext-result-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--side);
+  font-size: 12px;
+}
+
+.ext-result-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ext-result-toolbar select {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--editor);
+  color: var(--text);
+}
+
+.ext-result-meta {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ext-result-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  overflow: auto;
+}
+
+.ext-result-empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ext-cron-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ext-cron-card {
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--side);
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.ext-cron-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.ext-cron-schedule {
+  color: var(--muted);
+}
+
+.ext-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+
+.ext-badge.ok {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.ext-badge.error {
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.ext-cron-sql {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--editor);
+  font-size: 11px;
+  overflow-x: auto;
+}
+
+.ext-cron-message {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}

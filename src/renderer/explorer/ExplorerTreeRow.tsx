@@ -1,5 +1,19 @@
 import type { KeyboardEvent } from 'react';
-import { Braces, ChevronRight, LoaderCircle, Play, Puzzle, Server, Type } from 'lucide-react';
+import {
+  Braces,
+  ChevronRight,
+  Hash,
+  ListTree,
+  LoaderCircle,
+  Play,
+  Puzzle,
+  Radio,
+  Server,
+  Shield,
+  Type,
+  Users,
+  Zap,
+} from 'lucide-react';
 import type { ImportedSource } from '../../shared/types';
 import {
   ColumnIcon as Columns3,
@@ -138,6 +152,20 @@ export function ExplorerTreeRow({
             <Type size={15} />
           ) : row.kind === 'extension' ? (
             <Puzzle size={14} />
+          ) : row.kind === 'index' ? (
+            <ListTree size={13} />
+          ) : row.kind === 'constraint' || row.kind === 'policy' ? (
+            <Shield size={13} />
+          ) : row.kind === 'trigger' ? (
+            <Zap size={13} />
+          ) : row.kind === 'sequence' ? (
+            <Hash size={13} />
+          ) : row.kind === 'role' ? (
+            <Users size={13} />
+          ) : row.kind === 'publication' ? (
+            <Radio size={13} />
+          ) : row.kind === 'partition' ? (
+            <Table2 size={13} />
           ) : row.primaryKey ? (
             <KeyRound size={13} className="key-icon" />
           ) : (
@@ -149,7 +177,14 @@ export function ExplorerTreeRow({
           {((showColumnTypes && row.kind === 'column') ||
             row.kind === 'routine' ||
             row.kind === 'server' ||
-            row.kind === 'extension') &&
+            row.kind === 'extension' ||
+            row.kind === 'index' ||
+            row.kind === 'constraint' ||
+            row.kind === 'trigger' ||
+            row.kind === 'policy' ||
+            row.kind === 'sequence' ||
+            row.kind === 'role' ||
+            row.kind === 'publication') &&
             row.detail && (
               <small className="explorer-column-type" title={row.detail}>
                 {row.detail}

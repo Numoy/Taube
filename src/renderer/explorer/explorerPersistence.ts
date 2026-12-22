@@ -34,6 +34,14 @@ export type TreeRow = {
     | 'folder'
     | 'table'
     | 'column'
+    | 'index'
+    | 'constraint'
+    | 'trigger'
+    | 'policy'
+    | 'partition'
+    | 'sequence'
+    | 'role'
+    | 'publication'
     | 'routine'
     | 'type'
     | 'extension';
@@ -109,6 +117,28 @@ export function extensionKey(sourceId: string, name: string) {
   return `${sourceId}:extension:${JSON.stringify(name)}`;
 }
 
+export function tableObjectKey(
+  sourceId: string,
+  kind: 'index' | 'constraint' | 'trigger' | 'policy' | 'partition',
+  schema: string,
+  table: string,
+  name: string,
+) {
+  return `${sourceId}:${kind}:${JSON.stringify([schema, table, name])}`;
+}
+
+export function sequenceKey(sourceId: string, schema: string, name: string) {
+  return `${sourceId}:sequence:${JSON.stringify([schema, name])}`;
+}
+
+export function roleKey(sourceId: string, name: string) {
+  return `${sourceId}:role:${JSON.stringify(name)}`;
+}
+
+export function publicationKey(sourceId: string, name: string) {
+  return `${sourceId}:publication:${JSON.stringify(name)}`;
+}
+
 export function treeStorageKey(projectId: string) {
   return `taube.explorer.tree.v1:${projectId}`;
 }
@@ -150,7 +180,7 @@ export function rowReference(row: TreeRow) {
   if (row.kind === 'column' && row.table)
     return `${quoteIdentifier(row.table.schema)}.${quoteIdentifier(row.table.name)}.${quoteIdentifier(row.label)}`;
   if (row.table) return `${quoteIdentifier(row.table.schema)}.${quoteIdentifier(row.table.name)}`;
-  if ((row.kind === 'routine' || row.kind === 'type') && row.schema)
+  if ((row.kind === 'routine' || row.kind === 'type' || row.kind === 'sequence') && row.schema)
     return `${quoteIdentifier(row.schema)}.${quoteIdentifier(row.label)}`;
   return quoteIdentifier(row.kind === 'folder' ? (row.schema ?? row.label) : row.label);
 }

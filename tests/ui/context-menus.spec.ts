@@ -186,6 +186,8 @@ test('table context menu groups object actions and generates SQL without executi
     'Export DDL…',
     'Edit DataF4',
     'Modify Table…',
+    'Schema Diagram…',
+    'Bulk Import (COPY)…',
     'Refresh',
     'Refresh Selected Object',
     'Deactivate',

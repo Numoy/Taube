@@ -8,15 +8,16 @@ Every designer load/refresh and comparison reads PostgreSQL catalogs through sep
 
 Snapshots include exact quoted relation/column names, formatted types, nullability, defaults, identity options, generated expressions, collations, constraints, foreign-key details and indexes. Snapshot size is bounded to 500 relations and 16 MiB, with statement/lock/overall timeouts. Capture times appear in comparison details. Catalog reads are fresh, but the database can still change after capture; refresh and review before executing a proposal.
 
-## Table designer
+## Table designer and ER diagrams
 
-Open **File → Table Designer…**, or right-click a table and choose **Modify Table…**. Select a table from the freshly loaded schema. The designer supports:
+Open **File → Table Designer…** (or right-click a table → **Modify Table…**) to alter an existing table, or **File → Create Table…** to design a new table from scratch. The designer supports:
 
+- Creating new tables with primary key columns, CHECK/UNIQUE constraints, composite foreign keys, partial (`WHERE`) / non-btree (`hash`, `gin`, `gist`, `brin`) indexes, and table comments.
 - Editing ordinary column names, types, nullability and defaults.
-- Adding and removing columns.
-- Adding simple btree indexes, including unique and multicolumn indexes.
-- Adding single-column foreign keys through the form, with supported update/delete actions.
+- Adding and removing columns, indexes, and constraints.
 - Inspecting existing indexes and constraints as SQL.
+
+Open **File → Schema Diagram…** (or right-click a schema/table → **Schema Diagram…**) to inspect an interactive pan/zoom Entity-Relationship diagram with foreign-key edges, schema/table search, focus filtering, and SVG/Mermaid ER export.
 
 Identity/generated columns retain their catalog properties; unsupported changes are blocked with a reason. Existing indexes and constraints are displayed rather than offered as a general-purpose visual editor. Table selection stays fixed while there are pending form changes; **Reset changes** restores the snapshot and unlocks selection.
 
@@ -52,4 +53,4 @@ Generator tests cover exact identifier quoting, SQL fragment validation, depende
 
 Choose **File → Compare Schemas**, pick two databases or schemas, then select **Compare**. This step only reads catalogs. Switch to **Table data** and choose a table present on both sides. Use its primary key (including composite keys) or a shared column with unique, non-null values. Select **Compare rows** to fetch the data. Expand any difference to see changed values side by side. NULL, empty text and an absent row are distinct.
 
-Each connection takes its own read-only snapshot and sees only rows available to that PostgreSQL role. The snapshots may differ in time. Shared columns are matched by name and compared using PostgreSQL text output with UTC timestamps. Formatting differences can count as changes. Columns found on one side only are listed separately. Taube rejects partial results, duplicate keys and NULL keys. Each table must fit within 5,000 visible rows and the 32 MiB display budget. The comparison never creates update SQL or changes an open transaction.
+Each connection takes its own read-only snapshot and sees only rows available to that PostgreSQL role. The snapshots may differ in time. Shared columns are matched by name and compared using PostgreSQL text output with UTC timestamps. Formatting differences can count as changes. Columns found on one side only are listed separately. Taube rejects partial results, duplicate keys and NULL keys. Each table must fit within 5,000 visible rows and the 32 MiB display budget. You can select individual diff rows and click **Preview sync SQL** to generate reviewable `BEGIN ... COMMIT` `INSERT`/`UPDATE`/`DELETE` SQL for the target database (with explicit destructive-delete acknowledgment and read-only enforcement); opening the SQL in a console never executes it automatically.

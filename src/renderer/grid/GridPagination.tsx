@@ -4,13 +4,18 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  Columns3,
+  Copy,
   Sigma,
+  Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import type { GridPageRequest, StatementResult } from '../../shared/types';
 import type { EditableStatement } from './gridTypes';
 import { RefreshIcon } from '../components/DatabaseIcons';
 import { gridValueText, type GridDisplayRow, type GridValue } from './gridDrafts';
+import { formatStatNumber, type SelectionQuickStats } from './gridStats';
 import type { CellAddress, CellEditor } from './gridTypes';
 
 interface GridPaginationProps {
@@ -21,6 +26,11 @@ interface GridPaginationProps {
   selectedRow: GridDisplayRow | null | undefined;
   selectedColumn: EditableStatement['columns'][number] | null | undefined | 0;
   selectedValue: GridValue | null;
+  selectionMode?: 'cells' | 'rows' | 'column';
+  selectedCount?: number;
+  selectedRowsCount?: number;
+  anySelectedDeleted?: boolean;
+  inspectorOpen?: boolean;
   locked: boolean;
   busy: boolean;
   editor: CellEditor | null;
@@ -32,6 +42,12 @@ interface GridPaginationProps {
   sortLength: number;
   search: string;
   serverBlocked: boolean;
+  selectionStats?: SelectionQuickStats | null;
+  onToggleStats?(): void;
+  onDeleteRows?(): void;
+  onRevertSelected?(): void;
+  onCloneRows?(): void;
+  onToggleInspector?(): void;
   onChangeCell(value: GridValue): void;
   onFinishEditor(cancel?: boolean): void;
   onGoToPage(pageIndex: number): void;
@@ -47,6 +63,11 @@ export function GridPagination({
   selectedRow,
   selectedColumn,
   selectedValue,
+  selectionMode,
+  selectedCount = 0,
+  selectedRowsCount = 0,
+  anySelectedDeleted = false,
+  inspectorOpen = false,
   locked,
   busy,
   editor,
@@ -58,6 +79,12 @@ export function GridPagination({
   sortLength,
   search,
   serverBlocked,
+  selectionStats,
+  onToggleStats,
+  onDeleteRows,
+  onRevertSelected,
+  onCloneRows,
+  onToggleInspector,
   onChangeCell,
   onFinishEditor,
   onGoToPage,
@@ -65,10 +92,16 @@ export function GridPagination({
   onLoadServerPage,
 }: GridPaginationProps) {
   const serverPage = statement.page;
+  const showRowBadge = selectedRowsCount > 1 || (selectionMode === 'rows' && selectedRowsCount > 0);
   return (
     <>
       {editable && anyWritable && cell && (
         <div className="grid-cell-actions">
+          {showRowBadge && (
+            <strong className="grid-selection-badge">
+              {selectedRowsCount} {selectedRowsCount === 1 ? 'row' : 'rows'} selected
+            </strong>
+          )}
           <span>
             {cell ? statement.columns[cell.column]?.name : 'Select a cell'}
             {selectedValue && (
@@ -122,10 +155,76 @@ export function GridPagination({
               </button>
             </>
           )}
+          {selectedRow?.inserted && selectedRowsCount === 1 ? (
+            <>
+              {onToggleInspector && (
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={onToggleInspector}
+                >
+                  <Columns3 size={11} />
+                  {inspectorOpen ? 'Hide form' : 'Fill in form'}
+                </button>
+              )}
+              {onDeleteRows && (
+                <button
+                  type="button"
+                  className="grid-cell-danger-action"
+                  disabled={locked}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={onDeleteRows}
+                >
+                  <Trash2 size={11} />
+                  Discard row
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              {onDeleteRows && selectedCount > 0 && (
+                <button
+                  type="button"
+                  className="grid-cell-danger-action"
+                  disabled={locked}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={onDeleteRows}
+                >
+                  <Trash2 size={11} />
+                  {selectedCount > 1 ? `Delete ${selectedCount} rows` : 'Delete row'}
+                </button>
+              )}
+              {onCloneRows && selectedCount > 0 && (
+                <button
+                  type="button"
+                  disabled={locked}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={onCloneRows}
+                >
+                  <Copy size={11} />
+                  Duplicate
+                </button>
+              )}
+              {onRevertSelected && anySelectedDeleted && (
+                <button
+                  type="button"
+                  className="grid-cell-accent-action"
+                  disabled={busy}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={onRevertSelected}
+                >
+                  <Undo2 size={11} />
+                  Undo delete
+                </button>
+              )}
+            </>
+          )}
           <small className="grid-key-hint">
             {editor && selectedColumn && selectedColumn.enumValues?.length
               ? 'Enter to choose · Tab or ✓ to accept · Esc to cancel'
-              : 'Double-click or F2 to edit · Enter to accept · Esc to cancel'}
+              : selectionMode === 'rows'
+                ? 'Delete / ⌘⌫ to remove · ⌘D to duplicate · Esc to clear'
+                : 'Double-click or F2 to edit · Enter to accept · Esc to cancel'}
           </small>
         </div>
       )}
@@ -277,6 +376,26 @@ export function GridPagination({
               : ' matching rows'
             : ''}
         </span>
+        {selectionStats && selectionStats.cellCount > 1 && (
+          <button
+            type="button"
+            className="grid-selection-stats"
+            aria-label="Selection quick statistics"
+            title="Click to toggle column statistics"
+            onClick={onToggleStats}
+          >
+            <span>{selectionStats.cellCount.toLocaleString()} cells</span>
+            {selectionStats.numericCount > 0 && selectionStats.sum !== null && (
+              <>
+                <span>Sum {formatStatNumber(selectionStats.sum)}</span>
+                <span>Avg {formatStatNumber(selectionStats.mean!)}</span>
+              </>
+            )}
+            {selectionStats.nullCount > 0 && (
+              <span>{selectionStats.nullCount.toLocaleString()} NULL</span>
+            )}
+          </button>
+        )}
         <span>
           {page + 1} / {pageCount}
         </span>

@@ -23,7 +23,13 @@ const CONNECTION_KEYS: [&str; 9] = [
 const SSH_KEYS: [&str; 4] = ["enabled", "host", "port", "user"];
 const CREDENTIAL_DESTINATION_KEYS: [&str; 3] = ["host", "port", "ssh"];
 const MCP_ACCESS_KEYS: [&str; 5] = ["host", "port", "database", "user", "ssh"];
-pub const DATABASE_TOOLS: [&str; 3] = ["list_tables", "describe_table", "run_query"];
+pub const DATABASE_TOOLS: [&str; 5] = [
+    "list_tables",
+    "describe_table",
+    "run_query",
+    "explain_query",
+    "server_activity",
+];
 const DATABASE_TOOLS_NEED_APPLICATION: &str =
     "Database tools run only through the running Taube application. Open Taube and retry.";
 const LIST_TABLES_SQL: &str = "SELECT n.nspname AS schema, c.relname AS name, CASE c.relkind WHEN 'r' THEN 'table' WHEN 'p' THEN 'partitioned table' WHEN 'v' THEN 'view' WHEN 'm' THEN 'materialized view' ELSE 'foreign table' END AS kind, obj_description(c.oid, 'pg_class') AS comment FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\\_toast%' AND n.nspname NOT LIKE 'pg\\_temp%' ORDER BY 1, 2";
@@ -78,9 +84,13 @@ fn closed_project<'a>(
 ) -> Result<&'a mut ProjectWorkspace, String> {
     let index = project_index(workspace, text(arguments, "project")?)?;
     let project = &mut workspace.projects[index];
-    if open.contains(&project.id) {
+    let live_sync = arguments
+        .get("liveSync")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if open.contains(&project.id) && !live_sync {
         return Err(format!(
-            "“{}” is open in a Taube window, which would overwrite this change. Switch that window to another project or close it, then retry.",
+            "“{}” is open in a Taube window, which would overwrite this change. Switch that window to another project, close it, or pass liveSync: true to merge into the open window.",
             project.name
         ));
     }
@@ -345,6 +355,7 @@ pub fn call(
                 tabs: Vec::new(),
                 active_tab_id: String::new(),
                 history: Vec::new(),
+                snippets: Vec::new(),
                 sidebar_width: None,
                 schema_cache: BTreeMap::new(),
             };
@@ -407,6 +418,18 @@ pub async fn read_database(
     arguments: &Value,
 ) -> Result<Value, String> {
     use crate::database::{DatabaseService, READ_ONLY_ROW_LIMIT};
+    if tool == "server_activity" {
+        let activity = DatabaseService::server_activity(config, None)
+            .await
+            .map_err(|error| error.message)?;
+        return serde_json::to_value(activity)
+            .map_err(|_| "The activity snapshot could not be encoded.".to_string());
+    }
+    if tool == "explain_query" {
+        return DatabaseService::explain_query_json(config, text(arguments, "sql")?)
+            .await
+            .map_err(|error| error.message);
+    }
     let rows = match tool {
         "list_tables" => {
             DatabaseService::read_only_rows(config, LIST_TABLES_SQL, &[], READ_ONLY_ROW_LIMIT).await
@@ -475,16 +498,20 @@ fn tools() -> Value {
     let mut saved_connection = connection_fields.clone();
     saved_connection["project"] = project.clone();
     saved_connection["connection"] = json!({ "type": "string", "description": "Id or name of the connection to edit. Omit to add one; host, database and user are then required." });
+    saved_connection["liveSync"] = json!({ "type": "boolean", "description": "Pass true to merge into a project currently open in Taube." });
     let mut saved_tab = tab_fields.clone();
     saved_tab["project"] = project.clone();
     saved_tab["tab"] =
         json!({ "type": "string", "description": "Id of the tab to edit. Omit to add one." });
-    let closed = "Fails while the project is open in a Taube window.";
+    saved_tab["liveSync"] = json!({ "type": "boolean", "description": "Pass true to merge into a project currently open in Taube." });
+    let closed = "Fails while the project is open in a Taube window unless liveSync is true.";
     let shared = "Requires Taube to be running and a connection whose mcpAccess the user enabled in Taube. Runs in a separate read-only transaction; the rows are returned to this client.";
     let database = json!({ "project": project, "connection": { "type": "string", "description": "Connection id or name." } });
     let mut described = database.clone();
     described["schema"] = json!({ "type": "string" });
     described["table"] = json!({ "type": "string" });
+    let mut explained = database.clone();
+    explained["sql"] = json!({ "type": "string", "description": "One SQL statement to inspect with EXPLAIN (FORMAT JSON) without executing mutations." });
     let mut queried = database.clone();
     queried["sql"] = json!({ "type": "string", "description": "One SELECT, VALUES or WITH query without parameters." });
     queried["maxRows"] = json!({ "type": "integer", "description": "1 to 1000. Defaults to 200." });
@@ -503,6 +530,16 @@ fn tools() -> Value {
             "name": "run_query",
             "description": format!("Run one read-only query and return up to maxRows rows as text values, at most 1 MiB. {shared}"),
             "inputSchema": { "type": "object", "properties": queried, "required": ["project", "connection", "sql"] }
+        },
+        {
+            "name": "explain_query",
+            "description": format!("Return PostgreSQL EXPLAIN (FORMAT JSON) query plan without executing ANALYZE. {shared}"),
+            "inputSchema": { "type": "object", "properties": explained, "required": ["project", "connection", "sql"] }
+        },
+        {
+            "name": "server_activity",
+            "description": format!("Inspect active PostgreSQL client sessions and lock waiters via pg_stat_activity. {shared}"),
+            "inputSchema": { "type": "object", "properties": database, "required": ["project", "connection"] }
         },
         {
             "name": "list_projects",
@@ -530,7 +567,7 @@ fn tools() -> Value {
         {
             "name": "rename_project",
             "description": format!("Rename a project. {closed}"),
-            "inputSchema": { "type": "object", "properties": { "project": project, "name": { "type": "string" } }, "required": ["project", "name"] }
+            "inputSchema": { "type": "object", "properties": { "project": project, "name": { "type": "string" }, "liveSync": { "type": "boolean" } }, "required": ["project", "name"] }
         },
         {
             "name": "save_connection",

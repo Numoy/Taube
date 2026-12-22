@@ -12,7 +12,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
 export type ProjectSnapshot = Pick<
   ProjectWorkspace,
-  'profiles' | 'tabs' | 'activeTabId' | 'history' | 'sidebarWidth' | 'schemaCache'
+  'profiles' | 'tabs' | 'activeTabId' | 'history' | 'snippets' | 'sidebarWidth' | 'schemaCache'
 >;
 
 export function cleanProfiles(profiles: ImportedSource[]): ImportedSource[] {
@@ -44,6 +44,7 @@ export function createProject(name: string): ProjectWorkspace {
 export function useWorkspace(
   snapshot: ProjectSnapshot,
   restore: (project: ProjectWorkspace) => void,
+  onLiveSync?: (incoming: ProjectWorkspace) => void,
 ) {
   const [workspace, setWorkspace] = useState<WorkspaceState | null>(null);
   const [ready, setReady] = useState(false);
@@ -53,8 +54,8 @@ export function useWorkspace(
   const workspaceRef = useRef<WorkspaceState | null>(null);
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
-  const callbacks = useRef({ restore });
-  callbacks.current = { restore };
+  const callbacks = useRef({ restore, onLiveSync });
+  callbacks.current = { restore, onLiveSync };
   const transitionRef = useRef(false);
   const reloadSequence = useRef(0);
   const reloadPending = useRef(false);
@@ -99,6 +100,20 @@ export function useWorkspace(
     const current = workspaceRef.current;
     if (!response.ok || response.value.activeProjectId !== current.activeProjectId) return;
     const active = current.projects.find((project) => project.id === current.activeProjectId);
+    const incomingActive = response.value.projects.find(
+      (project) => project.id === current.activeProjectId,
+    );
+    if (incomingActive && active) {
+      const localTabIds = new Set(active.tabs.map((tab) => tab.id));
+      const localProfileIds = new Set(active.profiles.map((profile) => profile.id));
+      const hasAddedTabs = incomingActive.tabs.some((tab) => !localTabIds.has(tab.id));
+      const hasAddedProfiles = incomingActive.profiles.some(
+        (profile) => !localProfileIds.has(profile.id),
+      );
+      if (hasAddedTabs || hasAddedProfiles) {
+        callbacks.current.onLiveSync?.(incomingActive);
+      }
+    }
     publish({
       ...response.value,
       projects: response.value.projects.map((project) =>

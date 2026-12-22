@@ -29,7 +29,7 @@ import {
   buildResultForRows,
   buildSelectedText,
 } from './gridClipboardHelpers';
-import type { CellAddress, CellEditor, EditableStatement } from './gridTypes';
+import type { CellAddress, CellEditor, EditableStatement, GridCopyFormat } from './gridTypes';
 
 interface UseGridClipboardInput {
   containerRef: RefObject<HTMLDivElement | null>;
@@ -60,7 +60,7 @@ interface UseGridClipboardInput {
   hiddenColumns: Set<number>;
   rectangleRows: string[];
   rectangleColumns: number[];
-  copyFormat: 'tsv' | 'csv';
+  copyFormat: GridCopyFormat;
   locked: boolean | undefined;
   pending: number;
   loadedPageSize: number;
@@ -120,7 +120,10 @@ export function useGridClipboard(input: UseGridClipboardInput) {
   } = input;
 
   function selectedText() {
-    return buildSelectedText(selectedRows, selectedColumns, draft, statement.rows, copyFormat);
+    return buildSelectedText(selectedRows, selectedColumns, draft, statement.rows, copyFormat, {
+      columns: statement.columns,
+      editable: statement.edit ?? undefined,
+    });
   }
 
   function copyText(text: string) {

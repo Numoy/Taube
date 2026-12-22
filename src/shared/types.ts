@@ -1,10 +1,26 @@
 import type { RecoveredGridEdits } from './recovery';
+export type {
+  BulkImportFilePreview,
+  BulkImportOptions,
+  BulkImportResult,
+  DatabaseHealthSnapshot,
+  ExternalClientFormat,
+  LocalPostgresDiscovery,
+  LockEntry,
+  OperationProgressEntry,
+  PgChannelNotification,
+  ProjectSnippet,
+  SlowQueryEntry,
+  TableStorageEntry,
+  UnusedIndexEntry,
+} from './tools';
 
 export type TlsMode = 'disable' | 'prefer' | 'verify' | 'verifyca' | 'require';
 export type ChannelBindingMode = 'disable' | 'prefer' | 'require';
 export type SecretSource =
   | { provider: 'onepassword'; reference: string; account: string }
-  | { provider: 'environment'; variable: string };
+  | { provider: 'environment'; variable: string }
+  | { provider: 'command'; program: string; args: string[] };
 export interface CredentialSources {
   databasePassword?: SecretSource | null;
   sshPassword?: SecretSource | null;
@@ -55,6 +71,8 @@ export interface ConnectionConfig {
   channelBinding?: ChannelBindingMode | null;
   searchPath?: string | null;
   sslRootCert?: string | null;
+  sslClientCert?: string | null;
+  sslClientKey?: string | null;
   ssh?: SshConfig | null;
 }
 export interface CredentialSecrets {
@@ -89,6 +107,49 @@ export interface ColumnInfo {
   enumValues?: string[];
   enumValuesTruncated?: boolean;
 }
+export interface TableIndexInfo {
+  name: string;
+  unique: boolean;
+  primary: boolean;
+  method: string;
+  columns: string[];
+  definition: string;
+}
+export interface TableConstraintInfo {
+  name: string;
+  kind: string;
+  definition: string;
+}
+export interface TableTriggerInfo {
+  name: string;
+  timing: string;
+  events: string[];
+  functionName: string;
+  enabled: boolean;
+}
+export interface TablePolicyInfo {
+  name: string;
+  command: string;
+  permissive: boolean;
+  roles: string[];
+  usingExpr?: string | null;
+  checkExpr?: string | null;
+}
+export interface SequenceInfo {
+  schema: string;
+  name: string;
+  dataType: string;
+}
+export interface RoleInfo {
+  name: string;
+  superuser: boolean;
+  canLogin: boolean;
+  canCreateDb: boolean;
+}
+export interface PublicationInfo {
+  name: string;
+  allTables: boolean;
+}
 export interface TableInfo {
   schema: string;
   name: string;
@@ -97,6 +158,13 @@ export interface TableInfo {
   comment?: string;
   uniqueKeys?: string[][];
   uniqueKeysTruncated?: boolean;
+  indexes?: TableIndexInfo[];
+  constraints?: TableConstraintInfo[];
+  triggers?: TableTriggerInfo[];
+  policies?: TablePolicyInfo[];
+  partitions?: string[];
+  rowEstimate?: number | null;
+  totalBytes?: number | null;
 }
 export interface RoutineInfo {
   schema: string;
@@ -144,6 +212,9 @@ export interface SchemaInfo {
   foreignKeys?: ForeignKeyInfo[];
   types?: DatabaseTypeInfo[];
   extensions?: DatabaseExtensionInfo[];
+  sequences?: SequenceInfo[];
+  roles?: RoleInfo[];
+  publications?: PublicationInfo[];
 }
 export interface ResultColumn {
   name: string;
@@ -209,12 +280,13 @@ export interface GridRestoreFilter extends Omit<GridFilter, 'column'> {
 }
 export interface ResultExportRequest {
   exportId: string;
-  format: 'csv' | 'json' | 'geojson';
+  format: 'csv' | 'json' | 'geojson' | 'ndjson' | 'sql' | 'markdown' | 'xlsx';
   scope: 'selected' | 'loaded' | 'all';
   token?: string;
   columns?: string[];
   rows?: unknown[][];
   geometryColumn?: number;
+  tableName?: string;
 }
 export interface ResultExportProgress {
   exportId: string;
@@ -314,6 +386,11 @@ export interface ProjectHistoryEntry {
   sql: string;
   time: string;
   duration: number;
+  sourceName?: string;
+  database?: string;
+  rowCount?: number;
+  failed?: boolean;
+  starred?: boolean;
 }
 export interface ProjectSchemaCache {
   target: string;
@@ -326,6 +403,7 @@ export interface ProjectWorkspace {
   tabs: ProjectTab[];
   activeTabId: string;
   history: ProjectHistoryEntry[];
+  snippets?: import('./tools').ProjectSnippet[];
   sidebarWidth?: number;
   schemaCache?: Record<string, ProjectSchemaCache>;
 }
@@ -590,6 +668,19 @@ export interface TaubeApi {
     config: ConnectionConfig,
     signal: BackendSignal,
   ): Promise<Reply<ServerActivity>>;
+  databaseHealth(
+    config: ConnectionConfig,
+  ): Promise<Reply<import('./tools').DatabaseHealthSnapshot>>;
+  startChannelListener(config: ConnectionConfig, channel: string): Promise<Reply<string[]>>;
+  stopChannelListener(channel: string | null): Promise<Reply<string[]>>;
+  sendChannelNotification(
+    config: ConnectionConfig,
+    channel: string,
+    payload: string,
+  ): Promise<Reply<void>>;
+  onChannelNotification(
+    listener: (event: import('./tools').PgChannelNotification) => void,
+  ): Promise<() => void>;
   chooseBackupFile(): Promise<Reply<BackupFile | null>>;
   chooseBackupDirectory(): Promise<Reply<BackupFile | null>>;
   listBackupContents(file: BackupFile, toolPath: string | null): Promise<Reply<BackupEntry[]>>;
@@ -605,6 +696,11 @@ export interface TaubeApi {
   ): Promise<Reply<DdlExportResult | null>>;
   exportResult(request: ResultExportRequest): Promise<Reply<ResultExportResult | null>>;
   cancelResultExport(exportId: string): Promise<Reply<boolean>>;
+  chooseBulkImportFile(): Promise<Reply<import('./tools').BulkImportFilePreview | null>>;
+  bulkImportTable(
+    config: ConnectionConfig,
+    options: import('./tools').BulkImportOptions,
+  ): Promise<Reply<import('./tools').BulkImportResult>>;
   exportCsv(csv: string): Promise<Reply<boolean>>;
   loadCredentials(profileId: string, config: ConnectionConfig): Promise<Reply<CredentialSecrets>>;
   saveCredentials(
@@ -635,6 +731,14 @@ export interface TaubeApi {
   downloadUpdate(): Promise<Reply<UpdateStatus>>;
   installUpdate(): Promise<Reply<void>>;
   discoverDataGrip(): Promise<Reply<ConfigurationCandidate[]>>;
+  discoverLocalPostgres(): Promise<Reply<import('./tools').LocalPostgresDiscovery[]>>;
+  importClientFile(
+    format: import('./tools').ExternalClientFormat,
+  ): Promise<Reply<ImportResult | null>>;
+  importClientText(
+    format: import('./tools').ExternalClientFormat,
+    content: string,
+  ): Promise<Reply<ImportResult>>;
   importDataGripFile(path?: string): Promise<Reply<ImportResult | null>>;
   importDataGripXml(xml: string): Promise<Reply<ImportResult>>;
 }

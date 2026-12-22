@@ -75,6 +75,14 @@ export function mergeCatalogDetails(current: SchemaInfo, details: SchemaInfo): S
       ...(details.foreignKeys ?? []),
     ],
     extensions: details.extensions?.length ? details.extensions : (current.extensions ?? []),
+    sequences: [
+      ...(current.sequences ?? []).filter((seq) => !schemas.has(seq.schema)),
+      ...(details.sequences ?? []),
+    ],
+    roles: details.roles?.length ? details.roles : (current.roles ?? []),
+    publications: details.publications?.length
+      ? details.publications
+      : (current.publications ?? []),
     catalog: {
       complete: current.catalog?.complete ?? true,
       loadedTables: [...new Set([...(current.catalog?.loadedTables ?? []), ...updated])],

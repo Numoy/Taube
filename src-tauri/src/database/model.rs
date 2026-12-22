@@ -53,6 +53,10 @@ pub struct ConnectionConfig {
     pub search_path: Option<String>,
     #[serde(default)]
     pub ssl_root_cert: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssl_client_cert: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssl_client_key: Option<String>,
     #[serde(default)]
     pub ssh: Option<SshConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -87,7 +91,73 @@ pub struct ColumnInfo {
     pub enum_values_truncated: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableIndexInfo {
+    pub name: String,
+    pub unique: bool,
+    pub primary: bool,
+    pub method: String,
+    pub columns: Vec<String>,
+    pub definition: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableConstraintInfo {
+    pub name: String,
+    pub kind: String,
+    pub definition: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableTriggerInfo {
+    pub name: String,
+    pub timing: String,
+    pub events: Vec<String>,
+    pub function_name: String,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TablePolicyInfo {
+    pub name: String,
+    pub command: String,
+    pub permissive: bool,
+    pub roles: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub using_expr: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_expr: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SequenceInfo {
+    pub schema: String,
+    pub name: String,
+    pub data_type: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleInfo {
+    pub name: String,
+    pub superuser: bool,
+    pub can_login: bool,
+    pub can_create_db: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicationInfo {
+    pub name: String,
+    pub all_tables: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TableInfo {
     pub schema: String,
@@ -100,6 +170,20 @@ pub struct TableInfo {
     pub unique_keys: Vec<Vec<String>>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unique_keys_truncated: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub indexes: Vec<TableIndexInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub constraints: Vec<TableConstraintInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub triggers: Vec<TableTriggerInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub policies: Vec<TablePolicyInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub partitions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row_estimate: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_bytes: Option<i64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -143,7 +227,7 @@ pub struct DatabaseExtensionInfo {
     pub comment: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SchemaInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -158,6 +242,12 @@ pub struct SchemaInfo {
     pub types: Vec<DatabaseTypeInfo>,
     #[serde(default)]
     pub extensions: Vec<DatabaseExtensionInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sequences: Vec<SequenceInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<RoleInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub publications: Vec<PublicationInfo>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

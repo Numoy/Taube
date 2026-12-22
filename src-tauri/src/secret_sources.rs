@@ -21,6 +21,11 @@ pub enum SecretSource {
     Environment {
         variable: String,
     },
+    Command {
+        program: String,
+        #[serde(default)]
+        args: Vec<String>,
+    },
 }
 
 #[derive(Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -67,6 +72,18 @@ fn valid_variable(variable: &str) -> bool {
             .all(|(i, c)| c.is_ascii_alphabetic() || c == b'_' || i > 0 && c.is_ascii_digit())
 }
 
+fn valid_command(program: &str, args: &[String]) -> bool {
+    let trimmed = program.trim();
+    !trimmed.is_empty()
+        && trimmed.len() <= 1024
+        && Path::new(trimmed).is_absolute()
+        && !trimmed.chars().any(char::is_control)
+        && args.len() <= 32
+        && args
+            .iter()
+            .all(|arg| arg.len() <= 1024 && !arg.chars().any(|c| c == '\0' || c.is_control()))
+}
+
 impl SecretSource {
     pub fn validate(&self) -> Result<(), AppError> {
         match self {
@@ -76,8 +93,9 @@ impl SecretSource {
                 Ok(())
             }
             Self::Environment { variable } if valid_variable(variable) => Ok(()),
+            Self::Command { program, args } if valid_command(program, args) => Ok(()),
             _ => Err(failure(
-                "Enter a valid 1Password op://vault/item/field reference and account, or an environment variable name.",
+                "Enter a valid 1Password op:// reference, environment variable name, or absolute command path.",
             )),
         }
     }
@@ -196,6 +214,53 @@ fn account_args(account: &str) -> Result<Vec<String>, AppError> {
     })
 }
 
+async fn run_credential_command(program: &str, args: &[String]) -> Result<String, AppError> {
+    let mut child = Command::new(program.trim())
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|_| failure("The credential command could not be started. Check its absolute path and permissions."))?;
+    let mut stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| failure("Credential command output is unavailable."))?
+        .take((SECRET_LIMIT + 1) as u64);
+    let bytes = tokio::time::timeout(Duration::from_secs(30), async {
+        let mut out = Vec::new();
+        stdout
+            .read_to_end(&mut out)
+            .await
+            .map_err(|_| failure("Credential command output could not be read."))?;
+        if out.len() > SECRET_LIMIT {
+            return Err(failure(
+                "The credential command returned more than 64 KiB of output.",
+            ));
+        }
+        let status = child
+            .wait()
+            .await
+            .map_err(|_| failure("The credential command did not finish."))?;
+        if !status.success() {
+            return Err(failure(
+                "The credential command exited with a non-zero status. Check its arguments and authentication state.",
+            ));
+        }
+        Ok(out)
+    })
+    .await
+    .map_err(|_| failure("The credential command timed out after 30 seconds."))??;
+    let text = String::from_utf8(bytes)
+        .map_err(|_| failure("The credential command did not return valid UTF-8."))?;
+    Ok(text
+        .strip_suffix("\r\n")
+        .or_else(|| text.strip_suffix('\n'))
+        .unwrap_or(&text)
+        .to_owned())
+}
+
 pub(crate) async fn resolve_source(source: &SecretSource) -> Result<String, AppError> {
     source.validate()?;
     let value = match source {
@@ -206,6 +271,7 @@ pub(crate) async fn resolve_source(source: &SecretSource) -> Result<String, AppE
             String::from_utf8(op(args, SECRET_LIMIT).await?).map_err(|_| failure("The referenced password is not valid UTF-8."))?
         }
         SecretSource::Environment { variable } => std::env::var(variable).map_err(|_| failure("The referenced environment variable is unavailable to Taube. Launch Taube from the process that supplies it, or choose another credential source."))?,
+        SecretSource::Command { program, args } => run_credential_command(program, args).await?,
     };
     if value.is_empty() || value.len() > SECRET_LIMIT || value.contains('\0') {
         return Err(failure(
@@ -491,5 +557,29 @@ mod tests {
             reference.as_bytes()
         );
         assert!(!directory.path().join("should-never-exist").exists());
+
+        let ok_cmd = SecretSource::Command {
+            program: "/bin/sh".into(),
+            args: vec!["-c".into(), "printf 'tok\\r\\n'".into()],
+        };
+        assert_eq!(resolve_source(&ok_cmd).await.unwrap(), "tok");
+
+        let fail_cmd = SecretSource::Command {
+            program: "/bin/sh".into(),
+            args: vec!["-c".into(), "exit 1".into()],
+        };
+        assert!(resolve_source(&fail_cmd).await.is_err());
+
+        let missing_cmd = SecretSource::Command {
+            program: "/nonexistent-taube-secret-bin".into(),
+            args: vec![],
+        };
+        assert!(resolve_source(&missing_cmd).await.is_err());
+
+        let big_cmd = SecretSource::Command {
+            program: "/usr/bin/head".into(),
+            args: vec!["-c".into(), "66000".into(), "/dev/zero".into()],
+        };
+        assert!(resolve_source(&big_cmd).await.is_err());
     }
 }

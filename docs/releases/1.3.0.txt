@@ -1,0 +1,11 @@
+Taube 1.3.0
+
+Copy query results in 8 formats including SQL INSERT, SQL UPDATE, SQL IN, Markdown, JSON, and NDJSON, or stream exports to XLSX, NDJSON, SQL INSERT, and Markdown. Inspect column distributions, quick selection statistics, and interactive SVG charts directly on loaded results.
+
+Edit tables more smoothly with an inline quick-add row at the bottom of the grid, clearer row checkboxes and full-row selection styling, one-click Delete and Undo Delete actions, and searchable JSONB tree and bytea hex/UTF-8/image cell viewers.
+
+Explore database structure with an interactive Schema ER Diagram, create new tables with CHECK/UNIQUE constraints, partial and non-btree indexes, and comments in the Visual Table Designer, and review generated sync SQL in Table Data Comparison.
+
+Monitor locks, slow queries via pg_stat_statements, table bloat, unused indexes, cache hit ratio, maintenance progress, and live LISTEN/NOTIFY channels in Server Activity. Stream large CSV, TSV, or NDJSON files via transactional COPY FROM STDIN with dry-run validation.
+
+Save project SQL snippets, star query history, connect over mTLS or Unix sockets with custom CLI credential commands, auto-discover local PostgreSQL instances, import from TablePlus, DBeaver, pgAdmin, .pgpass, and pg_service.conf, and use six new native extension plugins (TimescaleDB, pg_cron, ltree, hstore, pg_trgm, pg_stat_statements) alongside expanded MCP tools with live workspace sync.

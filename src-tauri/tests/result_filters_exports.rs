@@ -29,6 +29,7 @@ fn request(token: &str, format: ExportFormat) -> ResultExportRequest {
         columns: None,
         rows: None,
         geometry_column: None,
+        table_name: None,
     }
 }
 
@@ -400,6 +401,7 @@ async fn loaded_export_works_without_connection_and_validates_shape() {
             vec![json!("x\n\"y"), json!(1)],
         ]),
         geometry_column: None,
+        table_name: None,
     };
     let exported = service
         .export_result(request.clone(), &path, |_| {})
@@ -635,6 +637,7 @@ async fn geojson_export_streams_feature_collection_for_selected_and_all_scopes()
             vec![json!("Empty"), Value::Null, json!("None")],
         ]),
         geometry_column: Some(1),
+        table_name: None,
     };
     let exported = service
         .export_result(selected_request, &selected_path, |_| {})
@@ -707,6 +710,7 @@ async fn geojson_invalid_or_projected_local_rows_preserve_the_destination() {
             columns: Some(vec!["geom".into()]),
             rows: Some(vec![vec![Value::Null], vec![json!(geometry)]]),
             geometry_column: Some(0),
+            table_name: None,
         };
         let error = service
             .export_result(request, &path, |_| {})

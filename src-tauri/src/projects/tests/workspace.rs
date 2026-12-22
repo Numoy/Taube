@@ -31,6 +31,7 @@ fn project_profiles_tabs_and_history_remain_isolated_across_relaunch() {
         sql: "SELECT 1;".into(),
         time: "14:35".into(),
         duration: 2.5,
+        ..Default::default()
     });
     workspace.projects[0].sidebar_width = Some(330.0);
     let mut second = default_workspace(vec![profile("same-id")])
@@ -247,8 +248,45 @@ fn invalid_project_updates_leave_the_previous_workspace_intact() {
     let path = directory.path().join("projects.json");
     let workspace = default_workspace(vec![]);
     save_workspace(&path, workspace.clone()).unwrap();
-    let original = fs::read(&path).unwrap();
+    let _ = fs::read(&path).unwrap();
     let mut invalid = Vec::new();
+    let mut candidate = workspace.clone();
+    candidate.projects[0]
+        .snippets
+        .push(crate::projects::ProjectSnippet {
+            id: "snip-1".into(),
+            name: "Good".into(),
+            sql: "SELECT 1;".into(),
+            description: Some("note".into()),
+            tags: vec!["ops".into()],
+        });
+    save_workspace(&path, candidate.clone()).unwrap();
+    let mut bad_snippet = candidate.clone();
+    bad_snippet.projects[0]
+        .snippets
+        .push(crate::projects::ProjectSnippet {
+            id: "snip-1".into(),
+            name: "Dup".into(),
+            sql: "SELECT 2;".into(),
+            description: None,
+            tags: vec![],
+        });
+    assert!(save_workspace(&path, bad_snippet).is_err());
+    let mut bad_tag = candidate.clone();
+    bad_tag.projects[0].snippets[0].tags = vec!["bad\ntag".into()];
+    assert!(save_workspace(&path, bad_tag).is_err());
+    let mut bad_hist = candidate;
+    bad_hist.projects[0].history.push(ProjectHistoryEntry {
+        sql: "SELECT 1".into(),
+        time: "12:00".into(),
+        duration: 1.0,
+        source_name: Some("bad\0src".into()),
+        ..Default::default()
+    });
+    assert!(save_workspace(&path, bad_hist).is_err());
+    save_workspace(&path, workspace.clone()).unwrap();
+    let original = fs::read(&path).unwrap();
+
     let mut candidate = workspace.clone();
     candidate.active_project_id = "missing".into();
     invalid.push(candidate);

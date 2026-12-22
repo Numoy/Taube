@@ -105,9 +105,15 @@ describe('hosted PostgreSQL quick connect', () => {
     ).toThrow('DATABASE_PUBLIC_URL');
   });
   it('does not silently discard unsupported security parameters or expose pasted secrets in errors', () => {
+    const mtls = readConnectionString(
+      'postgres://owned:owned-secret@host/db?sslmode=verify-full&sslcert=/owned/client.crt&sslkey=/owned/client.key',
+      'postgresql',
+    );
+    expect(mtls.config.sslClientCert).toBe('/owned/client.crt');
+    expect(mtls.config.sslClientKey).toBe('/owned/client.key');
     for (const input of [
       'postgres://owned:owned-secret@host/db?channel_binding=invalid',
-      'postgres://owned:owned-secret@host/db?sslcert=/owned/client.pem',
+      'postgres://owned:owned-secret@host/db?sslcrl=/owned/crl.pem',
       'postgres://owned:owned-secret@host/db#fragment',
       'https://owned.supabase.co',
     ]) {
@@ -116,7 +122,7 @@ describe('hosted PostgreSQL quick connect', () => {
         readConnectionString(input, 'postgresql');
       } catch (error) {
         expect(String(error)).not.toContain('owned-secret');
-        expect(String(error)).not.toContain('/owned/client.pem');
+        expect(String(error)).not.toContain('/owned/crl.pem');
       }
     }
   });

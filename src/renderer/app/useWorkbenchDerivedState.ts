@@ -4,7 +4,9 @@ import { PostgreSQL, sql } from '@codemirror/lang-sql';
 import type {
   ConnectionConfig,
   ImportedSource,
+  ProjectHistoryEntry,
   ProjectSchemaCache,
+  ProjectSnippet,
   SchemaInfo,
 } from '../../shared/types';
 import { matchesSessionIdentity, serverIdentity } from '../connections/connectionIdentity';
@@ -30,6 +32,7 @@ export function useWorkbenchDerivedState({
   gridRevision,
   databaseRevision,
   history,
+  snippets,
   sidebarWidth,
 }: {
   active: Tab | null;
@@ -47,7 +50,8 @@ export function useWorkbenchDerivedState({
   databaseSessions: MutableRefObject<Map<string, ConsoleSession>>;
   gridRevision: number;
   databaseRevision: number;
-  history: { sql: string; time: string; duration: number }[];
+  history: ProjectHistoryEntry[];
+  snippets: ProjectSnippet[];
   sidebarWidth: number;
 }) {
   const selectedSourceId = active?.dataSourceId ?? null;
@@ -153,6 +157,7 @@ export function useWorkbenchDerivedState({
       resultSelections: resultSelections.current,
       databaseSessions: databaseSessions.current,
       history,
+      snippets,
       sidebarWidth,
       schemaCache,
     });
@@ -161,6 +166,7 @@ export function useWorkbenchDerivedState({
     tabs,
     active,
     history,
+    snippets,
     sidebarWidth,
     schemaCache,
     serviceOutput,

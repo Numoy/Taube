@@ -12,6 +12,8 @@ import {
 import type { SchemaInfo, StatementResult } from '../../shared/types';
 import type { ExtensionHostContext } from '../extensions/types';
 import { findColumnExtension } from '../extensions/registry';
+import { ByteaPreview } from './ByteaPreview';
+import { JsonTreeViewer, parseJsonSafe } from './JsonTreeViewer';
 import type { GridDisplayRow, GridDraft } from './gridDrafts';
 import { gridCellValue, gridValueText } from './gridDrafts';
 import type { RelatedRecordChoice } from './relatedRecords';
@@ -133,6 +135,14 @@ export function RecordInspector(props: RecordInspectorProps) {
                 });
                 const InspectorPreview =
                   value.kind === 'value' ? extension?.InspectorPreview : undefined;
+                const resolvedType = (metadata?.dataType ?? column.dataType ?? '').toLowerCase();
+                const isJsonValue =
+                  !InspectorPreview &&
+                  value.kind === 'value' &&
+                  (resolvedType === 'json' || resolvedType === 'jsonb') &&
+                  parseJsonSafe(value.value).ok;
+                const isByteaValue =
+                  !InspectorPreview && value.kind === 'value' && resolvedType === 'bytea';
                 const blocked =
                   props.readOnlyReason ||
                   (metadata?.generated
@@ -183,17 +193,25 @@ export function RecordInspector(props: RecordInspectorProps) {
                         onCopy={props.onCopy}
                       />
                     ) : (
-                      <textarea
-                        aria-label={`${column.name} value`}
-                        readOnly
-                        value={text}
-                        className={value.kind === 'value' ? '' : 'record-inspector-sentinel'}
-                        rows={Math.min(
-                          6,
-                          Math.max(1, text.split('\n').length, Math.ceil(text.length / 48)),
+                      <>
+                        <textarea
+                          aria-label={`${column.name} value`}
+                          readOnly
+                          value={text}
+                          className={value.kind === 'value' ? '' : 'record-inspector-sentinel'}
+                          rows={Math.min(
+                            6,
+                            Math.max(1, text.split('\n').length, Math.ceil(text.length / 48)),
+                          )}
+                          spellCheck={false}
+                        />
+                        {isJsonValue && value.kind === 'value' && (
+                          <JsonTreeViewer raw={value.value} onCopy={props.onCopy} />
                         )}
-                        spellCheck={false}
-                      />
+                        {isByteaValue && value.kind === 'value' && (
+                          <ByteaPreview raw={value.value} onCopy={props.onCopy} />
+                        )}
+                      </>
                     )}
                   </section>
                 );

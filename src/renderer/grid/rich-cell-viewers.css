@@ -1,0 +1,179 @@
+.json-tree-viewer,
+.bytea-preview {
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--editor);
+  overflow: hidden;
+  font-size: 12px;
+}
+
+.json-tree-toolbar,
+.bytea-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--side);
+}
+
+.json-tree-search {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--editor);
+}
+
+.json-tree-search input {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  width: 100%;
+  font-size: 11px;
+  outline: none;
+}
+
+.json-tree-body {
+  max-height: 220px;
+  overflow: auto;
+  padding: 6px 8px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.json-tree-row,
+.json-tree-leaf {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 20px;
+}
+
+.json-tree-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.json-tree-key {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.json-tree-summary,
+.json-tree-truncated {
+  color: var(--muted);
+}
+
+.json-tree-string {
+  color: var(--text);
+  word-break: break-all;
+}
+
+.json-tree-number,
+.json-tree-boolean {
+  color: var(--strong);
+  font-weight: 500;
+}
+
+.json-tree-null {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.json-tree-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 4px;
+  opacity: 0.75;
+}
+
+.json-tree-copy {
+  border: 1px solid var(--border-soft);
+  background: var(--side);
+  color: var(--muted);
+  border-radius: 3px;
+  padding: 0 4px;
+  font-size: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+
+.json-tree-copy:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.bytea-meta {
+  color: var(--muted);
+  font-size: 11px;
+  margin-right: auto;
+}
+
+.bytea-modes {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.bytea-modes button {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+
+.bytea-modes button[aria-pressed='true'] {
+  background: var(--selection);
+  color: var(--strong);
+  font-weight: 500;
+}
+
+.bytea-image-stage {
+  padding: 10px;
+  display: flex;
+  justify-content: center;
+  background: repeating-conic-gradient(var(--border-soft) 0% 25%, transparent 0% 50%) 50% / 12px
+    12px;
+}
+
+.bytea-image-stage img {
+  max-width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+}
+
+.bytea-dump {
+  margin: 0;
+  padding: 8px;
+  max-height: 180px;
+  overflow: auto;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+.bytea-truncated {
+  margin: 0;
+  padding: 4px 8px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--muted);
+  font-size: 11px;
+}

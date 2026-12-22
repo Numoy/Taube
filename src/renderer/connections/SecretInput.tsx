@@ -114,13 +114,16 @@ export function SecretInput({
                 ? { provider: 'onepassword', reference: '', account: '' }
                 : event.target.value === 'environment'
                   ? { provider: 'environment', variable: '' }
-                  : null,
+                  : event.target.value === 'command'
+                    ? { provider: 'command', program: '', args: [] }
+                    : null,
             );
           }}
         >
           <option value="keychain">macOS Keychain</option>
           <option value="onepassword">1Password</option>
           <option value="environment">Environment variable</option>
+          <option value="command">Custom command (CLI / IAM)</option>
         </select>
       </label>
       {!source ? (
@@ -151,6 +154,43 @@ export function SecretInput({
           <p className="credential-note">
             Resolved from Taube’s process environment when connecting. Other managers can supply it
             through their launcher. Starting from the Dock does not inherit a terminal’s variables.
+          </p>
+        </>
+      ) : source.provider === 'command' ? (
+        <>
+          <label className="form-field">
+            {label} command executable
+            <input
+              aria-label={`${label} command executable`}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="/opt/homebrew/bin/aws"
+              value={source.program}
+              onChange={(event) => onChange('', { ...source, program: event.target.value })}
+            />
+          </label>
+          <label className="form-field">
+            {label} command arguments (one per line)
+            <textarea
+              aria-label={`${label} command arguments`}
+              rows={3}
+              spellCheck={false}
+              placeholder={'rds\ngenerate-db-auth-token\n--hostname\ndb.example.com'}
+              value={source.args.join('\n')}
+              onChange={(event) =>
+                onChange('', {
+                  ...source,
+                  args: event.target.value
+                    .split(/\r?\n/)
+                    .map((line) => line.trim())
+                    .filter(Boolean),
+                })
+              }
+            />
+          </label>
+          <p className="credential-note">
+            Executed directly without a shell when connecting (30s timeout). Standard output is used
+            as the secret and never written to disk or Keychain.
           </p>
         </>
       ) : (
@@ -306,6 +346,12 @@ export function secretSourceError(source?: SecretSource | null): string | null {
     return /^[A-Za-z_][A-Za-z0-9_]{0,255}$/.test(source.variable)
       ? null
       : 'Enter an environment variable name such as TAUBE_DB_PASSWORD.';
+  if (source.provider === 'command')
+    return source.program.trim().startsWith('/') &&
+      source.program.trim().length <= 1024 &&
+      source.args.length <= 32
+      ? null
+      : 'Enter an absolute path to a credential executable (e.g. /opt/homebrew/bin/aws).';
   const parts = source.reference.startsWith('op://') ? source.reference.slice(5).split('/') : [];
   return parts.length >= 3 &&
     parts.length <= 4 &&

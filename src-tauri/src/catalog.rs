@@ -81,6 +81,7 @@ async fn summary(connection: &Connected) -> Result<SchemaInfo, AppError> {
     ).await?.iter().map(|row| TableInfo {
         schema: row.get(0), name: row.get(1), columns: vec![], comment: row.get(3), unique_keys: vec![], unique_keys_truncated: false,
         kind: match row.get::<_, String>(2).as_str() { "v" => "view", "m" => "materialized view", "f" => "foreign table", "p" => "partitioned table", _ => "table" }.to_owned(),
+        ..Default::default()
     }).collect();
     Ok(SchemaInfo {
         schemas,
@@ -96,6 +97,7 @@ async fn summary(connection: &Connected) -> Result<SchemaInfo, AppError> {
             loaded_schemas: vec![],
             stale: false,
         }),
+        ..Default::default()
     })
 }
 
@@ -174,6 +176,7 @@ async fn details(
     ).await?.iter().map(|row| DatabaseTypeInfo {
         schema: row.get(0), name: row.get(1), kind: row.get(2), values: row.get(3),
     }).collect();
+    let sequences = super::metadata::introspect_sequences(connection, Some(&schemas)).await?;
     Ok(SchemaInfo {
         schemas: vec![],
         search_path: vec![],
@@ -182,6 +185,7 @@ async fn details(
         foreign_keys,
         types,
         extensions: vec![],
+        sequences,
         catalog: Some(CatalogState {
             complete: false,
             loaded_tables: relations
@@ -191,6 +195,7 @@ async fn details(
             loaded_schemas: schemas,
             stale: false,
         }),
+        ..Default::default()
     })
 }
 

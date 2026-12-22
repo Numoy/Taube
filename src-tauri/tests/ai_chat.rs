@@ -90,6 +90,7 @@ async fn chat_refreshes_real_catalog_and_repairs_once_without_executing_or_endin
             enum_values: vec![],
             enum_values_truncated: false,
         }],
+        ..Default::default()
     }];
     let mut passes = vec![];
     let mut phases = vec![];

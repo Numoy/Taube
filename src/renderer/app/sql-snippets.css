@@ -1,0 +1,189 @@
+.sql-snippets-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.history-section-switch {
+  display: flex;
+  gap: 2px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.history-section-switch button {
+  flex: 1;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.history-section-switch button.active {
+  background: var(--selection);
+  color: var(--strong);
+}
+
+.history-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.history-row .history-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-meta-sub {
+  font-size: 10px;
+  color: var(--muted);
+  display: block;
+}
+
+.history-badge-error {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.history-star-btn,
+.history-star-filter {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+
+.history-star-btn.active,
+.history-star-filter.active {
+  color: var(--accent);
+}
+
+.sql-snippets-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+}
+
+.sql-snippets-toolbar .history-search {
+  flex: 1;
+  margin: 0;
+}
+
+.sql-snippet-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--editor);
+  font-size: 12px;
+}
+
+.sql-snippet-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sql-snippet-form input,
+.sql-snippet-form textarea {
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--side);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.sql-snippet-form textarea {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+}
+
+.sql-snippet-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.sql-snippet-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sql-snippet-card {
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--editor);
+  padding: 8px;
+  font-size: 12px;
+}
+
+.sql-snippet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sql-snippet-head strong {
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sql-snippet-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sql-snippet-desc {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.sql-snippet-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.sql-snippet-tags span {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--selection);
+  color: var(--accent);
+}
+
+.sql-snippet-preview {
+  margin: 6px 0 0;
+  padding: 5px 6px;
+  border-radius: 4px;
+  background: var(--side);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

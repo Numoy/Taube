@@ -68,6 +68,7 @@ export function ConnectionGeneralTab({
               <input
                 ref={hostInputRef}
                 required
+                placeholder="localhost or /tmp (Unix socket)"
                 value={config.host}
                 onChange={(event) => onChangeConfig({ ...config, host: event.target.value })}
               />
@@ -193,7 +194,10 @@ export function ConnectionGeneralTab({
             sent to that client and its model provider.
           </p>
         </div>
-        <details className="advanced-connection" open={!!config.sslRootCert}>
+        <details
+          className="advanced-connection"
+          open={!!(config.sslRootCert || config.sslClientCert || config.sslClientKey)}
+        >
           <summary>Advanced connection settings</summary>
           <label className="form-field">
             Root CA certificate
@@ -202,6 +206,28 @@ export function ConnectionGeneralTab({
               value={config.sslRootCert ?? ''}
               onChange={(event) =>
                 onChangeConfig({ ...config, sslRootCert: event.target.value || null })
+              }
+            />
+          </label>
+          <label className="form-field">
+            Client certificate (mTLS)
+            <input
+              aria-label="Client certificate (mTLS)"
+              placeholder="Path to PEM client certificate"
+              value={config.sslClientCert ?? ''}
+              onChange={(event) =>
+                onChangeConfig({ ...config, sslClientCert: event.target.value || null })
+              }
+            />
+          </label>
+          <label className="form-field">
+            Client private key (mTLS)
+            <input
+              aria-label="Client private key (mTLS)"
+              placeholder="Path to PKCS#8 PEM private key"
+              value={config.sslClientKey ?? ''}
+              onChange={(event) =>
+                onChangeConfig({ ...config, sslClientKey: event.target.value || null })
               }
             />
           </label>

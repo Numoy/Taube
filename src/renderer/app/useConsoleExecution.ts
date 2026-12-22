@@ -206,6 +206,10 @@ export function useConsoleExecution(
                 : tab,
             ),
           );
+          const totalRows = response.value.statements.reduce((sum, item) => sum + item.rowCount, 0);
+          const activeSource = profilesRef.current.find(
+            (profile) => profile.id === (origin.dataSourceId ?? profileIdRef.current),
+          );
           setHistory((previous) =>
             [
               {
@@ -215,9 +219,14 @@ export function useConsoleExecution(
                   minute: '2-digit',
                 }),
                 duration: response.value.durationMs,
+                ...(activeSource?.config.name ? { sourceName: activeSource.config.name } : {}),
+                ...(activeSource?.config.database
+                  ? { database: activeSource.config.database }
+                  : {}),
+                rowCount: totalRows,
               },
               ...previous,
-            ].slice(0, 30),
+            ].slice(0, 100),
           );
           if (currentId.current === id) setStatementIndex(replacement.selectedIndex);
           else

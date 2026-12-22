@@ -6,7 +6,12 @@ import { useBackgroundJobs } from './useBackgroundJobs';
 import { usePreferences } from '../components/usePreferences';
 import type { QueryPlanDocument } from '../editor/queryPlan';
 import { useEffect, useRef, useState } from 'react';
-import type { ImportedSource, ProjectWorkspace } from '../../shared/types';
+import type {
+  ImportedSource,
+  ProjectHistoryEntry,
+  ProjectSnippet,
+  ProjectWorkspace,
+} from '../../shared/types';
 import { CompletionLearningStore } from '../editor/completionLearning';
 import type { DdlScope } from '../../shared/types';
 import type { EditorHandle, EditorSession } from '../editor/Editor';
@@ -119,12 +124,13 @@ export function useWorkbenchState() {
   } | null>(null);
   const [planBaseline, setPlanBaseline] = useState<QueryPlanDocument | null>(null);
   const [schemaTools, setSchemaTools] = useState<{
-    kind: 'design' | 'compare';
+    kind: 'design' | 'compare' | 'diagram';
     generation: number;
     sources: ImportedSource[];
     sourceId: string;
     schema: string;
     table?: string;
+    createNew?: boolean;
   } | null>(null);
   const [serverMonitor, setServerMonitor] = useState<{
     opensDock: boolean;
@@ -134,9 +140,17 @@ export function useWorkbenchState() {
     generation: number;
     identity: string;
   } | null>(null);
+  const [bulkImport, setBulkImport] = useState<{
+    sourceId: string;
+    schema?: string;
+    table?: string;
+    generation: number;
+    identity: string;
+  } | null>(null);
   const [showMonitor, setShowMonitor] = useState(false);
   const [serviceOutput, setServiceOutput] = useState(false);
-  const [history, setHistory] = useState<{ sql: string; time: string; duration: number }[]>([]);
+  const [history, setHistory] = useState<ProjectHistoryEntry[]>([]);
+  const [snippets, setSnippets] = useState<ProjectSnippet[]>([]);
   const [cursor, setCursor] = useState({ line: 1, column: 1, selected: false });
   const [runHint, setRunHint] = useState<{
     cursor: typeof cursor;
@@ -398,6 +412,7 @@ export function useWorkbenchState() {
     gridRevision,
     databaseRevision,
     history,
+    snippets,
     sidebarWidth,
   });
 
@@ -409,6 +424,8 @@ export function useWorkbenchState() {
       active,
       history,
       setHistory,
+      snippets,
+      setSnippets,
       cursor,
       setCursor,
       currentHint,
@@ -570,6 +587,8 @@ export function useWorkbenchState() {
       setPgTool,
       ddlExport,
       setDdlExport,
+      bulkImport,
+      setBulkImport,
     },
     layout: {
       nativeMac,

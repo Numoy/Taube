@@ -1,7 +1,8 @@
 use super::{
     AppError, CatalogLoadRequest, ColumnInfo, Connected, ConnectionConfig, DatabaseExtensionInfo,
     DatabaseService, DatabaseTypeInfo, ForeignKeyInfo, METADATA_TIMEOUT, Operation, OperationGuard,
-    RoutineInfo, SchemaInfo, TableInfo, catalog,
+    PublicationInfo, RoleInfo, RoutineInfo, SchemaInfo, SequenceInfo, TableConstraintInfo,
+    TableIndexInfo, TableInfo, TablePolicyInfo, TableTriggerInfo, catalog,
 };
 use std::collections::BTreeMap;
 use tokio::time::timeout;
@@ -304,6 +305,9 @@ pub(super) async fn introspect(connection: &Connected) -> Result<SchemaInfo, App
     ).await?.iter().map(|row| DatabaseTypeInfo {
         schema: row.get(0), name: row.get(1), kind: row.get(2), values: row.get(3),
     }).collect();
+    let sequences = introspect_sequences(connection, None).await?;
+    let roles = introspect_roles(connection).await?;
+    let publications = introspect_publications(connection).await?;
     Ok(SchemaInfo {
         catalog: None,
         schemas,
@@ -313,7 +317,102 @@ pub(super) async fn introspect(connection: &Connected) -> Result<SchemaInfo, App
         foreign_keys,
         types,
         extensions,
+        sequences,
+        roles,
+        publications,
     })
+}
+
+pub(super) async fn introspect_sequences(
+    connection: &Connected,
+    schemas: Option<&[String]>,
+) -> Result<Vec<SequenceInfo>, AppError> {
+    let rows = match schemas {
+        Some(filter) if !filter.is_empty() => connection
+            .control
+            .client
+            .query(
+                "SELECT n.nspname::text, c.relname::text, pg_catalog.format_type(s.seqtypid, NULL)
+                    FROM pg_catalog.pg_class c
+                    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                    JOIN pg_catalog.pg_sequence s ON s.seqrelid = c.oid
+                    WHERE c.relkind = 'S' AND n.nspname::text = ANY($1::text[])
+                    AND pg_catalog.has_schema_privilege(n.oid, 'USAGE')
+                    ORDER BY n.nspname, c.relname LIMIT 500",
+                &[&filter],
+            )
+            .await?,
+        Some(_) => return Ok(Vec::new()),
+        None => connection
+            .control
+            .client
+            .query(
+                "SELECT n.nspname::text, c.relname::text, pg_catalog.format_type(s.seqtypid, NULL)
+                    FROM pg_catalog.pg_class c
+                    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                    JOIN pg_catalog.pg_sequence s ON s.seqrelid = c.oid
+                    WHERE c.relkind = 'S'
+                    AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+                    AND n.nspname NOT LIKE 'pg_toast%' AND n.nspname NOT LIKE 'pg_temp_%'
+                    AND pg_catalog.has_schema_privilege(n.oid, 'USAGE')
+                    ORDER BY n.nspname, c.relname LIMIT 500",
+                &[],
+            )
+            .await?,
+    };
+    Ok(rows
+        .into_iter()
+        .map(|row| SequenceInfo {
+            schema: row.get(0),
+            name: row.get(1),
+            data_type: row.get(2),
+        })
+        .collect())
+}
+
+pub(super) async fn introspect_roles(connection: &Connected) -> Result<Vec<RoleInfo>, AppError> {
+    let rows = connection
+        .control
+        .client
+        .query(
+            "SELECT rolname::text, rolsuper, rolcanlogin, rolcreatedb
+            FROM pg_catalog.pg_roles
+            WHERE rolname NOT LIKE 'pg_%'
+            ORDER BY rolname LIMIT 200",
+            &[],
+        )
+        .await
+        .unwrap_or_default();
+    Ok(rows
+        .into_iter()
+        .map(|row| RoleInfo {
+            name: row.get(0),
+            superuser: row.get(1),
+            can_login: row.get(2),
+            can_create_db: row.get(3),
+        })
+        .collect())
+}
+
+pub(super) async fn introspect_publications(
+    connection: &Connected,
+) -> Result<Vec<PublicationInfo>, AppError> {
+    let rows = connection
+        .control
+        .client
+        .query(
+            "SELECT pubname::text, puballtables FROM pg_catalog.pg_publication ORDER BY pubname LIMIT 200",
+            &[],
+        )
+        .await
+        .unwrap_or_default();
+    Ok(rows
+        .into_iter()
+        .map(|row| PublicationInfo {
+            name: row.get(0),
+            all_tables: row.get(1),
+        })
+        .collect())
 }
 
 pub(super) async fn introspect_relations(
@@ -339,7 +438,9 @@ pub(super) async fn introspect_relations(
             SELECT e.enumlabel::text FROM pg_catalog.pg_enum e
             JOIN column_type ct ON ct.oid = e.enumtypid
             ORDER BY e.enumsortorder LIMIT 65
-        ), c.oid
+        ), c.oid,
+        CASE WHEN c.relkind IN ('r', 'm', 'p') AND c.reltuples >= 0 THEN c.reltuples::bigint END,
+        CASE WHEN c.relkind IN ('r', 'm') THEN pg_catalog.pg_total_relation_size(c.oid) END
         FROM pg_catalog.pg_class c
         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
         LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
@@ -387,6 +488,9 @@ pub(super) async fn introspect_relations(
                 comment: row.get(7),
                 unique_keys: Vec::new(),
                 unique_keys_truncated: false,
+                row_estimate: row.get(11),
+                total_bytes: row.get(12),
+                ..Default::default()
             });
         if let Some(name) = row.get::<_, Option<String>>(3) {
             let mut enum_values: Vec<String> = row.get(9);
@@ -445,6 +549,153 @@ pub(super) async fn introspect_relations(
                 table.unique_keys_truncated = true;
             } else {
                 table.unique_keys.push(columns);
+            }
+        }
+        let index_rows = connection.control.client.query(
+            "SELECT i.indrelid, ic.relname::text, i.indisunique, i.indisprimary, am.amname::text,
+                ARRAY(SELECT a.attname::text FROM pg_catalog.unnest(i.indkey) WITH ORDINALITY k(attnum, ord)
+                    JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum ORDER BY k.ord),
+                pg_catalog.pg_get_indexdef(i.indexrelid)
+            FROM pg_catalog.pg_index i
+            JOIN pg_catalog.pg_class ic ON ic.oid = i.indexrelid
+            JOIN pg_catalog.pg_am am ON am.oid = ic.relam
+            WHERE i.indrelid = ANY($1::oid[])
+            ORDER BY i.indrelid, i.indisprimary DESC, ic.relname",
+            &[&ids],
+        ).await?;
+        for row in index_rows {
+            let id: u32 = row.get(0);
+            if let Some(table) = relation_ids.get(&id).and_then(|key| tables.get_mut(key)) {
+                table.indexes.push(TableIndexInfo {
+                    name: row.get(1),
+                    unique: row.get(2),
+                    primary: row.get(3),
+                    method: row.get(4),
+                    columns: row.get(5),
+                    definition: row.get(6),
+                });
+            }
+        }
+        let constraint_rows = connection.control.client.query(
+            "SELECT c.conrelid, c.conname::text, c.contype::text, pg_catalog.pg_get_constraintdef(c.oid, true)
+            FROM pg_catalog.pg_constraint c
+            WHERE c.conrelid = ANY($1::oid[])
+            ORDER BY c.conrelid, c.contype, c.conname",
+            &[&ids],
+        ).await?;
+        for row in constraint_rows {
+            let id: u32 = row.get(0);
+            if let Some(table) = relation_ids.get(&id).and_then(|key| tables.get_mut(key)) {
+                let code: String = row.get(2);
+                table.constraints.push(TableConstraintInfo {
+                    name: row.get(1),
+                    kind: match code.as_str() {
+                        "p" => "primary",
+                        "u" => "unique",
+                        "f" => "foreign",
+                        "c" => "check",
+                        "x" => "exclusion",
+                        _ => "constraint",
+                    }
+                    .to_owned(),
+                    definition: row.get(3),
+                });
+            }
+        }
+        let trigger_rows = connection
+            .control
+            .client
+            .query(
+                "SELECT t.tgrelid, t.tgname::text, t.tgtype, p.proname::text, t.tgenabled::text
+            FROM pg_catalog.pg_trigger t
+            JOIN pg_catalog.pg_proc p ON p.oid = t.tgfoid
+            WHERE t.tgrelid = ANY($1::oid[]) AND NOT t.tgisinternal
+            ORDER BY t.tgrelid, t.tgname",
+                &[&ids],
+            )
+            .await?;
+        for row in trigger_rows {
+            let id: u32 = row.get(0);
+            if let Some(table) = relation_ids.get(&id).and_then(|key| tables.get_mut(key)) {
+                let tgtype: i16 = row.get(2);
+                let timing = if tgtype & 2 != 0 {
+                    "BEFORE"
+                } else if tgtype & 64 != 0 {
+                    "INSTEAD OF"
+                } else {
+                    "AFTER"
+                };
+                let mut events = Vec::new();
+                if tgtype & 4 != 0 {
+                    events.push("INSERT".to_owned());
+                }
+                if tgtype & 8 != 0 {
+                    events.push("DELETE".to_owned());
+                }
+                if tgtype & 16 != 0 {
+                    events.push("UPDATE".to_owned());
+                }
+                if tgtype & 32 != 0 {
+                    events.push("TRUNCATE".to_owned());
+                }
+                let enabled: String = row.get(4);
+                table.triggers.push(TableTriggerInfo {
+                    name: row.get(1),
+                    timing: timing.to_owned(),
+                    events,
+                    function_name: row.get(3),
+                    enabled: enabled != "D",
+                });
+            }
+        }
+        let policy_rows = connection.control.client.query(
+            "SELECT p.polrelid, p.polname::text, p.polcmd::text, p.polpermissive,
+                ARRAY(SELECT CASE WHEN r = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(r)::text END FROM pg_catalog.unnest(p.polroles) AS r),
+                pg_catalog.pg_get_expr(p.polqual, p.polrelid),
+                pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid)
+            FROM pg_catalog.pg_policy p
+            WHERE p.polrelid = ANY($1::oid[])
+            ORDER BY p.polrelid, p.polname",
+            &[&ids],
+        ).await?;
+        for row in policy_rows {
+            let id: u32 = row.get(0);
+            if let Some(table) = relation_ids.get(&id).and_then(|key| tables.get_mut(key)) {
+                let cmd: String = row.get(2);
+                table.policies.push(TablePolicyInfo {
+                    name: row.get(1),
+                    command: match cmd.as_str() {
+                        "r" => "SELECT",
+                        "a" => "INSERT",
+                        "w" => "UPDATE",
+                        "d" => "DELETE",
+                        _ => "ALL",
+                    }
+                    .to_owned(),
+                    permissive: row.get(3),
+                    roles: row.get(4),
+                    using_expr: row.get(5),
+                    check_expr: row.get(6),
+                });
+            }
+        }
+        let partition_rows = connection
+            .control
+            .client
+            .query(
+                "SELECT i.inhparent, n.nspname::text || '.' || c.relname::text
+            FROM pg_catalog.pg_inherits i
+            JOIN pg_catalog.pg_class c ON c.oid = i.inhrelid
+            JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            WHERE i.inhparent = ANY($1::oid[]) AND c.relispartition
+            ORDER BY i.inhparent, n.nspname, c.relname",
+                &[&ids],
+            )
+            .await?;
+        for row in partition_rows {
+            let id: u32 = row.get(0);
+            if let Some(table) = relation_ids.get(&id).and_then(|key| tables.get_mut(key)) {
+                table.partitions.push(row.get(1));
             }
         }
     }
