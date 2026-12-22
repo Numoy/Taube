@@ -117,6 +117,7 @@ fn automatic_catalog_chunks_keep_every_column_and_known_relationship() {
                     enum_values_truncated: false,
                 })
                 .collect(),
+            ..Default::default()
         }],
         foreign_keys: vec![ForeignKeyInfo {
             schema: "sales\"data".into(),

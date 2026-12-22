@@ -1,5 +1,5 @@
 import type { MouseEvent, MutableRefObject, RefObject } from 'react';
-import { ArrowDown, ArrowUp, LockKeyhole } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, LockKeyhole, Minus, Plus } from 'lucide-react';
 import type { SchemaInfo, StatementResult } from '../../shared/types';
 import { ColumnIcon, PrimaryKeyIcon } from '../components/DatabaseIcons';
 import { findColumnExtension } from '../extensions/registry';
@@ -47,6 +47,7 @@ interface GridTableProps {
   applySort(column: number, direction: GridSort['direction'] | null, additive?: boolean): void;
   setHeaderContext(menu: { x: number; y: number; column: number } | null): void;
   selectRow(event: MouseEvent, row: GridDisplayRow): void;
+  toggleSelectAllRows(): void;
   isCellSelected(address: CellAddress): boolean;
   selectCells(address: CellAddress, extend?: boolean, focus?: boolean): void;
   focusAddress(address: CellAddress, immediate?: boolean): void;
@@ -56,7 +57,7 @@ interface GridTableProps {
   changeDraft(next: GridDraft, record?: boolean): void;
   changeCell(value: GridValue, record?: boolean): void;
   finishEditor(cancel?: boolean, restoreFocus?: boolean): boolean | undefined;
-  addRow(): void;
+  addRow(initialColumn?: number): void;
 }
 
 export function GridTable({
@@ -89,6 +90,7 @@ export function GridTable({
   applySort,
   setHeaderContext,
   selectRow,
+  toggleSelectAllRows,
   isCellSelected,
   selectCells,
   focusAddress,
@@ -102,6 +104,16 @@ export function GridTable({
 }: GridTableProps) {
   const firstRenderedRow = rowSlots.find((slot) => !slot.gap)?.index ?? 0;
   const firstRenderedColumn = visibleColumns[columnSlots.find((slot) => !slot.gap)?.index ?? 0];
+  const showQuickAdd = !!editable && !locked && rows.length > 0 && visibleColumns.length > 0;
+  const preferredQuickAddColumn =
+    visibleColumns.find(
+      (index) => !editable?.columns[index]?.generated && !editable?.columns[index]?.hasDefault,
+    ) ??
+    visibleColumns.find((index) => !editable?.columns[index]?.generated) ??
+    visibleColumns[0];
+  const allRowsSelected =
+    rows.length > 0 && selectionMode === 'rows' && rows.every((row) => selected.has(row.id));
+  const someRowsSelected = selectionMode === 'rows' && selected.size > 0 && !allRowsSelected;
   const columnExtensions = statement.columns.map((column, index) =>
     findColumnExtension({
       column,
@@ -112,7 +124,7 @@ export function GridTable({
   );
   return (
     <div className="result-grid editable-grid" ref={viewportRef}>
-      <div style={{ minHeight: (rows.length + 1) * rowHeight }}>
+      <div style={{ minHeight: (rows.length + 1 + (showQuickAdd ? 1 : 0)) * rowHeight }}>
         <table
           role="grid"
           aria-label="Query result"
@@ -131,7 +143,24 @@ export function GridTable({
           <thead>
             <tr>
               <th className="row-number" scope="col">
-                #
+                <button
+                  type="button"
+                  className={`row-select-all${allRowsSelected ? ' checked' : someRowsSelected ? ' partial' : ''}`}
+                  aria-label="Select all rows"
+                  aria-pressed={allRowsSelected}
+                  title={allRowsSelected ? 'Clear row selection' : 'Select all rows'}
+                  disabled={!rows.length}
+                  onClick={toggleSelectAllRows}
+                >
+                  <span className="row-number-text">#</span>
+                  <span className="row-checkbox" aria-hidden="true">
+                    {allRowsSelected ? (
+                      <Check size={10} />
+                    ) : someRowsSelected ? (
+                      <Minus size={10} />
+                    ) : null}
+                  </span>
+                </button>
               </th>
               {visibleColumns.map((index) => {
                 const column = statement.columns[index];
@@ -223,24 +252,44 @@ export function GridTable({
                 );
               const rowIndex = slot.index;
               const row = rows[rowIndex];
+              const rowSelectedFull = selectionMode === 'rows' && selected.has(row.id);
               return (
                 <tr
                   key={row.id}
                   aria-rowindex={rowIndex + 2}
                   className={[
-                    selectionMode === 'rows' && selected.has(row.id) ? 'grid-row-selected' : '',
+                    rowSelectedFull ? 'grid-row-selected' : '',
+                    selected.has(row.id) ? 'grid-row-has-selection' : '',
                     row.deleted ? 'grid-row-deleted' : '',
                     row.inserted ? 'grid-row-added' : '',
-                  ].join(' ')}
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                   aria-selected={selected.has(row.id)}
                 >
                   <td className="row-number">
                     <button
+                      type="button"
+                      className={rowSelectedFull ? 'checked' : undefined}
                       aria-label={`Select row ${row.sourceIndex === null ? 'new ' + row.id.slice(4) : (serverPage?.offset ?? 0) + row.sourceIndex + 1}`}
                       aria-pressed={selected.has(row.id)}
+                      title={
+                        rowSelectedFull
+                          ? 'Click to deselect row (⌘-click to toggle, ⇧-click for range)'
+                          : 'Select row (⌘-click to multi-select, ⇧-click for range)'
+                      }
                       onClick={(event) => selectRow(event, row)}
                     >
-                      {row.inserted ? '+' : (serverPage?.offset ?? 0) + row.sourceIndex! + 1}
+                      <span className="row-number-text">
+                        {row.deleted
+                          ? '−'
+                          : row.inserted
+                            ? '+'
+                            : (serverPage?.offset ?? 0) + row.sourceIndex! + 1}
+                      </span>
+                      <span className="row-checkbox" aria-hidden="true">
+                        {rowSelectedFull ? <Check size={10} /> : null}
+                      </span>
                     </button>
                   </td>
                   {columnSlots.map((slot) => {
@@ -274,6 +323,13 @@ export function GridTable({
                       !row.deleted &&
                       !!editable?.columns[columnIndex] &&
                       !editable.columns[columnIndex].generated;
+                    const requiredEmpty =
+                      !!row.inserted &&
+                      value.kind === 'default' &&
+                      !!editable?.columns[columnIndex] &&
+                      !editable.columns[columnIndex].hasDefault &&
+                      !editable.columns[columnIndex].nullable &&
+                      !editable.columns[columnIndex].generated;
                     return (
                       <td
                         key={columnIndex}
@@ -303,6 +359,7 @@ export function GridTable({
                         className={[
                           value.kind !== 'value' ? 'null-value' : '',
                           value.kind === 'default' ? 'default-value' : '',
+                          requiredEmpty ? 'grid-cell-required' : '',
                           modified ? 'grid-cell-modified' : '',
                           active ? 'grid-cell-active' : '',
                           isCellSelected({ row: row.id, column: columnIndex })
@@ -425,6 +482,63 @@ export function GridTable({
               );
             })}
           </tbody>
+          {showQuickAdd && (
+            <tfoot>
+              <tr className="grid-quick-add-row">
+                <td className="row-number">
+                  <button
+                    type="button"
+                    className="grid-quick-add-trigger"
+                    aria-label="Quick add row"
+                    title="Click to insert a new row (⌘N)"
+                    onClick={() => addRow(preferredQuickAddColumn)}
+                  >
+                    <Plus size={13} />
+                  </button>
+                </td>
+                {columnSlots.map((slot) => {
+                  if (slot.gap)
+                    return (
+                      <td
+                        key={`gap-${slot.index}`}
+                        className="grid-viewport-gap"
+                        colSpan={slot.count}
+                        aria-hidden="true"
+                      />
+                    );
+                  const columnIndex = visibleColumns[slot.index];
+                  const column = statement.columns[columnIndex];
+                  const meta = editable?.columns[columnIndex];
+                  const generated = !!meta?.generated;
+                  const isPreferred = columnIndex === preferredQuickAddColumn;
+                  return (
+                    <td
+                      key={columnIndex}
+                      className={`grid-quick-add-cell${generated ? ' generated' : ''}${isPreferred ? ' primary' : ''}`}
+                      title={
+                        generated
+                          ? `${column.name} is generated automatically`
+                          : `Click to add a new row and edit ${column.name}`
+                      }
+                      onClick={() => {
+                        if (!generated) addRow(columnIndex);
+                      }}
+                    >
+                      {generated ? (
+                        <span className="grid-quick-add-muted">auto</span>
+                      ) : isPreferred ? (
+                        <span className="grid-quick-add-prompt">+ New row…</span>
+                      ) : meta?.hasDefault ? (
+                        <span className="grid-quick-add-muted">default</span>
+                      ) : (
+                        <span className="grid-quick-add-hint">{column.name}</span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
       {!rows.length && (
@@ -435,7 +549,11 @@ export function GridTable({
               ? 'No rows fit within the result display limit. Select fewer columns or smaller values.'
               : 'The query returned no rows.'}
           {editable && (
-            <button className="grid-empty-add" disabled={locked} onClick={addRow}>
+            <button
+              className="grid-empty-add"
+              disabled={locked}
+              onClick={() => addRow(preferredQuickAddColumn)}
+            >
               Add a row
             </button>
           )}

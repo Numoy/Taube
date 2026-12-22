@@ -376,7 +376,9 @@ export function DatabaseExplorer(props: DatabaseExplorerProps) {
           hasRestore={!!props.onRestore}
           hasExportDdl={!!props.onExportDdl}
           hasDesignTable={!!props.onDesignTable}
+          hasSchemaDiagram={!!props.onSchemaDiagram}
           hasCompareSchemas={!!props.onCompareSchemas}
+          hasBulkImport={!!props.onBulkImport}
           hasDuplicateSource={!!props.onDuplicateSource}
           hasRenameProfile={!!props.onRenameProfile}
           hasRefreshObject={!!props.onRefreshObject}
@@ -390,7 +392,9 @@ export function DatabaseExplorer(props: DatabaseExplorerProps) {
           onRestore={props.onRestore}
           onExportDdl={props.onExportDdl}
           onDesignTable={props.onDesignTable}
+          onSchemaDiagram={props.onSchemaDiagram}
           onCompareSchemas={props.onCompareSchemas}
+          onBulkImport={props.onBulkImport}
           onManage={props.onManage}
           onRenameProfile={props.onRenameProfile}
           onDuplicateSource={props.onDuplicateSource}

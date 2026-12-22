@@ -87,6 +87,9 @@ export function GridExportDialog({
           exportId,
           format,
           scope,
+          ...(format === 'sql' && statement?.edit
+            ? { tableName: `${statement.edit.schema}.${statement.edit.table}` }
+            : {}),
           ...(activeExtensionFormat?.requestPatch
             ? activeExtensionFormat.requestPatch(resolvedExtensionColumn)
             : {}),
@@ -161,6 +164,10 @@ export function GridExportDialog({
               >
                 <option value="csv">CSV</option>
                 <option value="json">JSON (columns and rows)</option>
+                <option value="ndjson">NDJSON (JSON Lines)</option>
+                <option value="sql">SQL INSERT script</option>
+                <option value="markdown">Markdown table</option>
+                <option value="xlsx">Excel (.xlsx)</option>
                 {extensionExportFormats.map((extFormat) => (
                   <option key={extFormat.id} value={extFormat.id}>
                     {extFormat.label}
@@ -200,9 +207,17 @@ export function GridExportDialog({
           <p>
             {format === 'csv'
               ? 'CSV uses a header row. SQL NULL is unquoted empty; an empty string is quoted.'
-              : activeExtensionFormat
-                ? activeExtensionFormat.description
-                : 'JSON stores column names separately from row arrays, preserving duplicate column names and SQL NULL values.'}
+              : format === 'ndjson'
+                ? 'NDJSON writes one JSON object per line with SQL NULL preserved as JSON null.'
+                : format === 'sql'
+                  ? 'SQL writes one quoted INSERT statement per row with PostgreSQL literal escaping.'
+                  : format === 'markdown'
+                    ? 'Markdown writes a GitHub-flavored pipe table with escaped pipes and line breaks.'
+                    : format === 'xlsx'
+                      ? 'Excel writes a standard .xlsx spreadsheet with bold headers and numeric cells where precision is safe.'
+                      : activeExtensionFormat
+                        ? activeExtensionFormat.description
+                        : 'JSON stores column names separately from row arrays, preserving duplicate column names and SQL NULL values.'}
           </p>
           {active && (
             <div role="status">

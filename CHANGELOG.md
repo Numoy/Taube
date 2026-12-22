@@ -2,6 +2,19 @@
 
 Notable changes for each Taube release. The signed update feed reads the per-version notes under [docs/releases](docs/releases).
 
+## 1.3.0
+
+- Expand grid copy extractors (TSV, CSV, SQL INSERT, SQL UPDATE, SQL IN, Markdown, JSON, NDJSON) and add streaming exports to XLSX, NDJSON, SQL INSERT, and Markdown.
+- Add client-side column statistics, selection quick stats, and an interactive SVG Result Chart View (bar, line, scatter, histogram with aggregation and SVG export).
+- Improve editable result grids with an inline bottom quick-add row, clearer row checkboxes and full-row selection styling, Select All toggle, row-mode Backspace/Delete, and contextual Delete, Duplicate, Form View, and Undo Delete actions.
+- Expand Database Explorer with indexes, constraints, triggers, RLS policies, partitions, table sizes and row estimates, materialized view refresh, sequences, roles, and publications.
+- Add searchable JSONB tree and bytea hex/UTF-8/image previews in Record Inspector, plus reviewable INSERT/UPDATE/DELETE sync SQL generation in Table Data Comparison.
+- Add an interactive Schema ER Diagram with pan/zoom, neighborhood hops, search, and SVG export, and extend the Visual Table Designer with Create New Table mode, CHECK/UNIQUE constraints, composite foreign keys, partial and non-btree indexes, and table comments.
+- Expand Server Activity into a Database Monitor with Locks, Slow Queries (`pg_stat_statements`), Storage/Bloat/Unused Indexes/Cache Hit/maintenance progress views, and a live `LISTEN`/`NOTIFY` Channels inspector.
+- Add six native PostgreSQL extension plugins (`timescaledb`, `pg_cron`, `ltree`, `hstore`, `pg_trgm`, and `pg_stat_statements`).
+- Add project SQL snippets with `:named_parameters`, starred query history with execution metadata, and transactional streaming `COPY FROM STDIN` bulk import (CSV/TSV/NDJSON with dry-run rollback).
+- Add mTLS client certificates, Unix domain socket connections, custom CLI credential commands, local PostgreSQL auto-discovery, external client importers (TablePlus, DBeaver, pgAdmin, `.pgpass`, `pg_service.conf`), and expanded MCP tools (`explain_query`, `server_activity`, and `liveSync`).
+
 ## 1.2.0
 
 - See which tab is using a shared session, how long it has been busy, and open an independent console without interrupting it.

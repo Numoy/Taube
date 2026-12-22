@@ -25,7 +25,9 @@ Taube uses persistent query and control sessions, prepared statements and sessio
 
 Remote URIs without an explicit SSL mode default to certificate and hostname verification. Explicit `sslmode` values retain their meaning. If a Supabase direct endpoint requires its project CA certificate, download the certificate from the dashboard and set **Advanced connection settings → Root CA certificate**. Taube does not disable verification automatically.
 
-Supported URI options are `sslmode`, `sslrootcert`, `currentSchema` and `channel_binding`. Other options are rejected rather than silently discarded. Neon examples using `channel_binding=require` retain that requirement on both native PostgreSQL sessions; it can be reviewed under **Advanced connection settings → Channel binding**. Existing saved connections retain the driver's default of preferring channel binding.
+Supported URI options are `sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `currentSchema` and `channel_binding`. Other options are rejected rather than silently discarded. For mutual TLS (mTLS), configure **Client certificate (mTLS)** and **Client private key (mTLS)** (PKCS#8 PEM) under **Advanced connection settings**. For local Unix domain sockets, enter the socket directory (such as `/tmp`) or full `.s.PGSQL.<port>` socket path in **Host**.
+
+Open **Data Sources → Import** to scan for local PostgreSQL clusters (Postgres.app, Homebrew, Unix sockets, `~/.pgpass`, `~/.pg_service.conf`) or import connections from DataGrip, TablePlus (`Connections.plist`), DBeaver (`data-sources.json`), pgAdmin (`servers.json`), `.pgpass`, and `pg_service.conf`.
 
 Percent-encode special characters in URL passwords, or leave the password out and enter it in the separate field. Raw URIs, single/double-quoted URIs, `psql '…'` and `DATABASE_URL=…` / `DATABASE_PUBLIC_URL=…` wrappers are accepted. No pasted command is executed.
 

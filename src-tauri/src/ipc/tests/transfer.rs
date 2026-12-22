@@ -493,3 +493,144 @@ fn canceled_transfer_choosers_return_the_renderer_contract_and_errors_leave_dest
         );
     }
 }
+
+#[test]
+fn bulk_import_health_channels_and_client_import_ipc_commands_enforce_boundaries() {
+    let (fixture, setup) = tauri::async_runtime::block_on(PostgresFixture::start());
+    tauri::async_runtime::block_on(
+        setup.execute("CREATE TABLE ipc_items(id int PRIMARY KEY, label text);".into()),
+    )
+    .unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let app = app(directory.path());
+    let editor = window(&app, "main");
+    let choices = app.state::<DialogChoices<&'static str>>();
+
+    let discovered = invoke(&editor, "discover_local_postgres", json!({})).unwrap();
+    assert!(discovered.is_array());
+
+    let parsed = invoke(
+        &editor,
+        "import_client_text",
+        json!({"format": "pgservice", "content": "[analytics]\nhost=localhost\nport=5432\ndbname=app\nuser=u\n"}),
+    )
+    .unwrap();
+    assert_eq!(parsed["sources"].as_array().unwrap().len(), 1);
+
+    let tp_file = directory.path().join("tp.plist");
+    fs::write(&tp_file, "<plist><dict><key>Driver</key><string>PostgreSQL</string><key>ServerAddress</key><string>localhost</string></dict></plist>").unwrap();
+    let db_file = directory.path().join("db.json");
+    fs::write(
+        &db_file,
+        r#"{"connections":{"1":{"provider":"postgresql","configuration":{"host":"localhost"}}}}"#,
+    )
+    .unwrap();
+    let pga_file = directory.path().join("pga.json");
+    fs::write(&pga_file, r#"{"Servers":{"1":{"Host":"localhost"}}}"#).unwrap();
+    let pgp_file = directory.path().join("pgpass.txt");
+    fs::write(&pgp_file, "localhost:5432:postgres:u:secret\n").unwrap();
+    let svc_file = directory.path().join("svc.conf");
+    fs::write(&svc_file, "[s]\nhost=localhost\n").unwrap();
+
+    for (format, title, file_path) in [
+        ("tableplus", "Import TablePlus Connections.plist", &tp_file),
+        ("dbeaver", "Import DBeaver data-sources.json", &db_file),
+        ("pgadmin", "Import pgAdmin servers.json", &pga_file),
+        ("pgpass", "Import .pgpass file", &pgp_file),
+        ("pgservice", "Import pg_service.conf", &svc_file),
+    ] {
+        choices.select(title, Some(file_path));
+        let imported = invoke(&editor, "import_client_file", json!({"format": format})).unwrap();
+        assert_eq!(imported["sources"].as_array().unwrap().len(), 1);
+    }
+    choices.select("Import .pgpass file", None);
+    assert_eq!(
+        invoke(&editor, "import_client_file", json!({"format": "pgpass"})).unwrap(),
+        Value::Null
+    );
+
+    let csv_path = directory.path().join("ipc.csv");
+    fs::write(&csv_path, "id,label\n1,one\n2,two\n").unwrap();
+    let unapproved = invoke(
+        &editor,
+        "bulk_import_table",
+        json!({
+            "config": fixture.config,
+            "options": {
+                "path": csv_path,
+                "schema": "public",
+                "table": "ipc_items",
+                "format": "csv",
+                "delimiter": ",",
+                "hasHeader": true,
+                "nullString": "",
+                "columns": ["id", "label"],
+                "dryRun": true
+            }
+        }),
+    )
+    .unwrap_err();
+    assert!(unapproved["message"].as_str().unwrap().contains("again"));
+
+    choices.select("Choose Data File to Import", None);
+    assert_eq!(
+        invoke(&editor, "choose_bulk_import_file", json!({})).unwrap(),
+        Value::Null
+    );
+
+    choices.select("Choose Data File to Import", Some(&csv_path));
+    let preview = invoke(&editor, "choose_bulk_import_file", json!({})).unwrap();
+    assert_eq!(preview["name"], json!("ipc.csv"));
+
+    let imported = invoke(
+        &editor,
+        "bulk_import_table",
+        json!({
+            "config": fixture.config,
+            "options": {
+                "path": csv_path,
+                "schema": "public",
+                "table": "ipc_items",
+                "format": "csv",
+                "delimiter": ",",
+                "hasHeader": true,
+                "nullString": "",
+                "columns": ["id", "label"],
+                "dryRun": false
+            }
+        }),
+    )
+    .unwrap();
+    assert_eq!(imported["rows"], json!(2));
+
+    let health = invoke(
+        &editor,
+        "database_health",
+        json!({"config": fixture.config}),
+    )
+    .unwrap();
+    assert!(health["storage"].is_array());
+
+    let subscribed = invoke(
+        &editor,
+        "start_channel_listener",
+        json!({"config": fixture.config, "channel": "ipc_chan"}),
+    )
+    .unwrap();
+    assert_eq!(subscribed, json!(["ipc_chan"]));
+
+    invoke(
+        &editor,
+        "send_channel_notification",
+        json!({"config": fixture.config, "channel": "ipc_chan", "payload": "hi"}),
+    )
+    .unwrap();
+
+    let after_stop = invoke(
+        &editor,
+        "stop_channel_listener",
+        json!({"channel": "ipc_chan"}),
+    )
+    .unwrap();
+    assert_eq!(after_stop, json!([]));
+}

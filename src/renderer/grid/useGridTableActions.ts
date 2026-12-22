@@ -3,7 +3,7 @@ import type { GridPageRequest, StatementResult } from '../../shared/types';
 import type { GridDisplayRow, GridValue } from './gridDrafts';
 import { changeGridSort, type GridSort } from './gridView';
 import type { RelatedRecordChoice, RelatedRecordRequest } from './relatedRecords';
-import type { CellAddress, CellEditor, StatementResultPage } from './gridTypes';
+import type { CellAddress, CellEditor, GridCopyFormat, StatementResultPage } from './gridTypes';
 
 interface GridTableActionsInput {
   statement: StatementResult;
@@ -32,7 +32,7 @@ interface GridTableActionsInput {
   setPageSize: Dispatch<SetStateAction<number | 'all'>>;
   setCustomPageSize: Dispatch<SetStateAction<string | null>>;
   setHiddenColumns: Dispatch<SetStateAction<Set<number>>>;
-  setCopyFormat: Dispatch<SetStateAction<'tsv' | 'csv'>>;
+  setCopyFormat: Dispatch<SetStateAction<GridCopyFormat>>;
   setFilterDialog: Dispatch<SetStateAction<boolean>>;
   resetSelection(): void;
   startEdit(row: GridDisplayRow, column: number, expanded?: boolean): void;
@@ -69,9 +69,10 @@ export function useGridTableActions(input: GridTableActionsInput) {
     else if (id.startsWith('cell.copyAs.'))
       input.copyAsExtensionFormat?.(id.slice('cell.copyAs.'.length));
     else if (id === 'cell.paste') void input.pasteSelection();
-    else if (id === 'extractor.tsv' || id === 'extractor.csv')
-      input.setCopyFormat(id === 'extractor.csv' ? 'csv' : 'tsv');
-    else if (id === 'row.add') input.addRow();
+    else if (id.startsWith('extractor.')) {
+      const next = id.slice('extractor.'.length) as GridCopyFormat;
+      input.setCopyFormat(next);
+    } else if (id === 'row.add') input.addRow();
     else if (id === 'row.delete') input.deleteRows();
     else if (id === 'row.clone') input.cloneRows();
     else if (id === 'cell.import') importFileRef.current?.click();

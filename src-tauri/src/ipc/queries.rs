@@ -5,7 +5,7 @@ use crate::{
     definitions, grid, schema_design,
     windows::{self, ProjectWindows},
 };
-use tauri::{Manager, Runtime, State, WebviewWindow};
+use tauri::{Emitter, EventTarget, Manager, Runtime, State, WebviewWindow};
 
 #[tauri::command]
 pub(crate) async fn connect_database<R: Runtime>(
@@ -62,6 +62,47 @@ pub(crate) async fn signal_server_backend(
     signal: database::BackendSignal,
 ) -> Result<database::ServerActivity, AppError> {
     database::DatabaseService::server_activity(config, Some(signal)).await
+}
+#[tauri::command]
+pub(crate) async fn database_health(
+    config: ConnectionConfig,
+) -> Result<database::DatabaseHealthSnapshot, AppError> {
+    database::DatabaseService::database_health(config).await
+}
+#[tauri::command]
+pub(crate) async fn start_channel_listener<R: Runtime>(
+    state: State<'_, database::ChannelListeners>,
+    window: WebviewWindow<R>,
+    config: ConnectionConfig,
+    channel: String,
+) -> Result<Vec<String>, AppError> {
+    let app = window.app_handle().clone();
+    let label = window.label().to_owned();
+    state
+        .listen(window.label(), config, channel, move |notification| {
+            let _ = app.emit_to(
+                EventTarget::webview_window(&label),
+                "pg-channel-notification",
+                notification,
+            );
+        })
+        .await
+}
+#[tauri::command]
+pub(crate) async fn stop_channel_listener<R: Runtime>(
+    state: State<'_, database::ChannelListeners>,
+    window: WebviewWindow<R>,
+    channel: Option<String>,
+) -> Result<Vec<String>, AppError> {
+    state.unlisten(window.label(), channel).await
+}
+#[tauri::command]
+pub(crate) async fn send_channel_notification(
+    config: ConnectionConfig,
+    channel: String,
+    payload: String,
+) -> Result<(), AppError> {
+    database::send_notification(config, channel, payload).await
 }
 #[tauri::command]
 pub(crate) async fn get_object_usages(

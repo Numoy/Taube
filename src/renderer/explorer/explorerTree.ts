@@ -58,12 +58,13 @@ export function indexExplorerSchema(info: SchemaInfo) {
       tables: SchemaInfo['tables'];
       routines: SchemaInfo['routines'];
       types: NonNullable<SchemaInfo['types']>;
+      sequences: NonNullable<SchemaInfo['sequences']>;
     }
   >();
   const schema = (name: string) => {
     let entry = schemas.get(name);
     if (!entry) {
-      entry = { tables: [], routines: [], types: [] };
+      entry = { tables: [], routines: [], types: [], sequences: [] };
       schemas.set(name, entry);
     }
     return entry;
@@ -72,6 +73,7 @@ export function indexExplorerSchema(info: SchemaInfo) {
   for (const table of info.tables) schema(table.schema).tables.push(table);
   for (const routine of info.routines) schema(routine.schema).routines.push(routine);
   for (const type of info.types ?? []) schema(type.schema).types.push(type);
+  for (const sequence of info.sequences ?? []) schema(sequence.schema).sequences.push(sequence);
   return schemas;
 }
 

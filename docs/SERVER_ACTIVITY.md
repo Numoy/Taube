@@ -15,6 +15,16 @@ Select a backend, then:
 
 Both need the PostgreSQL privileges for the target backend (same role, `pg_signal_backend`, or superuser). Taube enforces the source’s read-only setting in PostgreSQL session management and disables both controls in the monitor. The list is read again after each signal. A signal can target one of Taube's own console sessions; that console then reports its lost query or connection in the usual way.
 
+## Health tabs and live LISTEN / NOTIFY channels
+
+The Database Monitor dock includes five views:
+
+- **Sessions:** `pg_stat_activity` backends with cancel/terminate controls.
+- **Locks:** Active relation locks and waiting sessions from `pg_locks` and `pg_blocking_pids`.
+- **Slow Queries:** Top statements by total execution time from `pg_stat_statements` (when installed), with one-click Open in Console.
+- **Storage & Health:** Buffer cache hit ratio, largest tables with dead-tuple bloat ratios, unused non-unique indexes (with `DROP INDEX CONCURRENTLY` helper SQL), and live `pg_stat_progress_*` maintenance operations (`VACUUM`, `CREATE INDEX`, `ANALYZE`).
+- **Channels:** Dedicated live PostgreSQL `LISTEN`/`NOTIFY` inspector to subscribe to channels, stream incoming notifications with formatted JSON payloads, filter or pause the stream, and send test `NOTIFY` payloads on writable sources.
+
 ## Verification
 
-`src-tauri/tests/server_activity.rs` runs against an isolated PostgreSQL cluster: an active query and a lock waiter are listed with the blocking process, a read-only source can list but not signal, cancel ends the running query with SQLSTATE 57014, and terminating the lock holder releases the waiter. `tests/ui/server-activity.spec.ts` covers selection, confirmed termination, the idle filter, and error/retry.
+`src-tauri/tests/server_activity.rs` and `src-tauri/tests/monitor_and_channels.rs` run against isolated PostgreSQL clusters: verifying sessions, lock waiters, health snapshots (storage, unused indexes, cache ratio), and live `LISTEN`/`NOTIFY` delivery with read-only enforcement. `tests/ui/server-activity.spec.ts` and `tests/ui/database-monitor-channels.spec.ts` cover all monitor tabs in WebKit.

@@ -8,27 +8,40 @@ use tokio::time::timeout;
 use tokio_postgres::Client;
 
 mod activity;
+mod bulk_import;
 #[path = "catalog.rs"]
 mod catalog;
 mod connection;
 mod export;
 mod grid_results;
+mod health;
 mod metadata;
 mod model;
+mod notifications;
 mod query;
 #[path = "read_only.rs"]
 mod read_only;
 
 pub use activity::{BackendSignal, ServerActivity, ServerBackend};
+pub use bulk_import::{
+    BulkImportFilePreview, BulkImportFormat, BulkImportOptions, BulkImportResult,
+    inspect_import_file,
+};
 pub use catalog::{CatalogLoadRequest, CatalogRelation, CatalogState};
 pub(crate) use connection::validate_config;
 use connection::{connection_error, open_connection};
+pub use health::{
+    DatabaseHealthSnapshot, LockEntry, OperationProgressEntry, SlowQueryEntry, TableStorageEntry,
+    UnusedIndexEntry,
+};
 use metadata::{introspect, introspect_extensions, introspect_relations};
 pub use model::{
     AppError, ChannelBindingMode, ColumnInfo, ConnectionConfig, ConnectionEnvironment,
-    ConnectionInfo, DatabaseExtensionInfo, DatabaseTypeInfo, ForeignKeyInfo, QueryResult,
-    ResultColumn, RoutineInfo, SchemaInfo, StatementResult, TableInfo, TlsMode,
+    ConnectionInfo, DatabaseExtensionInfo, DatabaseTypeInfo, ForeignKeyInfo, PublicationInfo,
+    QueryResult, ResultColumn, RoleInfo, RoutineInfo, SchemaInfo, SequenceInfo, StatementResult,
+    TableConstraintInfo, TableIndexInfo, TableInfo, TablePolicyInfo, TableTriggerInfo, TlsMode,
 };
+pub use notifications::{ChannelListeners, PgChannelNotification, send_notification};
 pub use query::{READ_ONLY_ROW_LIMIT, ReadOnlyRows};
 
 const METADATA_TIMEOUT: Duration = Duration::from_secs(15);

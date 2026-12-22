@@ -224,10 +224,12 @@
   z-index: 3;
 }
 .editable-results .editable-grid .row-number button {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   height: 26px;
-  padding: 0 6px;
+  padding: 0 4px;
   font:
     12px/26px Menlo,
     monospace;
@@ -235,18 +237,148 @@
 .editable-grid .row-number button:hover {
   background: var(--hover);
 }
+.editable-grid .row-checkbox {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--muted);
+  border-radius: 3px;
+  background: var(--editor);
+  color: var(--chrome);
+  flex-shrink: 0;
+}
+.editable-grid .row-number button.checked .row-number-text,
+.editable-grid .row-number button.partial .row-number-text,
+.editable-grid tbody tr:hover .row-number button .row-number-text,
+.editable-grid thead th.row-number:hover .row-select-all:not(:disabled) .row-number-text,
+.editable-grid .row-number button:focus-visible .row-number-text {
+  display: none;
+}
+.editable-grid .row-number button.checked .row-checkbox,
+.editable-grid .row-number button.partial .row-checkbox,
+.editable-grid tbody tr:hover .row-number button .row-checkbox,
+.editable-grid thead th.row-number:hover .row-select-all:not(:disabled) .row-checkbox,
+.editable-grid .row-number button:focus-visible .row-checkbox {
+  display: inline-flex;
+}
+.editable-grid .row-number button.checked .row-checkbox {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--chrome);
+}
+.editable-grid .row-number button.partial .row-checkbox {
+  background: color-mix(in srgb, var(--accent) 24%, var(--editor));
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.editable-grid tbody tr:hover td {
+  background: color-mix(in srgb, var(--hover) 55%, var(--editor));
+}
+.editable-grid .grid-row-has-selection td {
+  background: color-mix(in srgb, var(--selection) 42%, var(--editor));
+}
+.editable-grid .grid-row-has-selection .row-number {
+  background: color-mix(in srgb, var(--selection) 72%, var(--side));
+  color: var(--accent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
 .editable-grid .grid-row-selected td {
-  background: color-mix(in srgb, var(--selection) 22%, var(--editor));
+  background: color-mix(in srgb, var(--accent) 18%, var(--selection));
+  color: var(--strong);
 }
 .editable-grid .grid-row-selected .row-number {
-  background: var(--selection);
-  color: var(--strong);
+  background: color-mix(in srgb, var(--accent) 22%, var(--selection));
+  color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 .editable-grid .grid-row-added td {
   background: color-mix(in srgb, var(--success) 8%, var(--editor));
 }
 .editable-grid .grid-row-added .row-number {
   color: var(--success);
+  box-shadow: inset 3px 0 0 var(--success);
+}
+.editable-grid .grid-cell-required {
+  color: var(--warning);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--warning) 75%, transparent);
+}
+.editable-grid tfoot .grid-quick-add-row td {
+  height: 27px;
+  border-top: 1px dashed var(--border);
+  background: color-mix(in srgb, var(--side) 45%, var(--editor));
+}
+.editable-grid tfoot .grid-quick-add-row .row-number {
+  background: color-mix(in srgb, var(--side) 70%, var(--editor));
+}
+.editable-grid .grid-quick-add-trigger {
+  color: var(--accent);
+}
+.editable-grid .grid-quick-add-cell {
+  cursor: text;
+  color: var(--muted);
+  font-size: 12px;
+}
+.editable-grid .grid-quick-add-cell.generated {
+  cursor: default;
+}
+.editable-grid .grid-quick-add-prompt {
+  color: var(--accent);
+  font-weight: 500;
+  opacity: 0.85;
+}
+.editable-grid .grid-quick-add-muted {
+  font-style: italic;
+  font-size: 11px;
+  opacity: 0.55;
+}
+.editable-grid .grid-quick-add-hint {
+  font-size: 11px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.editable-grid tfoot .grid-quick-add-row:hover td {
+  background: color-mix(in srgb, var(--accent) 7%, var(--editor));
+}
+.editable-grid tfoot .grid-quick-add-row:hover .grid-quick-add-prompt {
+  opacity: 1;
+}
+.editable-grid tfoot .grid-quick-add-row:hover .grid-quick-add-hint {
+  opacity: 0.5;
+}
+.editable-grid .grid-quick-add-cell:not(.generated):hover {
+  background: color-mix(in srgb, var(--accent) 14%, var(--editor)) !important;
+}
+.editable-grid .grid-quick-add-cell:not(.generated):hover .grid-quick-add-hint {
+  opacity: 0.9;
+}
+.grid-cell-actions .grid-selection-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--side));
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.grid-cell-actions > button.grid-cell-danger-action:not(:disabled) {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 38%, var(--border));
+  background: color-mix(in srgb, var(--error) 10%, var(--side));
+}
+.grid-cell-actions > button.grid-cell-danger-action:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--error) 18%, var(--side));
+}
+.grid-cell-actions > button.grid-cell-accent-action:not(:disabled) {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, var(--side));
+}
+.grid-cell-actions > button.grid-cell-accent-action:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 20%, var(--side));
 }
 .editable-grid .grid-cell-modified {
   background: color-mix(in srgb, #d5a151 16%, var(--editor)) !important;

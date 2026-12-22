@@ -1,6 +1,8 @@
 import type { RefObject } from 'react';
 import {
   ArrowUpToLine,
+  BarChart3,
+  Calculator,
   Check,
   Columns3,
   FileDown,
@@ -8,9 +10,9 @@ import {
   Filter,
   Link2,
   LockKeyhole,
-  Minus,
   Plus,
   Search,
+  Trash2,
   Undo2,
 } from 'lucide-react';
 import type { GridPageRequest, TransactionStatus } from '../../shared/types';
@@ -33,6 +35,8 @@ interface GridToolbarProps {
   selectedPending: boolean;
   rowsLength: number;
   inspectorOpen: boolean;
+  statsOpen?: boolean;
+  chartOpen?: boolean;
   serverPage: StatementResultPage | null | undefined;
   serverBlocked: boolean;
   canExport: boolean;
@@ -51,6 +55,8 @@ interface GridToolbarProps {
   onRevertSelected(): void;
   onAction(kind: 'submit' | 'commit' | 'rollback'): void;
   onToggleInspector(): void;
+  onToggleStats?(): void;
+  onToggleChart?(): void;
   onContextAction(id: string): void;
   onOpenFilter(): void;
   onOpenImport(): void;
@@ -75,6 +81,8 @@ export function GridToolbar({
   selectedPending,
   rowsLength,
   inspectorOpen,
+  statsOpen,
+  chartOpen,
   serverPage,
   serverBlocked,
   canExport,
@@ -93,6 +101,8 @@ export function GridToolbar({
   onRevertSelected,
   onAction,
   onToggleInspector,
+  onToggleStats,
+  onToggleChart,
   onContextAction,
   onOpenFilter,
   onOpenImport,
@@ -113,7 +123,7 @@ export function GridToolbar({
           <button
             className="icon-button grid-add-action"
             aria-label="Add row"
-            title="Add Row"
+            title="Add Row (⌘N)"
             disabled={locked || !editable}
             onClick={onAddRow}
           >
@@ -121,13 +131,22 @@ export function GridToolbar({
             <span className="grid-add-label">Add row</span>
           </button>
           <button
-            className="icon-button"
+            className={`icon-button grid-delete-action${!locked && editable && selectedCount > 0 ? ' active' : ''}`}
             aria-label="Delete selected rows"
-            title="Delete Selected Rows"
+            title={
+              selectedCount > 0
+                ? `Delete ${selectedCount} selected ${selectedCount === 1 ? 'row' : 'rows'} (⌘⌫)`
+                : 'Delete Selected Rows (⌘⌫)'
+            }
             disabled={locked || !editable || !selectedCount}
             onClick={onDeleteRows}
           >
-            <Minus size={16} />
+            <Trash2 size={14} />
+            {!locked && editable && selectedCount > 0 && (
+              <span className="grid-delete-label">
+                {selectedCount > 1 ? `Delete ${selectedCount}` : 'Delete'}
+              </span>
+            )}
           </button>
           <button
             className="grid-action grid-revert-local"
@@ -221,6 +240,30 @@ export function GridToolbar({
           >
             <Columns3 size={14} />
           </button>
+          {onToggleStats && (
+            <button
+              className="icon-button"
+              aria-label="Column statistics"
+              aria-pressed={!!statsOpen}
+              title="Toggle column distribution and numeric statistics"
+              disabled={!rowsLength}
+              onClick={onToggleStats}
+            >
+              <Calculator size={14} />
+            </button>
+          )}
+          {onToggleChart && (
+            <button
+              className="icon-button"
+              aria-label="Chart view"
+              aria-pressed={!!chartOpen}
+              title="Visualize loaded rows as a chart"
+              disabled={!rowsLength}
+              onClick={onToggleChart}
+            >
+              <BarChart3 size={14} />
+            </button>
+          )}
           <ActionMenu
             label="Related records"
             icon={<Link2 size={14} />}

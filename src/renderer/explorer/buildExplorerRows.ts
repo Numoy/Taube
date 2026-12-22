@@ -7,8 +7,12 @@ import { catalogTableKey, schemaDetailsLoaded } from './catalogCache';
 import {
   columnKey,
   extensionKey,
+  publicationKey,
+  roleKey,
   routineKey,
+  sequenceKey,
   tableKey,
+  tableObjectKey,
   typeKey,
   type ExplorerSourceItem,
   type TreeRow,
@@ -171,6 +175,12 @@ export function buildExplorerRows({
         },
       });
     if (!server && !expandedDatabases.has(source.id) && !filter) continue;
+    const formatBytes = (bytes: number) =>
+      bytes < 1024
+        ? `${bytes} B`
+        : bytes < 1024 * 1024
+          ? `${(bytes / 1024).toFixed(1)} KiB`
+          : `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
     const extensions = metadata?.extensions ?? [];
     const matchingExtensions = filter
       ? extensions.filter(
@@ -216,6 +226,81 @@ export function buildExplorerRows({
         }
       }
     }
+    const roles = metadata?.roles ?? [];
+    const matchingRoles = filter
+      ? roles.filter((role) => sourceMatches || role.name.toLowerCase().includes(filter))
+      : roles;
+    if (matchingRoles.length) {
+      const roleFolderKey = `${databaseKey}:folder:roles`;
+      const roleFolderStateKey = `${source.id}:roles`;
+      rows.push({
+        key: roleFolderKey,
+        sourceId: source.id,
+        parent: server ? source.key : databaseKey,
+        depth: 2,
+        label: 'roles',
+        kind: 'folder',
+        count: `${matchingRoles.length}`,
+        expanded: expandedFolders.has(roleFolderStateKey) || !!filter,
+        toggle: () => toggle(setExpandedFolders, roleFolderStateKey),
+      });
+      if (expandedFolders.has(roleFolderStateKey) || filter) {
+        for (const role of matchingRoles) {
+          const flags = [
+            role.superuser ? 'superuser' : '',
+            role.canLogin ? 'login' : 'nologin',
+            role.canCreateDb ? 'createdb' : '',
+          ]
+            .filter(Boolean)
+            .join(', ');
+          rows.push({
+            key: roleKey(source.id, role.name),
+            sourceId: source.id,
+            parent: roleFolderKey,
+            depth: 3,
+            label: role.name,
+            kind: 'role',
+            detail: flags,
+            tooltip: `PostgreSQL role ${role.name} (${flags})`,
+            activate: () => onInsert(quoteIdentifier(role.name), source.profile?.id),
+          });
+        }
+      }
+    }
+    const publications = metadata?.publications ?? [];
+    const matchingPublications = filter
+      ? publications.filter((pub) => sourceMatches || pub.name.toLowerCase().includes(filter))
+      : publications;
+    if (matchingPublications.length) {
+      const pubFolderKey = `${databaseKey}:folder:publications`;
+      const pubFolderStateKey = `${source.id}:publications`;
+      rows.push({
+        key: pubFolderKey,
+        sourceId: source.id,
+        parent: server ? source.key : databaseKey,
+        depth: 2,
+        label: 'publications',
+        kind: 'folder',
+        count: `${matchingPublications.length}`,
+        expanded: expandedFolders.has(pubFolderStateKey) || !!filter,
+        toggle: () => toggle(setExpandedFolders, pubFolderStateKey),
+      });
+      if (expandedFolders.has(pubFolderStateKey) || filter) {
+        for (const pub of matchingPublications) {
+          rows.push({
+            key: publicationKey(source.id, pub.name),
+            sourceId: source.id,
+            parent: pubFolderKey,
+            depth: 3,
+            label: pub.name,
+            kind: 'publication',
+            detail: pub.allTables ? 'all tables' : 'selected tables',
+            tooltip: `Logical replication publication ${pub.name}`,
+            activate: () => onInsert(quoteIdentifier(pub.name), source.profile?.id),
+          });
+        }
+      }
+    }
     for (const schema of schemas) {
       const objects = indexed!.get(schema)!;
       const schemaMatches = sourceMatches || schema.toLowerCase().includes(filter);
@@ -241,12 +326,19 @@ export function buildExplorerRows({
               `${type.schema}.${type.name}`.toLowerCase().includes(filter),
             )
           : objects.types;
+      const schemaSequences =
+        filter && !schemaMatches
+          ? objects.sequences.filter((seq) =>
+              `${seq.schema}.${seq.name}`.toLowerCase().includes(filter),
+            )
+          : objects.sequences;
       if (
         filter &&
         !schemaMatches &&
         !schemaTables.length &&
         !schemaRoutines.length &&
-        !schemaTypes.length
+        !schemaTypes.length &&
+        !schemaSequences.length
       )
         continue;
       const schemaStateKey = `${source.id}:${schema}`;
@@ -314,6 +406,12 @@ export function buildExplorerRows({
                 column.name.toLowerCase().includes(filter) ||
                 `${tableName}.${column.name}`.toLowerCase().includes(filter),
             );
+          const tableMetrics = [
+            table.rowEstimate != null ? `~${table.rowEstimate.toLocaleString()} rows` : '',
+            table.totalBytes != null ? formatBytes(table.totalBytes) : '',
+          ]
+            .filter(Boolean)
+            .join(' · ');
           rows.push({
             key,
             sourceId: source.id,
@@ -323,6 +421,10 @@ export function buildExplorerRows({
             label: table.name,
             kind: 'table',
             table,
+            detail: tableMetrics || undefined,
+            tooltip: tableMetrics
+              ? `${table.schema}.${table.name} (${table.kind} · ${tableMetrics})`
+              : undefined,
             loading: loadingTables.has(`${source.id}:${catalogTableKey(table)}`),
             expanded: expandedTables.has(key) || searchColumns,
             toggle: () => toggle(setExpandedTables, key),
@@ -330,14 +432,15 @@ export function buildExplorerRows({
               if (!busy) onOpenTable(table, source.profile?.id);
             },
           });
-          if (expandedTables.has(key) || searchColumns)
+          if (expandedTables.has(key) || searchColumns) {
+            const childDepth = showGroups ? 5 : 4;
             for (const column of matchingColumns)
               rows.push({
                 key: columnKey(source.id, table.schema, table.name, column.name),
                 sourceId: source.id,
                 schema,
                 parent: key,
-                depth: showGroups ? 5 : 4,
+                depth: childDepth,
                 label: column.name,
                 kind: 'column',
                 table,
@@ -346,6 +449,114 @@ export function buildExplorerRows({
                 dataType: column.dataType,
                 activate: () => onInsert(quoteIdentifier(column.name), source.profile?.id),
               });
+            const subGroups: {
+              id: string;
+              label: string;
+              items: {
+                key: string;
+                label: string;
+                kind: TreeRow['kind'];
+                detail?: string;
+                tooltip?: string;
+              }[];
+            }[] = [
+              {
+                id: 'indexes',
+                label: 'indexes',
+                items: (table.indexes ?? []).map((idx) => ({
+                  key: tableObjectKey(source.id, 'index', table.schema, table.name, idx.name),
+                  label: idx.name,
+                  kind: 'index',
+                  detail: `${idx.method}${idx.unique ? ' · unique' : ''}`,
+                  tooltip: idx.definition,
+                })),
+              },
+              {
+                id: 'constraints',
+                label: 'constraints',
+                items: (table.constraints ?? []).map((con) => ({
+                  key: tableObjectKey(source.id, 'constraint', table.schema, table.name, con.name),
+                  label: con.name,
+                  kind: 'constraint',
+                  detail: con.kind,
+                  tooltip: con.definition,
+                })),
+              },
+              {
+                id: 'triggers',
+                label: 'triggers',
+                items: (table.triggers ?? []).map((trg) => ({
+                  key: tableObjectKey(source.id, 'trigger', table.schema, table.name, trg.name),
+                  label: trg.name,
+                  kind: 'trigger',
+                  detail: `${trg.timing} ${trg.events.join('/')}`,
+                  tooltip: `${trg.timing} ${trg.events.join(', ')} → ${trg.functionName}()${trg.enabled ? '' : ' (disabled)'}`,
+                })),
+              },
+              {
+                id: 'policies',
+                label: 'policies',
+                items: (table.policies ?? []).map((pol) => ({
+                  key: tableObjectKey(source.id, 'policy', table.schema, table.name, pol.name),
+                  label: pol.name,
+                  kind: 'policy',
+                  detail: `${pol.command}${pol.permissive ? '' : ' · restrictive'}`,
+                  tooltip: [
+                    `Roles: ${pol.roles.join(', ')}`,
+                    pol.usingExpr ? `USING (${pol.usingExpr})` : '',
+                    pol.checkExpr ? `WITH CHECK (${pol.checkExpr})` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
+                })),
+              },
+              {
+                id: 'partitions',
+                label: 'partitions',
+                items: (table.partitions ?? []).map((part) => ({
+                  key: tableObjectKey(source.id, 'partition', table.schema, table.name, part),
+                  label: part,
+                  kind: 'partition',
+                  detail: 'partition',
+                  tooltip: `Child partition ${part}`,
+                })),
+              },
+            ];
+            for (const sub of subGroups) {
+              if (!sub.items.length) continue;
+              const subFolderKey = `${key}:folder:${sub.id}`;
+              const subFolderStateKey = `${key}:${sub.id}`;
+              rows.push({
+                key: subFolderKey,
+                sourceId: source.id,
+                schema,
+                parent: key,
+                depth: childDepth,
+                label: sub.label,
+                kind: 'folder',
+                count: `${sub.items.length}`,
+                expanded: expandedFolders.has(subFolderStateKey) || !!filter,
+                toggle: () => toggle(setExpandedFolders, subFolderStateKey),
+              });
+              if (expandedFolders.has(subFolderStateKey) || filter) {
+                for (const item of sub.items) {
+                  rows.push({
+                    key: item.key,
+                    sourceId: source.id,
+                    schema,
+                    parent: subFolderKey,
+                    depth: childDepth + 1,
+                    label: item.label,
+                    kind: item.kind,
+                    table,
+                    detail: item.detail,
+                    tooltip: item.tooltip,
+                    activate: () => onInsert(quoteIdentifier(item.label), source.profile?.id),
+                  });
+                }
+              }
+            }
+          }
         }
       }
       const folderKey = `${schemaKey}:folder:routines`;
@@ -412,6 +623,40 @@ export function buildExplorerRows({
               activate: () =>
                 onInsert(
                   `${quoteIdentifier(type.schema)}.${quoteIdentifier(type.name)}`,
+                  source.profile?.id,
+                ),
+            });
+      }
+      if (schemaSequences.length) {
+        const seqFolderKey = `${schemaKey}:folder:sequences`;
+        const seqFolderStateKey = `${source.id}:${schema}:sequences`;
+        if (showGroups)
+          rows.push({
+            key: seqFolderKey,
+            sourceId: source.id,
+            schema,
+            parent: schemaKey,
+            depth: 3,
+            label: 'sequences',
+            kind: 'folder',
+            count: `${schemaSequences.length}`,
+            expanded: expandedFolders.has(seqFolderStateKey) || !!filter,
+            toggle: () => toggle(setExpandedFolders, seqFolderStateKey),
+          });
+        if (!showGroups || expandedFolders.has(seqFolderStateKey) || filter)
+          for (const seq of schemaSequences)
+            rows.push({
+              key: sequenceKey(source.id, schema, seq.name),
+              sourceId: source.id,
+              schema,
+              parent: showGroups ? seqFolderKey : schemaKey,
+              depth: showGroups ? 4 : 3,
+              label: seq.name,
+              kind: 'sequence',
+              detail: seq.dataType,
+              activate: () =>
+                onInsert(
+                  `${quoteIdentifier(seq.schema)}.${quoteIdentifier(seq.name)}`,
                   source.profile?.id,
                 ),
             });

@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { SchemaSnapshot } from '../../shared/schemaDesign';
 import type { Reply, StatementResult } from '../../shared/types';
-import { compareRows, comparisonKeys } from './compareTableRows';
+import { compareRows, comparisonKeys, generateTableSyncSql } from './compareTableRows';
 import './table-comparison.css';
 
 export type LoadRows = (
@@ -15,7 +15,9 @@ interface Props {
   target: SchemaSnapshot;
   sourceId: string;
   targetId: string;
+  targetReadOnly?: boolean;
   onLoad: LoadRows;
+  onOpenSql?(sql: string, targetSourceId: string, targetSchema: string): void;
 }
 
 function cell(value: unknown) {
@@ -25,9 +27,55 @@ function cell(value: unknown) {
   return <code>{String(value)}</code>;
 }
 
-function Differences({ result }: { result: ReturnType<typeof compareRows> }) {
+function Differences({
+  result,
+  tableName,
+  targetSchema,
+  targetId,
+  targetReadOnly,
+  keyColumns,
+  generatedColumns,
+  onOpenSql,
+}: {
+  result: ReturnType<typeof compareRows>;
+  tableName: string;
+  targetSchema: string;
+  targetId: string;
+  targetReadOnly?: boolean;
+  keyColumns: string[];
+  generatedColumns: Set<string>;
+  onOpenSql?(sql: string, targetSourceId: string, targetSchema: string): void;
+}) {
   const [offset, setOffset] = useState(0);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [showSql, setShowSql] = useState(false);
+  const [deleteAck, setDeleteAck] = useState(false);
   const { differences, columns, excluded, identical } = result;
+
+  const sync = useMemo(
+    () =>
+      generateTableSyncSql({
+        targetSchema,
+        tableName,
+        keyColumns,
+        columns,
+        differences,
+        selectedKeys: selected,
+        generatedColumns,
+      }),
+    [targetSchema, tableName, keyColumns, columns, differences, selected, generatedColumns],
+  );
+
+  function toggleKey(key: string, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+    setDeleteAck(false);
+  }
+
   return (
     <>
       <p role="status">
@@ -37,9 +85,102 @@ function Differences({ result }: { result: ReturnType<typeof compareRows> }) {
       {excluded.length > 0 && (
         <p>Excluded columns found on one side only — {excluded.join(', ')}</p>
       )}
+      {differences.length > 0 && (
+        <div className="row-comparison-sync-bar">
+          <button
+            type="button"
+            className="subtle-button"
+            onClick={() => {
+              setSelected(
+                new Set(
+                  differences.filter((row) => row.kind !== 'Target only').map((row) => row.key),
+                ),
+              );
+              setDeleteAck(false);
+            }}
+          >
+            Select inserts &amp; updates
+          </button>
+          <button
+            type="button"
+            className="subtle-button"
+            onClick={() => {
+              setSelected(new Set(differences.map((row) => row.key)));
+              setDeleteAck(false);
+            }}
+          >
+            Select all
+          </button>
+          <button
+            type="button"
+            className="subtle-button"
+            disabled={!selected.size}
+            onClick={() => {
+              setSelected(new Set());
+              setShowSql(false);
+              setDeleteAck(false);
+            }}
+          >
+            Clear selection
+          </button>
+          <button
+            type="button"
+            className="subtle-button"
+            disabled={!selected.size}
+            onClick={() => setShowSql((value) => !value)}
+          >
+            {showSql ? 'Hide sync SQL' : `Preview sync SQL (${selected.size})`}
+          </button>
+        </div>
+      )}
+      {showSql && sync.sql && (
+        <section className="row-comparison-sql" aria-label="Row synchronization SQL preview">
+          <textarea
+            aria-label="Row sync SQL"
+            readOnly
+            spellCheck={false}
+            rows={8}
+            value={sync.sql}
+          />
+          {sync.hasDeletes && (
+            <label className="schema-destructive-confirm">
+              <input
+                type="checkbox"
+                checked={deleteAck}
+                onChange={(event) => setDeleteAck(event.target.checked)}
+              />
+              I reviewed the DELETE statements targeting {targetSchema}.{tableName}.
+            </label>
+          )}
+          {onOpenSql && (
+            <div className="row-comparison-sql-actions">
+              <button
+                type="button"
+                className="primary-button"
+                disabled={targetReadOnly || (sync.hasDeletes && !deleteAck)}
+                title={
+                  targetReadOnly
+                    ? 'Target data source is read-only'
+                    : 'Open this script in a new console without executing it'
+                }
+                onClick={() => onOpenSql(sync.sql, targetId, targetSchema)}
+              >
+                Open sync SQL in console
+              </button>
+            </div>
+          )}
+        </section>
+      )}
       {differences.slice(offset, offset + 25).map((row) => (
         <details key={row.key} className="row-difference">
           <summary>
+            <input
+              type="checkbox"
+              aria-label={`Select ${row.kind} ${row.key}`}
+              checked={selected.has(row.key)}
+              onClick={(event) => event.stopPropagation()}
+              onChange={(event) => toggleKey(row.key, event.target.checked)}
+            />
             <strong>{row.kind}</strong> <code>{row.key}</code>
           </summary>
           <table>
@@ -83,7 +224,15 @@ function Differences({ result }: { result: ReturnType<typeof compareRows> }) {
   );
 }
 
-export function TableComparison({ desired, target, sourceId, targetId, onLoad }: Props) {
+export function TableComparison({
+  desired,
+  target,
+  sourceId,
+  targetId,
+  targetReadOnly,
+  onLoad,
+  onOpenSql,
+}: Props) {
   const available = new Map(
     target.tables.filter((t) => t.kind === 'r' || t.kind === 'p').map((t) => [t.name, t]),
   );
@@ -96,10 +245,14 @@ export function TableComparison({ desired, target, sourceId, targetId, onLoad }:
   const [error, setError] = useState('');
   const [result, setResult] = useState<ReturnType<typeof compareRows>>();
   const table = tables.find((t) => t.name === tableName);
-  if (!table)
+  const targetTable = table ? available.get(table.name) : undefined;
+  if (!table || !targetTable)
     return <p className="schema-design-empty">No tables with matching names in these schemas.</p>;
-  const keys = comparisonKeys(table, available.get(table.name)!);
+  const keys = comparisonKeys(table, targetTable);
   const key = keys[keyIndex];
+  const generatedColumns = new Set(
+    targetTable.columns.filter((col) => !!col.generated).map((col) => col.name),
+  );
   function reset() {
     setResult(undefined);
     setError('');
@@ -163,7 +316,7 @@ export function TableComparison({ desired, target, sourceId, targetId, onLoad }:
       </fieldset>
       <p>
         {key
-          ? 'Reads up to 5,000 visible rows per table in separate read-only snapshots. Compares shared columns as PostgreSQL text. Only differences are shown.'
+          ? 'Reads up to 5,000 visible rows per table in separate read-only snapshots. Compares shared columns as PostgreSQL text. Select differing rows to prepare reviewable sync SQL.'
           : 'No common columns available for matching.'}
       </p>
       {error && (
@@ -171,7 +324,18 @@ export function TableComparison({ desired, target, sourceId, targetId, onLoad }:
           {error}
         </p>
       )}
-      {result && <Differences result={result} />}
+      {result && (
+        <Differences
+          result={result}
+          tableName={table.name}
+          targetSchema={target.schema}
+          targetId={targetId}
+          targetReadOnly={targetReadOnly}
+          keyColumns={key}
+          generatedColumns={generatedColumns}
+          onOpenSql={onOpenSql}
+        />
+      )}
     </section>
   );
 }

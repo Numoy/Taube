@@ -101,7 +101,9 @@ export function constraintSql(
 }
 export function indexSql(index: SchemaIndex, table: string, schema: string): string | null {
   if (!index.supported || !index.columns.length) return null;
-  return `CREATE ${index.unique ? 'UNIQUE ' : ''}INDEX ${schemaIdentifier(index.name)} ON ${schemaQualified(schema, table)} USING ${schemaIdentifier(index.method)} (${keys(index.columns)});`;
+  const predicate = index.predicate?.trim();
+  if (predicate && !validFragment(predicate)) return null;
+  return `CREATE ${index.unique ? 'UNIQUE ' : ''}INDEX ${schemaIdentifier(index.name)} ON ${schemaQualified(schema, table)} USING ${schemaIdentifier(index.method)} (${keys(index.columns)})${predicate ? ` WHERE (${predicate})` : ''};`;
 }
 export function changedColumnSql(
   before: SchemaColumn,
@@ -200,11 +202,22 @@ export function selectedSchemaSql(
   };
 }
 
+export interface TableCommentChange {
+  tableComment?: string | null;
+  columnComments?: Record<string, string | null>;
+}
+
+function sqlStringLiteral(text: string): string {
+  return `'${text.replace(/'/g, "''")}'`;
+}
+
 export function designTable(
   table: SchemaTable,
   columns: ColumnEdit[],
   indexes: SchemaIndex[],
   foreignKeys: SchemaConstraint[],
+  extraConstraints: SchemaConstraint[] = [],
+  comments?: TableCommentChange,
 ): { sql: string; errors: string[]; warnings: string[] } {
   const errors: string[] = [],
     warnings: string[] = [...table.warnings];
@@ -300,9 +313,51 @@ export function designTable(
       );
     else errors.push('Foreign keys need matching source and referenced columns.');
   }
+  for (const constraint of extraConstraints) {
+    if (
+      !validName(constraint.name) ||
+      table.constraints.some((value) => value.name === constraint.name)
+    )
+      errors.push(`Constraint “${constraint.name}” needs a new valid name.`);
+    if (constraint.kind === 'u') {
+      if (
+        !constraint.columns.length ||
+        constraint.columns.some((name) => !remaining.some((column) => column.name === name))
+      )
+        errors.push(`Unique constraint “${constraint.name}” must select existing columns.`);
+      else
+        statements.push(
+          `ALTER TABLE ${target} ADD CONSTRAINT ${schemaIdentifier(constraint.name)} UNIQUE (${keys(constraint.columns)});`,
+        );
+    } else if (constraint.kind === 'c') {
+      if (!validFragment(constraint.definition))
+        errors.push(
+          `Check constraint “${constraint.name}”: enter a valid SQL expression without comments or semicolons.`,
+        );
+      else
+        statements.push(
+          `ALTER TABLE ${target} ADD CONSTRAINT ${schemaIdentifier(constraint.name)} CHECK (${constraint.definition});`,
+        );
+    }
+  }
+  if (comments?.tableComment !== undefined) {
+    statements.push(
+      `COMMENT ON TABLE ${target} IS ${comments.tableComment === null ? 'NULL' : sqlStringLiteral(comments.tableComment)};`,
+    );
+  }
+  if (comments?.columnComments) {
+    for (const [colName, colComment] of Object.entries(comments.columnComments)) {
+      if (!remaining.some((column) => column.name === colName)) continue;
+      statements.push(
+        `COMMENT ON COLUMN ${target}.${schemaIdentifier(colName)} IS ${colComment === null ? 'NULL' : sqlStringLiteral(colComment)};`,
+      );
+    }
+  }
+  const allNewConstraints = [...foreignKeys, ...extraConstraints];
   if (
     new Set(indexes.map((index) => index.name)).size !== indexes.length ||
-    new Set(foreignKeys.map((constraint) => constraint.name)).size !== foreignKeys.length
+    new Set(allNewConstraints.map((constraint) => constraint.name)).size !==
+      allNewConstraints.length
   )
     errors.push('New index and constraint names must be unique.');
   if (indexes.length)
@@ -316,5 +371,102 @@ export function designTable(
       statements.length && !errors.length ? `BEGIN;\n\n${statements.join('\n\n')}\n\nCOMMIT;` : '',
     errors: [...new Set(errors)],
     warnings: [...new Set(warnings)],
+  };
+}
+
+export function designNewTable(input: {
+  schema: string;
+  tableName: string;
+  columns: ColumnEdit[];
+  primaryKeyColumns: string[];
+  indexes: SchemaIndex[];
+  foreignKeys: SchemaConstraint[];
+  extraConstraints?: SchemaConstraint[];
+  tableComment?: string | null;
+  existingTableNames?: string[];
+}): { sql: string; errors: string[]; warnings: string[] } {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  if (!validName(input.schema)) errors.push('Choose a valid schema name.');
+  if (!validName(input.tableName))
+    errors.push('Table name must contain 1–63 UTF-8 bytes and no null character.');
+  if (input.existingTableNames?.includes(input.tableName))
+    errors.push(`Table “${input.tableName}” already exists in ${input.schema}.`);
+  const activeColumns = input.columns.filter((col) => !col.removed);
+  if (!activeColumns.length) errors.push('Add at least one column.');
+  if (new Set(activeColumns.map((col) => col.name)).size !== activeColumns.length)
+    errors.push('Column names must be unique.');
+  const columnDefs: string[] = [];
+  for (const col of activeColumns) {
+    if (!validName(col.name))
+      errors.push('Column names must contain 1–63 UTF-8 bytes and no null character.');
+    if (!validFragment(col.dataType))
+      errors.push(`“${col.name}”: enter one SQL type, without comments or statement separators.`);
+    if (col.defaultExpression !== null && !validFragment(col.defaultExpression))
+      errors.push(
+        `“${col.name}”: enter one default expression, without comments or statement separators.`,
+      );
+    columnDefs.push(`    ${columnSql(col)}`);
+  }
+  const activeNames = new Set(activeColumns.map((col) => col.name));
+  if (input.primaryKeyColumns.length) {
+    if (input.primaryKeyColumns.some((name) => !activeNames.has(name)))
+      errors.push('Primary key columns must match defined columns.');
+    else columnDefs.push(`    PRIMARY KEY (${keys(input.primaryKeyColumns)})`);
+  }
+  const extraConstraints = input.extraConstraints ?? [];
+  for (const constraint of extraConstraints) {
+    if (!validName(constraint.name))
+      errors.push(`Constraint “${constraint.name}” needs a valid name.`);
+    if (constraint.kind === 'u') {
+      if (!constraint.columns.length || constraint.columns.some((n) => !activeNames.has(n)))
+        errors.push(`Unique constraint “${constraint.name}” must select defined columns.`);
+      else
+        columnDefs.push(
+          `    CONSTRAINT ${schemaIdentifier(constraint.name)} UNIQUE (${keys(constraint.columns)})`,
+        );
+    } else if (constraint.kind === 'c') {
+      if (!validFragment(constraint.definition))
+        errors.push(`Check constraint “${constraint.name}” needs a valid SQL expression.`);
+      else
+        columnDefs.push(
+          `    CONSTRAINT ${schemaIdentifier(constraint.name)} CHECK (${constraint.definition})`,
+        );
+    }
+  }
+  for (const fk of input.foreignKeys) {
+    if (!validName(fk.name)) errors.push(`Foreign key “${fk.name}” needs a valid name.`);
+    if (
+      fk.columns.some((n) => !activeNames.has(n)) ||
+      !fk.referencedColumns.every(validName) ||
+      !validName(fk.referencedSchema ?? '') ||
+      !validName(fk.referencedTable ?? '')
+    ) {
+      errors.push(`Foreign key “${fk.name}” must use exact column and table names.`);
+    } else {
+      const def = constraintSql(fk, input.schema, input.schema);
+      if (def) columnDefs.push(`    CONSTRAINT ${schemaIdentifier(fk.name)} ${def}`);
+      else errors.push('Foreign keys need matching source and referenced columns.');
+    }
+  }
+  const target = schemaQualified(input.schema, input.tableName);
+  const statements = [`CREATE TABLE ${target} (\n${columnDefs.join(',\n')}\n);`];
+  for (const index of input.indexes) {
+    if (!validName(index.name)) errors.push(`Index “${index.name}” needs a valid name.`);
+    if (!index.columns.length || index.columns.some((n) => !activeNames.has(n)))
+      errors.push(`Index “${index.name}” must select defined columns.`);
+    const sql = indexSql(index, input.tableName, input.schema);
+    if (sql) statements.push(sql);
+    else errors.push(`Index “${index.name}” has an unsupported definition or predicate.`);
+  }
+  if (input.tableComment?.trim()) {
+    statements.push(
+      `COMMENT ON TABLE ${target} IS ${sqlStringLiteral(input.tableComment.trim())};`,
+    );
+  }
+  return {
+    sql: !errors.length ? `BEGIN;\n\n${statements.join('\n\n')}\n\nCOMMIT;` : '',
+    errors: [...new Set(errors)],
+    warnings,
   };
 }

@@ -288,6 +288,7 @@ async fn disconnected_requests_reject_schema_tables_and_run_with_mode_delegates(
         unique_keys: vec![],
         unique_keys_truncated: false,
         comment: None,
+        ..Default::default()
     }];
     let error = match run_with_mode(
         request,

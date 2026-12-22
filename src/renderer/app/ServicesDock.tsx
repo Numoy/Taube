@@ -167,6 +167,31 @@ export function ServicesDock({ app }: ServicesDockProps) {
                   lifetime,
                 )
               }
+              onLoadHealth={(lifetime) =>
+                databaseTools.withToolSource(
+                  serverMonitor.sourceId,
+                  (config) => api.databaseHealth(config),
+                  serverMonitor,
+                  lifetime,
+                )
+              }
+              onListenChannel={(channel) =>
+                databaseTools.withToolSource(
+                  serverMonitor.sourceId,
+                  (config) => api.startChannelListener(config, channel),
+                  serverMonitor,
+                )
+              }
+              onUnlistenChannel={(channel) => api.stopChannelListener(channel)}
+              onSendNotify={(channel, payload) =>
+                databaseTools.withToolSource(
+                  serverMonitor.sourceId,
+                  (config) => api.sendChannelNotification(config, channel, payload),
+                  serverMonitor,
+                )
+              }
+              onOpenQuery={(sql) => addTab(sql, serverMonitor.sourceId)}
+              onCopyText={(text) => void app.copyText(text)}
               onClose={databaseTools.closeServerMonitor}
             />
           </Suspense>

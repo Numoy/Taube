@@ -214,3 +214,62 @@ async fn catalog_loads_during_aborted_transaction_and_ignores_search_path_shadow
     assert_eq!(table.columns.len(), 2);
     service.finish_transaction(false).await.unwrap();
 }
+
+#[tokio::test]
+async fn catalog_introspects_indexes_constraints_triggers_policies_partitions_and_sequences() {
+    let (_fixture, service) = PostgresFixture::start().await;
+    service
+        .execute(
+            "CREATE SEQUENCE public.order_seq START 100;
+             CREATE TABLE public.orders (
+               id integer PRIMARY KEY,
+               amount numeric CHECK (amount >= 0),
+               code text UNIQUE
+             );
+             CREATE INDEX idx_orders_amount ON public.orders (amount);
+             CREATE FUNCTION public.touch_orders() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;
+             CREATE TRIGGER trg_orders_touch BEFORE INSERT OR UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION public.touch_orders();
+             ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+             CREATE POLICY orders_select_all ON public.orders FOR SELECT USING (amount >= 0);
+             CREATE TABLE public.events (id integer, created_at date) PARTITION BY RANGE (created_at);
+             CREATE TABLE public.events_2026 PARTITION OF public.events FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+             CREATE PUBLICATION taube_pub FOR ALL TABLES;"
+                .into(),
+        )
+        .await
+        .unwrap();
+
+    let full = service.schema().await.unwrap();
+    let orders = full.tables.iter().find(|t| t.name == "orders").unwrap();
+    assert!(
+        orders
+            .indexes
+            .iter()
+            .any(|idx| idx.name == "idx_orders_amount")
+    );
+    assert!(orders.constraints.iter().any(|c| c.kind == "check"));
+    assert!(
+        orders
+            .triggers
+            .iter()
+            .any(|t| t.name == "trg_orders_touch" && t.timing == "BEFORE")
+    );
+    assert!(
+        orders
+            .policies
+            .iter()
+            .any(|p| p.name == "orders_select_all" && p.command == "SELECT")
+    );
+    assert!(orders.total_bytes.is_some());
+
+    let events = full.tables.iter().find(|t| t.name == "events").unwrap();
+    assert!(events.partitions.iter().any(|p| p == "public.events_2026"));
+
+    assert!(full.sequences.iter().any(|s| s.name == "order_seq"));
+    assert!(!full.roles.is_empty());
+    assert!(
+        full.publications
+            .iter()
+            .any(|p| p.name == "taube_pub" && p.all_tables)
+    );
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-discover-local-postgres"
+description = "Enables the discover_local_postgres command without any pre-configured scope."
+commands.allow = ["discover_local_postgres"]
+
+[[permission]]
+identifier = "deny-discover-local-postgres"
+description = "Denies the discover_local_postgres command without any pre-configured scope."
+commands.deny = ["discover_local_postgres"]

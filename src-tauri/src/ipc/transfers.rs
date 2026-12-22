@@ -385,6 +385,51 @@ pub(crate) fn cancel_result_export<R: Runtime>(
 }
 
 #[tauri::command]
+pub(crate) async fn choose_bulk_import_file<R: Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Option<crate::database::BulkImportFilePreview>, AppError> {
+    let picker = app.clone();
+    let selected = tauri::async_runtime::spawn_blocking(move || {
+        choose_file(&picker, "Choose Data File to Import", |picker| {
+            picker
+                .add_filter("Data files", &["csv", "tsv", "txt", "ndjson", "jsonl"])
+                .blocking_pick_file()
+        })
+    })
+    .await
+    .map_err(|_| AppError::message("The import file chooser could not be opened."))?;
+    let Some(selected) = selected else {
+        return Ok(None);
+    };
+    let path = selected
+        .into_path()
+        .map_err(|_| AppError::message("The import file is unavailable."))?;
+    let preview = tauri::async_runtime::spawn_blocking({
+        let path = path.clone();
+        move || crate::database::inspect_import_file(path)
+    })
+    .await
+    .map_err(|_| AppError::message("Could not inspect the selected import file."))??;
+    app.state::<AuthorizedBackupPaths>().allow(&path);
+    Ok(Some(preview))
+}
+
+#[tauri::command]
+pub(crate) async fn bulk_import_table<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    config: ConnectionConfig,
+    options: crate::database::BulkImportOptions,
+) -> Result<crate::database::BulkImportResult, AppError> {
+    if !app
+        .state::<AuthorizedBackupPaths>()
+        .is_allowed(Path::new(&options.path))
+    {
+        return Err(AppError::message("Choose the import file again."));
+    }
+    crate::database::DatabaseService::bulk_import(config, options).await
+}
+
+#[tauri::command]
 pub(crate) async fn export_csv<R: Runtime>(
     app: tauri::AppHandle<R>,
     csv: String,

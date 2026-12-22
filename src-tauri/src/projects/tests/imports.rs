@@ -52,6 +52,7 @@ fn staged_imports_leave_the_live_workspace_intact_and_merge_sanitized_projects_o
         sql: "SELECT 'live history';".into(),
         time: "12:34".into(),
         duration: 4.0,
+        ..Default::default()
     });
     workspace.projects[0].sidebar_width = Some(410.0);
     let live = save_workspace(&path, workspace).unwrap();
@@ -145,6 +146,7 @@ fn staged_project_replay_preserves_existing_edits_and_resolves_late_name_collisi
         sql: "SELECT 'do not replace';".into(),
         time: "15:00".into(),
         duration: 1.0,
+        ..Default::default()
     });
     save_workspace(&path, loaded.clone()).unwrap();
     fs::write(&pending_path, queue).unwrap();

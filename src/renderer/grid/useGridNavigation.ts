@@ -184,10 +184,24 @@ export function useGridNavigation(input: UseGridNavigationInput) {
   }
 
   function selectRow(event: MouseEvent, row: GridDisplayRow) {
+    const extend = event.metaKey || event.ctrlKey;
+    if (
+      !extend &&
+      !event.shiftKey &&
+      selectionMode === 'rows' &&
+      selected.size === 1 &&
+      selected.has(row.id)
+    ) {
+      input.setSelected(new Set());
+      input.setCell(null);
+      input.setCellAnchor(null);
+      input.setColumnSelection(null);
+      selectionAnchorRef.current = null;
+      return;
+    }
     input.setSelectionMode('rows');
     input.setCellAnchor(null);
     input.setColumnSelection(null);
-    const extend = event.metaKey || event.ctrlKey;
     const anchorIndex = filtered.findIndex((item) => item.id === selectionAnchorRef.current);
     const index = filtered.findIndex((item) => item.id === row.id);
     const next = extend && selectionMode === 'rows' ? new Set(selected) : new Set<string>();
@@ -207,6 +221,28 @@ export function useGridNavigation(input: UseGridNavigationInput) {
       input.setCell(address);
       focusAddress(address);
     } else input.setCell(null);
+  }
+
+  function toggleSelectAllRows() {
+    if (!rows.length || !visibleColumns.length) return;
+    const allSelected =
+      selectionMode === 'rows' && rows.every((row) => selected.has(row.id)) && selected.size > 0;
+    if (allSelected) {
+      input.setSelected(new Set());
+      input.setCell(null);
+      input.setCellAnchor(null);
+      input.setColumnSelection(null);
+      selectionAnchorRef.current = null;
+      return;
+    }
+    input.setSelectionMode('rows');
+    input.setCellAnchor(null);
+    input.setColumnSelection(null);
+    input.setSelected(new Set(rows.map((row) => row.id)));
+    selectionAnchorRef.current = rows[0].id;
+    const address = { row: rows[0].id, column: visibleColumns[0] };
+    input.setCell(address);
+    focusAddress(address);
   }
 
   function startEdit(row: GridDisplayRow, column: number, expanded = false) {
@@ -375,7 +411,7 @@ export function useGridNavigation(input: UseGridNavigationInput) {
     }
   }
 
-  function addRow() {
+  function addRow(initialColumn?: number) {
     if (locked || !editable) return;
     const next = addGridRow(draft, statement.columns.length);
     const inserted = next.inserted.at(-1)!;
@@ -384,12 +420,32 @@ export function useGridNavigation(input: UseGridNavigationInput) {
     input.setSelectionMode('cells');
     input.setColumnSelection(null);
     input.setSelected(new Set([inserted.id]));
-    const column = visibleColumns.find((index) => !editable.columns[index].generated) ?? -1;
+    const requested =
+      initialColumn !== undefined &&
+      visibleColumns.includes(initialColumn) &&
+      editable.columns[initialColumn] &&
+      !editable.columns[initialColumn].generated
+        ? initialColumn
+        : -1;
+    const column =
+      requested >= 0
+        ? requested
+        : (visibleColumns.find((index) => !editable.columns[index].generated) ?? -1);
     if (column >= 0) {
       input.setCellAnchor({ row: inserted.id, column });
       input.setCell({ row: inserted.id, column });
-      input.setEditor({ row: inserted.id, column, initial: inserted.cells[column] });
+      const editTarget = { row: inserted.id, column, initial: inserted.cells[column] };
+      if (!['text', 'enum'].includes(gridEditorKind(editable.columns[column]))) {
+        input.setEditor(null);
+        input.setDialogEditor(editTarget);
+      } else {
+        input.setEditor(editTarget);
+      }
     }
+    requestAnimationFrame(() => {
+      const element = viewportRef.current;
+      if (element) element.scrollTop = element.scrollHeight;
+    });
   }
 
   function deleteRows() {
@@ -465,6 +521,7 @@ export function useGridNavigation(input: UseGridNavigationInput) {
     selectAllCells,
     isCellSelected,
     selectRow,
+    toggleSelectAllRows,
     startEdit,
     changeCell,
     changeSelectedCells,

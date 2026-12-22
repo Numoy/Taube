@@ -126,6 +126,52 @@ impl DatabaseService {
         .map_err(|_| AppError::message("The read-only query timed out."))?
     }
 
+    pub async fn explain_query_json(
+        mut config: ConnectionConfig,
+        sql: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let statement = sql.trim().trim_end_matches(';').trim_end();
+        if statement.is_empty()
+            || statement.len() > 256 * 1024
+            || statement.contains('\0')
+            || statement.contains(';')
+        {
+            return Err(AppError::message(
+                "Provide a single SQL statement of at most 256 KiB without semicolons.",
+            ));
+        }
+        config.read_only = true;
+        let (_, connection) = Self::connect_one_shot(config, "Explain Query").await?;
+        let client = &connection.control.client;
+        timeout(Duration::from_secs(45), async {
+            client
+                .batch_execute(
+                    "BEGIN READ ONLY; SET LOCAL statement_timeout = '30s'; SET LOCAL lock_timeout = '5s'",
+                )
+                .await?;
+            let explain_sql = format!("EXPLAIN (FORMAT JSON) {statement}");
+            let messages = match client.prepare(&explain_sql).await {
+                Ok(_) => client.simple_query(&explain_sql).await,
+                Err(error) => Err(error),
+            };
+            let finished = client.batch_execute("ROLLBACK").await;
+            let messages = messages?;
+            finished?;
+            let mut plan_text = String::new();
+            for message in messages {
+                if let tokio_postgres::SimpleQueryMessage::Row(row) = message
+                    && let Some(chunk) = row.get(0)
+                {
+                    plan_text.push_str(chunk);
+                }
+            }
+            serde_json::from_str(&plan_text)
+                .map_err(|_| AppError::message("PostgreSQL returned an unreadable EXPLAIN plan."))
+        })
+        .await
+        .map_err(|_| AppError::message("Explaining the query timed out."))?
+    }
+
     pub async fn validate_query(
         &self,
         session_id: &str,

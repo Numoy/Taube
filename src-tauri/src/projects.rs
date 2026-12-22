@@ -226,12 +226,34 @@ fn validate_result_recipe(recipe: &PinnedResultRecipe) -> Result<(), String> {
     Ok(())
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectHistoryEntry {
     pub sql: String,
     pub time: String,
     pub duration: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row_count: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub failed: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub starred: bool,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSnippet {
+    pub id: String,
+    pub name: String,
+    pub sql: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -250,6 +272,8 @@ pub struct ProjectWorkspace {
     pub tabs: Vec<ProjectTab>,
     pub active_tab_id: String,
     pub history: Vec<ProjectHistoryEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub snippets: Vec<ProjectSnippet>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sidebar_width: Option<f64>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -465,9 +489,37 @@ pub(crate) fn prepare_workspace(mut workspace: WorkspaceState) -> Result<Workspa
                     || entry.time.len() > 120
                     || !entry.duration.is_finite()
                     || entry.duration < 0.0
+                    || entry
+                        .source_name
+                        .as_deref()
+                        .is_some_and(|name| name.len() > 256 || name.contains('\0'))
+                    || entry
+                        .database
+                        .as_deref()
+                        .is_some_and(|name| name.len() > 256 || name.contains('\0'))
             })
         {
             return Err("A project contains invalid or oversized SQL history.".into());
+        }
+        let mut snippet_ids = BTreeSet::new();
+        if project.snippets.len() > 500
+            || project.snippets.iter().any(|snippet| {
+                !valid_id(&snippet.id)
+                    || !snippet_ids.insert(snippet.id.as_str())
+                    || !valid_name(&snippet.name)
+                    || snippet.sql.len() > SQL_LIMIT
+                    || snippet.sql.contains('\0')
+                    || snippet
+                        .description
+                        .as_deref()
+                        .is_some_and(|desc| desc.len() > 1024 || desc.contains('\0'))
+                    || snippet.tags.len() > 32
+                    || snippet.tags.iter().any(|tag| {
+                        tag.is_empty() || tag.len() > 64 || tag.chars().any(char::is_control)
+                    })
+            })
+        {
+            return Err("A project contains invalid or oversized SQL snippets.".into());
         }
         if project
             .sidebar_width
@@ -509,6 +561,7 @@ pub(crate) fn default_workspace(profiles: Vec<ImportedSource>) -> WorkspaceState
             }],
             active_tab_id: "default-query".into(),
             history: Vec::new(),
+            snippets: Vec::new(),
             sidebar_width: None,
             schema_cache: BTreeMap::new(),
         }],

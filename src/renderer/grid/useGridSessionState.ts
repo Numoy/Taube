@@ -8,7 +8,7 @@ import {
 } from 'react';
 import type { GridSort } from './gridView';
 import type { StatementResult } from '../../shared/types';
-import type { CellAddress, GridSession } from './gridTypes';
+import type { CellAddress, GridCopyFormat, GridSession } from './gridTypes';
 
 interface UseGridSessionStateInput {
   statement: StatementResult;
@@ -31,7 +31,7 @@ export function useGridSessionState({
       ? saved
       : null;
   const sameStatement = restored?.statement === statement ? restored : null;
-  const [copyFormat, setCopyFormat] = useState<'tsv' | 'csv'>(restored?.copyFormat ?? 'tsv');
+  const [copyFormat, setCopyFormat] = useState<GridCopyFormat>(restored?.copyFormat ?? 'tsv');
   const [search, setSearch] = useState(restored?.search ?? '');
   const [resultPage, setResultPage] = useState(restored?.resultPage ?? 0);
   const [pageSize, setPageSize] = useState<number | 'all'>(
@@ -56,6 +56,8 @@ export function useGridSessionState({
   const [cell, setCell] = useState<CellAddress | null>(sameStatement ? sameStatement.cell : null);
   const [error, setErrorState] = useState(sameStatement ? sameStatement.error : '');
   const [inspectorOpen, setInspectorOpen] = useState(restored?.inspectorOpen ?? false);
+  const [statsOpen, setStatsOpen] = useState(restored?.statsOpen ?? false);
+  const [chartOpen, setChartOpen] = useState(restored?.chartOpen ?? false);
   const [activeExtensionView, setActiveExtensionView] = useState<string | null>(
     restored?.activeExtensionView ?? null,
   );
@@ -102,6 +104,8 @@ export function useGridSessionState({
       scrollLeft: 0,
       error,
       inspectorOpen,
+      statsOpen,
+      chartOpen,
       activeExtensionView,
     };
   });
@@ -177,6 +181,10 @@ export function useGridSessionState({
     setError,
     inspectorOpen,
     setInspectorOpen,
+    statsOpen,
+    setStatsOpen,
+    chartOpen,
+    setChartOpen,
     activeExtensionView,
     setActiveExtensionView,
     focusFrame,

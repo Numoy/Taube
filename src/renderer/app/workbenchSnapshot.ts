@@ -1,5 +1,10 @@
 import type { GridDraft } from '../grid/gridDrafts';
-import type { ImportedSource, ProjectSchemaCache } from '../../shared/types';
+import type {
+  ImportedSource,
+  ProjectHistoryEntry,
+  ProjectSchemaCache,
+  ProjectSnippet,
+} from '../../shared/types';
 import { recoverGridEdits } from '../grid/gridRecovery';
 import { coldPinnedResults, orderedPinnedRecipes } from '../grid/pinnedResults';
 import { consoleSessionKey } from './consoleSessions';
@@ -67,6 +72,7 @@ export function buildProjectSnapshot({
   resultSelections,
   databaseSessions,
   history,
+  snippets = [],
   sidebarWidth,
   schemaCache,
 }: {
@@ -77,7 +83,8 @@ export function buildProjectSnapshot({
   statementIndex: number;
   resultSelections: Map<string, ResultTabSelection>;
   databaseSessions: Map<string, SnapshotSessionOwner>;
-  history: { sql: string; time: string; duration: number }[];
+  history: ProjectHistoryEntry[];
+  snippets?: ProjectSnippet[];
   sidebarWidth: number;
   schemaCache: Record<string, ProjectSchemaCache>;
 }) {
@@ -140,6 +147,7 @@ export function buildProjectSnapshot({
       }),
     activeTabId: (active?.definition ? tabs.find((tab) => !tab.definition)?.id : active?.id) ?? '',
     history,
+    snippets,
     sidebarWidth,
     schemaCache,
   };

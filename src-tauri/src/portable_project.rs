@@ -45,6 +45,8 @@ pub fn sanitize(mut package: PortableProject) -> Result<PortableProject, String>
         profile.config.password.clear();
         profile.config.mcp_access = false;
         profile.config.ssl_root_cert = None;
+        profile.config.ssl_client_cert = None;
+        profile.config.ssl_client_key = None;
         profile.config.credential_sources = None;
         if let Some(ssh) = &mut profile.config.ssh {
             ssh.password.clear();

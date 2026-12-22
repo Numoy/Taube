@@ -141,6 +141,16 @@ export function workspaceMenus({
           disabled: ddlExportBusy || !(selectedSourceId ?? profileId),
         },
         {
+          id: 'tools.createTable',
+          label: 'Create Table…',
+          disabled: ddlExportBusy || !(selectedSourceId ?? profileId),
+        },
+        {
+          id: 'tools.schemaDiagram',
+          label: 'Schema Diagram…',
+          disabled: ddlExportBusy || !(selectedSourceId ?? profileId),
+        },
+        {
           id: 'tools.compareSchemas',
           label: 'Compare Schemas…',
           disabled: ddlExportBusy || !sourceCount,
@@ -149,6 +159,11 @@ export function workspaceMenus({
           id: 'tools.serverActivity',
           label: 'Server Activity…',
           disabled: ddlExportBusy || !(selectedSourceId ?? profileId),
+        },
+        {
+          id: 'tools.bulkImport',
+          label: 'Bulk Import (COPY)…',
+          disabled: ddlExportBusy || readOnly || !(selectedSourceId ?? profileId),
         },
         {
           id: 'file.exportDdl',

@@ -50,12 +50,17 @@ export function AiSettings({
   const [draftRevision, setDraftRevision] = useState(() => ai.cloud?.revision ?? null);
   const [key, setKey] = useState<string | null>(null);
   const [auth, setAuth] = useState<'session' | 'environment' | 'onepassword'>(
-    config.secretSource?.provider ?? 'session',
+    config.secretSource?.provider === 'environment' ||
+      config.secretSource?.provider === 'onepassword'
+      ? config.secretSource.provider
+      : 'session',
   );
   const [reference, setReference] = useState(
     config.secretSource?.provider === 'environment'
       ? config.secretSource.variable
-      : (config.secretSource?.reference ?? ''),
+      : config.secretSource?.provider === 'onepassword'
+        ? config.secretSource.reference
+        : '',
   );
   const [account, setAccount] = useState(
     config.secretSource?.provider === 'onepassword' ? (config.secretSource.account ?? '') : '',
@@ -85,8 +90,18 @@ export function AiSettings({
     setConfig(status.config);
     setDraftRevision(status.revision);
     setKey(null);
-    setAuth(source?.provider ?? 'session');
-    setReference(source?.provider === 'environment' ? source.variable : (source?.reference ?? ''));
+    setAuth(
+      source?.provider === 'environment' || source?.provider === 'onepassword'
+        ? source.provider
+        : 'session',
+    );
+    setReference(
+      source?.provider === 'environment'
+        ? source.variable
+        : source?.provider === 'onepassword'
+          ? source.reference
+          : '',
+    );
     setAccount(source?.provider === 'onepassword' ? source.account : '');
     dirty.current = false;
   }

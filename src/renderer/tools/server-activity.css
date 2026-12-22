@@ -194,3 +194,226 @@
     max-width: 132px;
   }
 }
+.monitor-subtabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--chrome);
+  border: 1px solid var(--border-soft);
+}
+.monitor-subtab {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.monitor-subtab:hover {
+  color: var(--text);
+}
+.monitor-subtab.active {
+  background: var(--editor);
+  color: var(--strong);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.monitor-empty {
+  margin: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.monitor-health-scroll {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.monitor-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.monitor-kpi-card {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-soft);
+  background: var(--side);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.monitor-kpi-card span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.monitor-kpi-card strong {
+  font-size: 16px;
+  color: var(--strong);
+}
+.monitor-health-section h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--strong);
+}
+.monitor-channels {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.monitor-channels-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--side);
+}
+.monitor-channels-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.monitor-channels-bar input {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--editor);
+  color: var(--text);
+}
+.monitor-channels-filter {
+  margin-left: auto;
+  width: 170px;
+}
+.monitor-channel-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.monitor-channel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--chrome);
+  border: 1px solid var(--border-soft);
+  font-size: 11px;
+}
+.monitor-channel-chip button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  display: inline-flex;
+  padding: 0;
+  cursor: pointer;
+}
+.monitor-channels-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.monitor-channels-log {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 10px;
+}
+.monitor-event-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.monitor-event-item {
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--side);
+  padding: 6px 8px;
+}
+.monitor-event-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+.monitor-event-time,
+.monitor-event-pid {
+  color: var(--muted);
+}
+.monitor-event-channel {
+  color: var(--accent);
+  font-weight: 600;
+}
+.monitor-badge {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--chrome);
+  color: var(--muted);
+}
+.monitor-event-payload {
+  margin: 0;
+  font:
+    12px/1.45 ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.monitor-notify-sender {
+  flex: 0 0 250px;
+  border-left: 1px solid var(--border-soft);
+  background: var(--side);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+}
+.monitor-notify-sender h4 {
+  margin: 0;
+  font-size: 12px;
+  color: var(--strong);
+}
+.monitor-notify-sender label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.monitor-notify-sender input,
+.monitor-notify-sender textarea {
+  font-size: 12px;
+  padding: 5px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--editor);
+  color: var(--text);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+.monitor-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}

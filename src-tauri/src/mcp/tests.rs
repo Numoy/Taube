@@ -151,6 +151,49 @@ fn refuses_changes_to_a_project_open_in_a_window() {
     assert_eq!(view["openInWindow"], true);
     assert_eq!(view["name"], "Analytics");
     assert_eq!(view["tabs"].as_array().unwrap().len(), 1);
+
+    let added = run(
+        directory.path(),
+        &[&id],
+        "save_tab",
+        json!({ "project": id, "name": "Live Draft", "sql": "SELECT 99;", "liveSync": true }),
+    )
+    .unwrap();
+    assert!(added["tabId"].as_str().is_some());
+    let synced = run(
+        directory.path(),
+        &[&id],
+        "get_project",
+        json!({ "project": id }),
+    )
+    .unwrap();
+    assert_eq!(synced["tabs"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn explain_query_and_server_activity_work_through_read_database() {
+    let (fixture, _db) = crate::postgres_fixture::PostgresFixture::start().await;
+    let plan = read_database(
+        fixture.config.clone(),
+        "explain_query",
+        &json!({ "sql": "SELECT 1" }),
+    )
+    .await
+    .unwrap();
+    assert!(plan.to_string().contains("Plan"));
+    assert!(
+        read_database(
+            fixture.config.clone(),
+            "explain_query",
+            &json!({ "sql": "SELECT 1; SELECT 2" }),
+        )
+        .await
+        .is_err()
+    );
+    let activity = read_database(fixture.config.clone(), "server_activity", &json!({}))
+        .await
+        .unwrap();
+    assert!(activity["backends"].is_array());
 }
 
 #[test]
@@ -277,7 +320,7 @@ fn serves_tool_calls_over_stdio_messages_and_the_application_socket() {
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
     )
     .unwrap();
-    assert_eq!(listed["result"]["tools"].as_array().unwrap().len(), 10);
+    assert_eq!(listed["result"]["tools"].as_array().unwrap().len(), 12);
 
     let socket = directory.path().join(SOCKET);
     let listener = UnixListener::bind(&socket).unwrap();

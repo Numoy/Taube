@@ -75,7 +75,7 @@ export function dispatchAppCommand(id: string, fromMenu: boolean, app: AppContro
     setAiSettingsOpen,
     ai,
   } = workspace.assistant;
-  const { pgTool, ddlExport, schemaTools } = workspace.tools;
+  const { pgTool, ddlExport, schemaTools, bulkImport } = workspace.tools;
   const {
     navigationInteraction,
     workbench,
@@ -152,7 +152,8 @@ export function dispatchAppCommand(id: string, fromMenu: boolean, app: AppContro
     executionChooser ||
     parameterRequest ||
     analyzeRequest ||
-    schemaTools
+    schemaTools ||
+    bulkImport
   )
     return;
   if (commandFocus?.closest('.assistant-chat')) {
@@ -611,8 +612,23 @@ export function dispatchAppCommand(id: string, fromMenu: boolean, app: AppContro
     case 'tools.tableDesigner':
       databaseTools.openSchemaTools('design', selectedSourceId ?? profileId);
       break;
+    case 'tools.createTable':
+      databaseTools.openSchemaTools(
+        'design',
+        selectedSourceId ?? profileId,
+        undefined,
+        undefined,
+        true,
+      );
+      break;
+    case 'tools.schemaDiagram':
+      databaseTools.openSchemaTools('diagram', selectedSourceId ?? profileId);
+      break;
     case 'tools.serverActivity':
       databaseTools.openServerMonitor(selectedSourceId ?? profileId);
+      break;
+    case 'tools.bulkImport':
+      databaseTools.openBulkImport(selectedSourceId ?? profileId);
       break;
     case 'tools.compareSchemas':
       databaseTools.openSchemaTools(

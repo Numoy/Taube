@@ -359,6 +359,18 @@ test('table data compares visible keyed rows on demand, paginates changes and in
   await expect(panel.getByRole('cell', { name: 'Empty string' }).first()).toBeVisible();
   await expect(panel.getByText('Source only')).toBeVisible();
   await expect(panel.getByText('Target only')).toBeVisible();
+  await panel.locator('summary input[type="checkbox"]').first().check();
+  await panel.locator('summary input[type="checkbox"]').first().uncheck();
+  await panel.getByRole('button', { name: 'Select inserts & updates', exact: true }).click();
+  await panel.getByRole('button', { name: 'Clear selection', exact: true }).click();
+  await panel.getByRole('button', { name: 'Select all', exact: true }).click();
+  await panel.getByRole('button', { name: /Preview sync SQL/, exact: false }).click();
+  const syncSql = panel.getByLabel('Row sync SQL', { exact: true });
+  await expect(syncSql).toHaveValue(
+    /UPDATE "public"\."customers"[\s\S]*DELETE FROM "public"\."customers"/,
+  );
+  await panel.getByLabel(/I reviewed the DELETE statements/, { exact: false }).check();
+  await panel.getByRole('button', { name: 'Hide sync SQL', exact: true }).click();
   await panel.getByRole('button', { name: 'Next' }).click();
   await expect(panel.locator('summary')).toHaveCount(4);
   await panel.getByRole('button', { name: 'Previous' }).click();

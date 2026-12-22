@@ -21,6 +21,8 @@ export function sessionIdentity(config: ConnectionConfig): string {
     channelBinding: config.channelBinding ?? 'prefer',
     searchPath: config.searchPath ?? null,
     sslRootCert: config.sslRootCert ?? null,
+    sslClientCert: config.sslClientCert ?? null,
+    sslClientKey: config.sslClientKey ?? null,
     ssh: config.ssh?.enabled
       ? {
           enabled: true,

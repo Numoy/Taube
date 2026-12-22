@@ -23,7 +23,9 @@ interface ExplorerContextMenuProps {
   hasRestore: boolean;
   hasExportDdl: boolean;
   hasDesignTable: boolean;
+  hasSchemaDiagram?: boolean;
   hasCompareSchemas: boolean;
+  hasBulkImport?: boolean;
   hasDuplicateSource: boolean;
   hasRenameProfile: boolean;
   hasRefreshObject: boolean;
@@ -37,7 +39,9 @@ interface ExplorerContextMenuProps {
   onRestore?(sourceId: string): void;
   onExportDdl?(sourceId: string, scope: DdlScope): void;
   onDesignTable?(sourceId: string, schema: string, table?: string): void;
+  onSchemaDiagram?(sourceId: string, schema?: string, table?: string): void;
   onCompareSchemas?(sourceId: string): void;
+  onBulkImport?(sourceId: string, schema?: string, table?: string): void;
   onManage(profile?: ImportedSource): void;
   onRenameProfile?(profileId: string): void;
   onDuplicateSource?(sourceId: string): void;
@@ -65,7 +69,9 @@ export function ExplorerContextMenu({
   hasRestore,
   hasExportDdl,
   hasDesignTable,
+  hasSchemaDiagram,
   hasCompareSchemas,
+  hasBulkImport,
   hasDuplicateSource,
   hasRenameProfile,
   hasRefreshObject,
@@ -79,7 +85,9 @@ export function ExplorerContextMenu({
   onRestore,
   onExportDdl,
   onDesignTable,
+  onSchemaDiagram,
   onCompareSchemas,
+  onBulkImport,
   onManage,
   onRenameProfile,
   onDuplicateSource,
@@ -118,7 +126,15 @@ export function ExplorerContextMenu({
           : menu.objectKind === 'column' ||
               menu.objectKind === 'routine' ||
               menu.objectKind === 'type' ||
-              menu.objectKind === 'extension'
+              menu.objectKind === 'extension' ||
+              menu.objectKind === 'index' ||
+              menu.objectKind === 'constraint' ||
+              menu.objectKind === 'trigger' ||
+              menu.objectKind === 'policy' ||
+              menu.objectKind === 'partition' ||
+              menu.objectKind === 'sequence' ||
+              menu.objectKind === 'role' ||
+              menu.objectKind === 'publication'
             ? [
                 {
                   id: 'object.clipboard',
@@ -160,6 +176,12 @@ export function ExplorerContextMenu({
                   ...(hasDesignTable
                     ? [{ id: 'table.design', label: 'Modify Table…', disabled: busy }]
                     : []),
+                  ...(hasSchemaDiagram
+                    ? [{ id: 'object.diagram', label: 'Schema Diagram…', disabled: busy }]
+                    : []),
+                  ...(hasBulkImport
+                    ? [{ id: 'table.bulkImport', label: 'Bulk Import (COPY)…', disabled: busy }]
+                    : []),
                   { id: 'tools.refreshSchema', label: 'Refresh', disabled: busy },
                   {
                     id: 'tools.refreshSelected',
@@ -187,6 +209,15 @@ export function ExplorerContextMenu({
                         label: 'DELETE Statement',
                         disabled: !menu.table.columns.some((column) => column.primaryKey),
                       },
+                      ...(menu.table.kind === 'materialized view'
+                        ? [
+                            { id: 'table.refreshMatView', label: 'REFRESH MATERIALIZED VIEW' },
+                            {
+                              id: 'table.refreshMatViewConcurrently',
+                              label: 'REFRESH MATERIALIZED VIEW CONCURRENTLY',
+                            },
+                          ]
+                        : []),
                     ],
                   },
                 ]
@@ -210,6 +241,10 @@ export function ExplorerContextMenu({
                   ...(hasCompareSchemas &&
                   ['source', 'database', 'schema'].includes(menu.objectKind ?? '')
                     ? [{ id: 'object.compare', label: 'Compare Schemas…', disabled: busy }]
+                    : []),
+                  ...(hasSchemaDiagram &&
+                  ['source', 'database', 'schema'].includes(menu.objectKind ?? '')
+                    ? [{ id: 'object.diagram', label: 'Schema Diagram…', disabled: busy }]
                     : []),
                   ...(menu.objectKind === 'source'
                     ? [
@@ -298,6 +333,10 @@ export function ExplorerContextMenu({
         else if (id === 'object.restore' && sourceId) onRestore?.(sourceId);
         else if (id === 'table.design' && sourceId && table)
           onDesignTable?.(sourceId, table.schema, table.name);
+        else if (id === 'object.diagram' && sourceId)
+          onSchemaDiagram?.(sourceId, table?.schema ?? menu.schema, table?.name);
+        else if (id === 'table.bulkImport' && sourceId && table)
+          onBulkImport?.(sourceId, table.schema, table.name);
         else if (id === 'object.compare' && sourceId) onCompareSchemas?.(sourceId);
         else if (id === 'object.exportDdl' && sourceId)
           onExportDdl?.(
@@ -344,6 +383,10 @@ export function ExplorerContextMenu({
           );
         else if (id === 'table.deleteScript' && table)
           sourceQuery(`DELETE FROM ${qualified}\nWHERE ${keys.join(' AND ')};\n`);
+        else if (id === 'table.refreshMatView' && table)
+          sourceQuery(`REFRESH MATERIALIZED VIEW ${qualified};\n`);
+        else if (id === 'table.refreshMatViewConcurrently' && table)
+          sourceQuery(`REFRESH MATERIALIZED VIEW CONCURRENTLY ${qualified};\n`);
         else if (id === 'schema.newTable')
           sourceQuery(
             `CREATE TABLE ${quoteIdentifier(table?.schema ?? menu.schema ?? selectedSchema)}.new_table (\n    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY\n);\n`,

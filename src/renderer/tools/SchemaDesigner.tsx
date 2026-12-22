@@ -7,7 +7,7 @@ import type {
   SchemaSnapshot,
   SchemaTable,
 } from '../../shared/schemaDesign';
-import { designTable, type ColumnEdit } from './schemaDesign';
+import { designNewTable, designTable, type ColumnEdit } from './schemaDesign';
 import { useDialogFocus } from '../components/useDialogFocus';
 import './schema-design.css';
 
@@ -15,6 +15,7 @@ export interface SchemaDesignerProps {
   sourceName: string;
   schema: string;
   table?: string;
+  createNew?: boolean;
   readOnly?: boolean;
   onLoad(schema: string): Promise<Reply<SchemaSnapshot>>;
   onOpenSql(sql: string): void;
@@ -22,6 +23,20 @@ export interface SchemaDesignerProps {
 }
 const editColumns = (table: SchemaTable | undefined): ColumnEdit[] =>
   table?.columns.map((column) => ({ ...column, originalName: column.name })) ?? [];
+
+const defaultNewTableColumns = (): ColumnEdit[] => [
+  {
+    name: 'id',
+    dataType: 'bigint',
+    nullable: false,
+    defaultExpression: null,
+    identity: 'a',
+    identityOptions: null,
+    generated: '',
+    collation: null,
+    originalName: null,
+  },
+];
 
 export function SchemaDesigner(props: SchemaDesignerProps) {
   const dialog = useDialogFocus<HTMLDivElement>(true, { onEscape: props.onClose });
@@ -31,15 +46,25 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
   const [selected, setSelected] = useState(props.table ?? '');
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
-  const [columns, setColumns] = useState<ColumnEdit[]>([]);
+  const [creating, setCreating] = useState(!!props.createNew);
+  const [newTableName, setNewTableName] = useState('new_table');
+  const [primaryKeyColumns, setPrimaryKeyColumns] = useState<string[]>(['id']);
+  const [tableComment, setTableComment] = useState('');
+  const [commentTouched, setCommentTouched] = useState(false);
+  const [columns, setColumns] = useState<ColumnEdit[]>(() =>
+    props.createNew ? defaultNewTableColumns() : [],
+  );
   const [indexes, setIndexes] = useState<SchemaIndex[]>([]);
   const [foreignKeys, setForeignKeys] = useState<SchemaConstraint[]>([]);
+  const [extraConstraints, setExtraConstraints] = useState<SchemaConstraint[]>([]);
   const [busy, setBusy] = useState(true),
     [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const [tab, setTab] = useState<'columns' | 'indexes' | 'references' | 'sql'>('columns');
   const [indexName, setIndexName] = useState(''),
     [indexColumns, setIndexColumns] = useState<string[]>([]),
+    [indexMethod, setIndexMethod] = useState('btree'),
+    [indexPredicate, setIndexPredicate] = useState(''),
     [unique, setUnique] = useState(false);
   const [foreignName, setForeignName] = useState(''),
     [foreignColumn, setForeignColumn] = useState(''),
@@ -47,9 +72,15 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
     [referenceTable, setReferenceTable] = useState(''),
     [referenceColumn, setReferenceColumn] = useState(''),
     [deleteAction, setDeleteAction] = useState('a');
+  const [constraintName, setConstraintName] = useState(''),
+    [constraintKind, setConstraintKind] = useState<'c' | 'u'>('c'),
+    [constraintExpr, setConstraintExpr] = useState(''),
+    [constraintColumns, setConstraintColumns] = useState<string[]>([]);
   const clearDraftInputs = useCallback(() => {
     setIndexName('');
     setIndexColumns([]);
+    setIndexMethod('btree');
+    setIndexPredicate('');
     setUnique(false);
     setForeignName('');
     setForeignColumn('');
@@ -57,6 +88,11 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
     setReferenceTable('');
     setReferenceColumn('');
     setDeleteAction('a');
+    setConstraintName('');
+    setConstraintExpr('');
+    setConstraintColumns([]);
+    setTableComment('');
+    setCommentTouched(false);
   }, [props.schema]);
   useEffect(() => {
     let live = true;
@@ -70,15 +106,19 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
           return;
         }
         setSnapshot(response.value);
-        const preferred = selectedRef.current || callbacks.current.table;
-        const table =
-          (preferred ? response.value.tables.find((item) => item.name === preferred) : undefined) ??
-          response.value.tables[0];
-        setSelected(table?.name ?? '');
-        setColumns(editColumns(table));
-        setIndexes([]);
-        setForeignKeys([]);
-        clearDraftInputs();
+        if (!callbacks.current.createNew) {
+          const preferred = selectedRef.current || callbacks.current.table;
+          const table =
+            (preferred
+              ? response.value.tables.find((item) => item.name === preferred)
+              : undefined) ?? response.value.tables[0];
+          setSelected(table?.name ?? '');
+          setColumns(editColumns(table));
+          setIndexes([]);
+          setForeignKeys([]);
+          setExtraConstraints([]);
+          clearDraftInputs();
+        }
         setError('');
       })
       .catch(() => {
@@ -91,15 +131,37 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
       live = false;
     };
   }, [props.schema, revision, clearDraftInputs]);
-  const table = snapshot?.tables.find((table) => table.name === selected);
-  const review = table
-    ? designTable(table, columns, indexes, foreignKeys)
-    : { sql: '', errors: [], warnings: [] };
-  const dirty =
-    !!table &&
-    (JSON.stringify(columns) !== JSON.stringify(editColumns(table)) ||
-      !!indexes.length ||
-      !!foreignKeys.length);
+  const table = creating ? undefined : snapshot?.tables.find((table) => table.name === selected);
+  const review = creating
+    ? designNewTable({
+        schema: props.schema,
+        tableName: newTableName,
+        columns,
+        primaryKeyColumns,
+        indexes,
+        foreignKeys,
+        extraConstraints,
+        tableComment: tableComment.trim() || null,
+        existingTableNames: snapshot?.tables.map((item) => item.name),
+      })
+    : table
+      ? designTable(
+          table,
+          columns,
+          indexes,
+          foreignKeys,
+          extraConstraints,
+          commentTouched ? { tableComment: tableComment.trim() || null } : undefined,
+        )
+      : { sql: '', errors: [], warnings: [] };
+  const dirty = creating
+    ? true
+    : !!table &&
+      (JSON.stringify(columns) !== JSON.stringify(editColumns(table)) ||
+        !!indexes.length ||
+        !!foreignKeys.length ||
+        !!extraConstraints.length ||
+        commentTouched);
   const remaining = columns.filter((column) => !column.removed);
   function update(at: number, patch: Partial<ColumnEdit>) {
     setColumns((previous) =>
@@ -107,9 +169,16 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
     );
   }
   function reset() {
-    setColumns(editColumns(table));
+    if (creating) {
+      setNewTableName('new_table');
+      setPrimaryKeyColumns(['id']);
+      setColumns(defaultNewTableColumns());
+    } else {
+      setColumns(editColumns(table));
+    }
     setIndexes([]);
     setForeignKeys([]);
+    setExtraConstraints([]);
     clearDraftInputs();
   }
   function addIndex() {
@@ -119,20 +188,34 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
       {
         name: indexName,
         columns: indexColumns,
-        method: 'btree',
+        method: indexMethod,
         unique,
         definition: '',
-        predicate: null,
+        predicate: indexPredicate.trim() || null,
         supported: true,
       },
     ]);
     setIndexName('');
     setIndexColumns([]);
+    setIndexMethod('btree');
+    setIndexPredicate('');
     setUnique(false);
   }
   function addForeignKey() {
+    const srcCols = foreignColumn
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const refCols = referenceColumn
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
     if (
-      ![foreignName, foreignColumn, referenceSchema, referenceTable, referenceColumn].every(Boolean)
+      !foreignName ||
+      !srcCols.length ||
+      !referenceSchema ||
+      !referenceTable ||
+      srcCols.length !== refCols.length
     )
       return;
     setForeignKeys((previous) => [
@@ -141,10 +224,10 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
         name: foreignName,
         kind: 'f',
         definition: '',
-        columns: [foreignColumn],
+        columns: srcCols,
         referencedSchema: referenceSchema,
         referencedTable: referenceTable,
-        referencedColumns: [referenceColumn],
+        referencedColumns: refCols,
         onUpdate: 'a',
         onDelete: deleteAction,
         match: 's',
@@ -157,6 +240,32 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
     setForeignColumn('');
     setReferenceTable('');
     setReferenceColumn('');
+  }
+  function addExtraConstraint() {
+    if (!constraintName) return;
+    if (constraintKind === 'c' && !constraintExpr.trim()) return;
+    if (constraintKind === 'u' && !constraintColumns.length) return;
+    setExtraConstraints((previous) => [
+      ...previous,
+      {
+        name: constraintName,
+        kind: constraintKind,
+        definition: constraintKind === 'c' ? constraintExpr.trim() : '',
+        columns: constraintKind === 'u' ? constraintColumns : [],
+        referencedSchema: null,
+        referencedTable: null,
+        referencedColumns: [],
+        onUpdate: 'a',
+        onDelete: 'a',
+        match: 's',
+        deferrable: false,
+        initiallyDeferred: false,
+        validated: true,
+      },
+    ]);
+    setConstraintName('');
+    setConstraintExpr('');
+    setConstraintColumns([]);
   }
   return (
     <div className="modal-backdrop">
@@ -181,32 +290,69 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
           </button>
         </header>
         <div className="schema-design-controls">
-          <label>
-            Table
-            <select
-              aria-label="Design table"
-              value={selected}
-              disabled={busy || dirty}
-              onChange={(event) => {
-                setSelected(event.target.value);
-                setColumns(
-                  editColumns(snapshot?.tables.find((table) => table.name === event.target.value)),
-                );
-                setIndexes([]);
-                setForeignKeys([]);
-                clearDraftInputs();
-              }}
-            >
-              <option value="">Select a table</option>
-              {snapshot?.tables.map((table) => (
-                <option key={table.name} value={table.name}>
-                  {table.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {creating ? (
+            <label>
+              New table name
+              <input
+                aria-label="New table name"
+                value={newTableName}
+                onChange={(event) => setNewTableName(event.target.value)}
+              />
+            </label>
+          ) : (
+            <label>
+              Table
+              <select
+                aria-label="Design table"
+                value={selected}
+                disabled={busy || dirty}
+                onChange={(event) => {
+                  setSelected(event.target.value);
+                  setColumns(
+                    editColumns(
+                      snapshot?.tables.find((table) => table.name === event.target.value),
+                    ),
+                  );
+                  setIndexes([]);
+                  setForeignKeys([]);
+                  setExtraConstraints([]);
+                  clearDraftInputs();
+                }}
+              >
+                <option value="">Select a table</option>
+                {snapshot?.tables.map((table) => (
+                  <option key={table.name} value={table.name}>
+                    {table.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button
-            disabled={busy || dirty}
+            type="button"
+            disabled={busy || (!creating && dirty)}
+            onClick={() => {
+              if (creating) {
+                setCreating(false);
+                const first = snapshot?.tables[0];
+                setSelected(first?.name ?? '');
+                setColumns(editColumns(first));
+              } else {
+                setCreating(true);
+                setNewTableName('new_table');
+                setPrimaryKeyColumns(['id']);
+                setColumns(defaultNewTableColumns());
+              }
+              setIndexes([]);
+              setForeignKeys([]);
+              setExtraConstraints([]);
+              clearDraftInputs();
+            }}
+          >
+            {creating ? 'Edit existing table' : 'Create new table'}
+          </button>
+          <button
+            disabled={busy || (!creating && dirty)}
             onClick={() => {
               setBusy(true);
               setRevision((value) => value + 1);
@@ -232,7 +378,7 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
           <p className="schema-design-empty" role="status">
             Reading current catalog structure…
           </p>
-        ) : !table ? (
+        ) : !creating && !table ? (
           <p className="schema-design-empty">No tables are available in this schema.</p>
         ) : (
           <>
@@ -283,6 +429,7 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
                         <th>Name</th>
                         <th>Type</th>
                         <th>Nullable</th>
+                        {creating && <th>PK</th>}
                         <th>Default / generated expression</th>
                         <th />
                       </tr>
@@ -320,6 +467,23 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
                               onChange={(event) => update(at, { nullable: event.target.checked })}
                             />
                           </td>
+                          {creating && (
+                            <td>
+                              <input
+                                type="checkbox"
+                                aria-label={`Column ${at + 1} primary key`}
+                                checked={primaryKeyColumns.includes(column.name)}
+                                disabled={column.removed || !column.name}
+                                onChange={(event) =>
+                                  setPrimaryKeyColumns((prev) =>
+                                    event.target.checked
+                                      ? [...new Set([...prev, column.name])]
+                                      : prev.filter((name) => name !== column.name),
+                                  )
+                                }
+                              />
+                            </td>
+                          )}
                           <td>
                             <input
                               aria-label={`Column ${at + 1} default`}
@@ -374,12 +538,24 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
                     <Plus size={14} />
                     Add column
                   </button>
+                  <label className="schema-comment-field">
+                    Table comment
+                    <input
+                      aria-label="Table comment"
+                      placeholder="Optional COMMENT ON TABLE description"
+                      value={tableComment}
+                      onChange={(event) => {
+                        setTableComment(event.target.value);
+                        setCommentTouched(true);
+                      }}
+                    />
+                  </label>
                 </section>
               )}
               {tab === 'indexes' && (
                 <section role="tabpanel" aria-label="Indexes">
                   <div className="schema-existing-list">
-                    {table.indexes.map((index) => (
+                    {(table?.indexes ?? []).map((index) => (
                       <div key={index.name}>
                         <strong>{index.name}</strong>
                         <code>{index.definition}</code>
@@ -392,8 +568,9 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
                       <div key={`new-${at}`}>
                         <strong>New · {index.name}</strong>
                         <span>
-                          {index.columns.join(', ')}
+                          {index.method} ({index.columns.join(', ')})
                           {index.unique ? ' · unique' : ''}
+                          {index.predicate ? ` · WHERE ${index.predicate}` : ''}
                         </span>
                         <button
                           onClick={() =>
@@ -416,6 +593,21 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
                       />
                     </label>
                     <label>
+                      Method
+                      <select
+                        aria-label="New index method"
+                        value={indexMethod}
+                        onChange={(event) => setIndexMethod(event.target.value)}
+                      >
+                        <option value="btree">btree</option>
+                        <option value="hash">hash</option>
+                        <option value="gin">gin</option>
+                        <option value="gist">gist</option>
+                        <option value="brin">brin</option>
+                        <option value="hnsw">hnsw</option>
+                      </select>
+                    </label>
+                    <label>
                       Columns
                       <select
                         aria-label="New index columns"
@@ -433,6 +625,15 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
                           </option>
                         ))}
                       </select>
+                    </label>
+                    <label>
+                      Partial WHERE predicate
+                      <input
+                        aria-label="New index predicate"
+                        placeholder="Optional, e.g. deleted_at IS NULL"
+                        value={indexPredicate}
+                        onChange={(event) => setIndexPredicate(event.target.value)}
+                      />
                     </label>
                     <label className="schema-check">
                       <input
@@ -452,7 +653,7 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
               {tab === 'references' && (
                 <section role="tabpanel" aria-label="Keys and constraints">
                   <div className="schema-existing-list">
-                    {table.constraints.map((constraint) => (
+                    {(table?.constraints ?? []).map((constraint) => (
                       <div key={constraint.name}>
                         <strong>{constraint.name}</strong>
                         <code>{constraint.definition}</code>
@@ -476,8 +677,27 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
                         </button>
                       </div>
                     ))}
+                    {extraConstraints.map((item, at) => (
+                      <div key={`extra-${at}`}>
+                        <strong>New · {item.name}</strong>
+                        <span>
+                          {item.kind === 'u'
+                            ? `UNIQUE (${item.columns.join(', ')})`
+                            : `CHECK (${item.definition})`}
+                        </span>
+                        <button
+                          onClick={() =>
+                            setExtraConstraints((previous) =>
+                              previous.filter((_, index) => index !== at),
+                            )
+                          }
+                        >
+                          Remove pending constraint
+                        </button>
+                      </div>
+                    ))}
                   </div>
-                  <h3>Add a single-column foreign key</h3>
+                  <h3>Add a foreign key</h3>
                   <div className="schema-design-fields">
                     <label>
                       Constraint name
@@ -555,6 +775,69 @@ export function SchemaDesigner(props: SchemaDesignerProps) {
                   >
                     <Plus size={14} />
                     Add pending foreign key
+                  </button>
+                  <h3>Add a CHECK or UNIQUE constraint</h3>
+                  <div className="schema-design-fields">
+                    <label>
+                      Constraint name
+                      <input
+                        aria-label="Constraint name"
+                        value={constraintName}
+                        onChange={(event) => setConstraintName(event.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Kind
+                      <select
+                        aria-label="Constraint kind"
+                        value={constraintKind}
+                        onChange={(event) => setConstraintKind(event.target.value as 'c' | 'u')}
+                      >
+                        <option value="c">CHECK</option>
+                        <option value="u">UNIQUE</option>
+                      </select>
+                    </label>
+                    {constraintKind === 'c' ? (
+                      <label>
+                        CHECK expression
+                        <input
+                          aria-label="Check expression"
+                          placeholder="e.g. amount >= 0"
+                          value={constraintExpr}
+                          onChange={(event) => setConstraintExpr(event.target.value)}
+                        />
+                      </label>
+                    ) : (
+                      <label>
+                        UNIQUE columns
+                        <select
+                          aria-label="Unique constraint columns"
+                          multiple
+                          value={constraintColumns}
+                          onChange={(event) =>
+                            setConstraintColumns(
+                              [...event.target.selectedOptions].map((option) => option.value),
+                            )
+                          }
+                        >
+                          {remaining.map((column, at) => (
+                            <option key={at} value={column.name}>
+                              {column.name || '(unnamed)'}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                  <button
+                    disabled={
+                      !constraintName ||
+                      (constraintKind === 'c' ? !constraintExpr.trim() : !constraintColumns.length)
+                    }
+                    onClick={addExtraConstraint}
+                  >
+                    <Plus size={14} />
+                    Add pending constraint
                   </button>
                 </section>
               )}

@@ -39,6 +39,7 @@ export function useWorkbenchProject(
     tabsRef,
     setActiveId,
     setHistory,
+    setSnippets,
     nextTabNumber,
     setUnsavedTab,
     active,
@@ -139,7 +140,8 @@ export function useWorkbenchProject(
     aiChatBusy,
   } = workspace.assistant;
   const { activity } = workspace.jobs;
-  const { setSchemaTools, setServerMonitor, schemaTools, pgTool, ddlExport } = workspace.tools;
+  const { setSchemaTools, setServerMonitor, setBulkImport, schemaTools, pgTool, ddlExport } =
+    workspace.tools;
   const { layout, navigationInteraction, revealSidebar, rightPanel } = workspace.layout;
   const { setPreferencesOpen, preferences, preferencesOpen } = workspace.preferences;
   const {
@@ -177,6 +179,7 @@ export function useWorkbenchProject(
     cancelParameters();
     setSchemaTools(null);
     setServerMonitor(null);
+    setBulkImport(null);
     setShowMonitor(false);
     setProjectTransfer(null);
     setPreferencesOpen(false);
@@ -235,6 +238,7 @@ export function useWorkbenchProject(
     profilesRef.current = project.profiles;
     setProfiles(project.profiles);
     setHistory(project.history);
+    setSnippets(project.snippets ?? []);
     nextTabNumber.current =
       Math.max(1, ...project.tabs.map((tab) => Number(/^Query (\d+)$/.exec(tab.name)?.[1] ?? 0))) +
       1;
@@ -257,7 +261,28 @@ export function useWorkbenchProject(
     resetCredentials();
     managerRequest.current++;
   }
-  const projects = useWorkspace(projectSnapshot, restoreProject);
+  const mergeLiveProject = useCallback(
+    (incoming: ProjectWorkspace) => {
+      const existingProfiles = new Set(profilesRef.current.map((profile) => profile.id));
+      const addedProfiles = incoming.profiles.filter(
+        (profile) => !existingProfiles.has(profile.id),
+      );
+      if (addedProfiles.length) {
+        const mergedProfiles = [...profilesRef.current, ...addedProfiles];
+        profilesRef.current = mergedProfiles;
+        setProfiles(mergedProfiles);
+      }
+      const existingTabs = new Set(tabsRef.current.map((tab) => tab.id));
+      const addedTabs = incoming.tabs
+        .filter((tab) => !existingTabs.has(tab.id))
+        .map((tab) => ({ ...tab, ...coldPinnedResults(tab.pinnedResultRecipes), error: null }));
+      if (addedTabs.length) {
+        publishTabs((previous) => [...previous, ...addedTabs]);
+      }
+    },
+    [profilesRef, setProfiles, tabsRef, publishTabs],
+  );
+  const projects = useWorkspace(projectSnapshot, restoreProject, mergeLiveProject);
   const updates = useUpdates(projects.ready);
   const currentProject = projects.workspace?.projects.find(
     (project) => project.id === projects.workspace?.activeProjectId,

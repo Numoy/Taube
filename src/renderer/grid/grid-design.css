@@ -386,13 +386,28 @@
   font-size: 11px;
 }
 
+.editable-grid .grid-row-has-selection td {
+  background: color-mix(in srgb, var(--selection) 42%, var(--editor));
+}
+
+.editable-results .editable-grid .grid-row-has-selection .row-number {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--selection) 75%, var(--side));
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
 .editable-grid .grid-row-selected td {
-  background: color-mix(in srgb, var(--selection) 65%, var(--editor));
+  background: color-mix(in srgb, var(--accent) 18%, var(--selection));
+  color: var(--strong);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--accent) 32%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
 .editable-results .editable-grid .grid-row-selected .row-number {
   color: var(--accent);
-  background: var(--selection);
+  background: color-mix(in srgb, var(--accent) 22%, var(--selection));
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .editable-grid .grid-row-added td {
@@ -412,8 +427,9 @@
 }
 
 .editable-grid .grid-cell-selected {
-  background: var(--selection);
+  background: color-mix(in srgb, var(--accent) 20%, var(--selection));
   color: var(--strong);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent);
 }
 
 .editable-grid .grid-cell-selected.grid-cell-modified {
@@ -425,7 +441,12 @@
 }
 
 .editable-grid .grid-row-deleted td {
-  background: color-mix(in srgb, var(--error) 11%, var(--editor)) !important;
+  background: color-mix(in srgb, var(--error) 14%, var(--editor)) !important;
+}
+
+.editable-results .editable-grid .grid-row-deleted .row-number {
+  color: var(--error);
+  box-shadow: inset 3px 0 0 var(--error);
 }
 
 .grid-readonly,
@@ -541,12 +562,42 @@
   }
 }
 
-@container result-grid (min-width: 1000px) {
+.grid-edit-toolbar .grid-add-action:not(:disabled) {
+  color: var(--accent);
+}
+
+.grid-edit-toolbar .grid-delete-action.active {
+  width: auto;
+  padding: 0 7px;
+  gap: 4px;
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 14%, var(--side));
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.grid-edit-toolbar .grid-delete-action.active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--error) 22%, var(--side));
+}
+
+@container result-grid (max-width: 760px) {
+  .grid-delete-label {
+    display: none;
+  }
+
+  .grid-edit-toolbar .grid-delete-action.active {
+    width: 24px;
+    padding: 0;
+  }
+}
+
+@container result-grid (min-width: 820px) {
   .grid-edit-toolbar .grid-add-action {
     width: auto;
     padding: 0 7px;
     gap: 5px;
     font-size: 11px;
+    font-weight: 500;
   }
 
   .grid-add-label {

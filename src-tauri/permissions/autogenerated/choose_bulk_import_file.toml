@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-choose-bulk-import-file"
+description = "Enables the choose_bulk_import_file command without any pre-configured scope."
+commands.allow = ["choose_bulk_import_file"]
+
+[[permission]]
+identifier = "deny-choose-bulk-import-file"
+description = "Denies the choose_bulk_import_file command without any pre-configured scope."
+commands.deny = ["choose_bulk_import_file"]

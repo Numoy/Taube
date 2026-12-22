@@ -2,7 +2,7 @@ import { formatDatabaseError } from './workbenchActions';
 import { loadSchemaStructure, loadTableRows } from '../tools/schemaDesignApi';
 import type { SchemaSnapshot } from '../../shared/schemaDesign';
 import type { BackgroundJobKind } from './backgroundJobs';
-import type { ConnectionConfig, Reply } from '../../shared/types';
+import type { BulkImportOptions, ConnectionConfig, Reply } from '../../shared/types';
 import type {
   DdlScope,
   DdlExportOptions,
@@ -53,6 +53,8 @@ export function createDatabaseTools(
     ddlExport,
     setPgTool,
     pgTool,
+    bulkImport,
+    setBulkImport,
   } = workspace.tools;
   const { layout } = workspace.layout;
   const { setStatusError } = workspace.dialogs;
@@ -62,10 +64,11 @@ export function createDatabaseTools(
   const { maximizeEditor } = editorTabs;
 
   function openSchemaTools(
-    kind: 'design' | 'compare',
+    kind: 'design' | 'compare' | 'diagram',
     sourceId: string | null,
     schema = active?.schemaName ?? selectedMetadata?.searchPath[0] ?? 'public',
     table?: string,
+    createNew?: boolean,
   ) {
     if (ddlExportBusy || !sourceId || !profilesRef.current.some((source) => source.id === sourceId))
       return;
@@ -76,6 +79,7 @@ export function createDatabaseTools(
       sourceId,
       schema,
       table,
+      createNew,
     });
   }
   function openServerMonitor(sourceId: string | null) {
@@ -97,10 +101,24 @@ export function createDatabaseTools(
     setShowMonitor(false);
     requestAnimationFrame(() => editor.current?.focus());
   }
+  function openBulkImport(sourceId: string | null, schema?: string, table?: string) {
+    const source = profilesRef.current.find((item) => item.id === sourceId);
+    if (!source || ddlExportBusy) return;
+    setBulkImport({
+      sourceId: source.id,
+      schema: schema ?? active?.schemaName ?? selectedMetadata?.searchPath[0] ?? 'public',
+      table,
+      generation: projectGeneration.current,
+      identity: sessionIdentity(source.config),
+    });
+  }
   async function withToolSource<T>(
     sourceId: string,
     action: (config: ConnectionConfig) => Promise<Reply<T>>,
-    monitor?: NonNullable<WorkbenchState['tools']['serverMonitor']>,
+    monitor?: Pick<
+      NonNullable<WorkbenchState['tools']['serverMonitor']>,
+      'generation' | 'identity'
+    >,
     lifetime?: AbortSignal,
   ): Promise<Reply<T>> {
     const captured = schemaTools?.sources.find((source) => source.id === sourceId);
@@ -386,11 +404,24 @@ export function createDatabaseTools(
     options: RestoreOptions,
   ): Promise<Reply<RestoreResult>> =>
     runPgTool(requestId, (config) => databaseApi.restoreDatabase(requestId, config, options), true);
+  const runBulkImport = (options: BulkImportOptions) =>
+    bulkImport
+      ? withToolSource(
+          bulkImport.sourceId,
+          (config) => api.bulkImportTable(config, options),
+          bulkImport,
+        )
+      : Promise.resolve<Reply<import('../../shared/types').BulkImportResult>>({
+          ok: false,
+          error: { message: 'Reopen Bulk Import and select a data source.' },
+        });
 
   return {
     openSchemaTools,
     openServerMonitor,
     closeServerMonitor,
+    openBulkImport,
+    runBulkImport,
     withToolSource,
     loadToolSchema,
     loadToolRows,

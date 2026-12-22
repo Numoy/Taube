@@ -1,6 +1,12 @@
-import { Download, FileInput, FolderOpen, LoaderCircle, Search } from 'lucide-react';
+import { useState } from 'react';
+import { Database, Download, FileInput, FolderOpen, LoaderCircle, Search } from 'lucide-react';
 import { api } from '../api';
-import type { ConfigurationCandidate, ImportResult } from '../../shared/types';
+import type {
+  ConfigurationCandidate,
+  ExternalClientFormat,
+  ImportResult,
+  LocalPostgresDiscovery,
+} from '../../shared/types';
 
 interface ConnectionImportTabProps {
   busy: boolean;
@@ -19,6 +25,26 @@ interface ConnectionImportTabProps {
   onConfirmImport(): void;
 }
 
+const EXTERNAL_FORMATS: { id: ExternalClientFormat; label: string; placeholder: string }[] = [
+  { id: 'tableplus', label: 'TablePlus (Connections.plist)', placeholder: '<plist>…</plist>' },
+  {
+    id: 'dbeaver',
+    label: 'DBeaver (data-sources.json)',
+    placeholder: '{"connections": { … }}',
+  },
+  { id: 'pgadmin', label: 'pgAdmin (servers.json)', placeholder: '{"Servers": { … }}' },
+  {
+    id: 'pgpass',
+    label: '.pgpass',
+    placeholder: 'hostname:port:database:username:password',
+  },
+  {
+    id: 'pgservice',
+    label: 'pg_service.conf',
+    placeholder: '[analytics]\nhost=localhost\nport=5432\ndbname=app\nuser=postgres',
+  },
+];
+
 export function ConnectionImportTab({
   busy,
   candidates,
@@ -35,6 +61,51 @@ export function ConnectionImportTab({
   onIncludePasswordsChange,
   onConfirmImport,
 }: ConnectionImportTabProps) {
+  const [localInstances, setLocalInstances] = useState<LocalPostgresDiscovery[] | null>(null);
+  const [scanningLocal, setScanningLocal] = useState(false);
+  const [clientFormat, setClientFormat] = useState<ExternalClientFormat>('tableplus');
+  const [clientText, setClientText] = useState('');
+
+  async function scanLocalPostgres() {
+    setScanningLocal(true);
+    const reply = await api.discoverLocalPostgres();
+    setScanningLocal(false);
+    if (reply.ok) setLocalInstances(reply.value);
+  }
+
+  function previewLocalInstance(instance: LocalPostgresDiscovery) {
+    const id = `local-discovery:${instance.source}:${instance.host}:${instance.port}:${instance.database}`;
+    onReadImport(async () => ({
+      ok: true,
+      value: {
+        sources: [
+          {
+            id,
+            config: {
+              name: instance.label,
+              host: instance.host,
+              port: instance.port,
+              database: instance.database,
+              user: instance.user,
+              password: '',
+              tls:
+                instance.host.startsWith('/') || instance.host === 'localhost'
+                  ? 'disable'
+                  : 'prefer',
+            },
+            sourcePath: null,
+            sourceId: null,
+            warnings: [],
+            requiresPassword: true,
+          },
+        ],
+        warnings: [],
+      },
+    }));
+  }
+
+  const activeFormat = EXTERNAL_FORMATS.find((item) => item.id === clientFormat)!;
+
   return (
     <div className="import-panel">
       <h3>Reuse your DataGrip connections</h3>
@@ -91,6 +162,98 @@ export function ConnectionImportTab({
         <FileInput size={14} />
         Preview copied XML
       </button>
+
+      <details className="advanced-connection" aria-label="Local PostgreSQL discovery">
+        <summary>Local PostgreSQL discovery (Postgres.app, Homebrew, sockets, ~/.pgpass)</summary>
+        <div className="import-methods">
+          <button
+            type="button"
+            className="subtle-button"
+            disabled={busy || scanningLocal}
+            onClick={() => void scanLocalPostgres()}
+          >
+            <Database size={14} />
+            {scanningLocal ? 'Scanning…' : 'Scan local PostgreSQL'}
+          </button>
+        </div>
+        {localInstances !== null &&
+          (localInstances.length === 0 ? (
+            <p className="credential-note">
+              No local PostgreSQL sockets, Postgres.app clusters, Homebrew installations, or .pgpass
+              entries were detected.
+            </p>
+          ) : (
+            <div className="configuration-candidates" aria-label="Discovered local PostgreSQL">
+              {localInstances.map((instance) => (
+                <button
+                  type="button"
+                  key={`${instance.source}:${instance.host}:${instance.port}:${instance.database}:${instance.user}`}
+                  disabled={busy}
+                  onClick={() => previewLocalInstance(instance)}
+                >
+                  <Database size={15} />
+                  <span>
+                    <strong>{instance.label}</strong>
+                    <small>
+                      {instance.user}@{instance.host}:{instance.port}/{instance.database}
+                    </small>
+                  </span>
+                  <em>Preview</em>
+                </button>
+              ))}
+            </div>
+          ))}
+      </details>
+
+      <details className="advanced-connection" aria-label="Other PostgreSQL clients">
+        <summary>Import from TablePlus, DBeaver, pgAdmin, .pgpass, or pg_service.conf</summary>
+        <label className="form-field">
+          Client format
+          <select
+            aria-label="External client format"
+            value={clientFormat}
+            onChange={(event) => setClientFormat(event.target.value as ExternalClientFormat)}
+          >
+            {EXTERNAL_FORMATS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="import-methods">
+          <button
+            type="button"
+            className="subtle-button"
+            disabled={busy}
+            onClick={() => onReadImport(() => api.importClientFile(clientFormat))}
+          >
+            <FolderOpen size={14} />
+            Choose client file…
+          </button>
+        </div>
+        <label className="form-field">
+          Or paste configuration content
+          <textarea
+            aria-label="External client configuration"
+            rows={4}
+            spellCheck={false}
+            placeholder={activeFormat.placeholder}
+            value={clientText}
+            onChange={(event) => setClientText(event.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className="subtle-button"
+          disabled={busy || !clientText.trim()}
+          onClick={() => onReadImport(() => api.importClientText(clientFormat, clientText))}
+        >
+          <FileInput size={14} />
+          Preview client import
+        </button>
+      </details>
+
       {preview && (
         <div className="import-preview">
           <h4>Choose data sources to import</h4>

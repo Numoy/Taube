@@ -43,7 +43,9 @@ export interface DatabaseExplorerProps {
   restoreBlocked?: boolean;
   onExportDdl?(sourceId: string, scope: DdlScope): void;
   onDesignTable?(sourceId: string, schema: string, table?: string): void;
+  onSchemaDiagram?(sourceId: string, schema?: string, table?: string): void;
   onCompareSchemas?(sourceId: string): void;
+  onBulkImport?(sourceId: string, schema?: string, table?: string): void;
   onDuplicateSource?(sourceId: string): void;
   onExpandSource?(sourceId: string): void;
   onConnectSource?(sourceId: string): void;

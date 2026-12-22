@@ -511,6 +511,8 @@ fn parse_source(
             .cloned()
             .filter(|value| !value.is_empty()),
         ssl_root_cert,
+        ssl_client_cert: None,
+        ssl_client_key: None,
         ssh: None,
     };
     let source_id = node.attribute("uuid").map(str::to_string);

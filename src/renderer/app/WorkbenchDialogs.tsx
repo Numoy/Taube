@@ -1,3 +1,4 @@
+import { api } from '../api';
 import { connectionErrorText } from '../connections/connection';
 import { ContextMenu, type MenuEntry } from '../components/Menus';
 import { editorContextEntries, editorTabContextEntries } from '../editor/EditorContextEntries';
@@ -20,6 +21,8 @@ import type { AppController } from './appController';
 
 const SchemaDesigner = lazyNamed(() => import('../tools/SchemaDesigner'), 'SchemaDesigner');
 const SchemaCompare = lazyNamed(() => import('../tools/SchemaCompare'), 'SchemaCompare');
+const ErDiagram = lazyNamed(() => import('../tools/ErDiagram'), 'ErDiagram');
+const BulkImportDialog = lazyNamed(() => import('../tools/BulkImportDialog'), 'BulkImportDialog');
 const AiSettings = lazyNamed(() => import('../assistant/AiSettings'), 'AiSettings');
 const QueryAssistant = lazyNamed(() => import('../assistant/QueryAssistant'), 'QueryAssistant');
 const UpdateDialog = lazyNamed(() => import('../components/UpdateDialog'), 'UpdateDialog');
@@ -126,8 +129,16 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
     completionLearning,
   } = workspace.assistant;
   const { activity } = workspace.jobs;
-  const { pgTool, ddlExport, schemaTools, setSchemaTools, setPgTool, setDdlExport } =
-    workspace.tools;
+  const {
+    pgTool,
+    ddlExport,
+    schemaTools,
+    bulkImport,
+    setSchemaTools,
+    setPgTool,
+    setDdlExport,
+    setBulkImport,
+  } = workspace.tools;
   const {
     preferencesOpen,
     setPreferencesOpen,
@@ -275,7 +286,7 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
     contextMenu?.kind === 'tab' ? tabs.find((tab) => tab.id === contextMenu.tabId) : undefined;
   const resultMenuTab = resultMenu ? tabs.find((tab) => tab.id === resultMenu.tabId) : undefined;
   const schemaDesignSource =
-    schemaTools?.kind === 'design'
+    schemaTools?.kind === 'design' || schemaTools?.kind === 'diagram'
       ? schemaTools.sources.find((source) => source.id === schemaTools.sourceId)
       : undefined;
   const pgToolSource = pgTool
@@ -283,6 +294,9 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
     : undefined;
   const ddlExportSource = ddlExport
     ? profiles.find((source) => source.id === ddlExport.sourceId)
+    : undefined;
+  const bulkImportSource = bulkImport
+    ? profiles.find((source) => source.id === bulkImport.sourceId)
     : undefined;
   const closeAiSettings = () => {
     setAiSettingsOpen(false);
@@ -457,11 +471,36 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
             sourceName={schemaDesignSource?.config.name ?? 'Data source'}
             schema={schemaTools.schema}
             table={schemaTools.table}
+            createNew={schemaTools.createNew}
             readOnly={schemaDesignSource?.config.readOnly}
             onLoad={(schema) => databaseTools.loadToolSchema(schemaTools.sourceId, schema)}
             onOpenSql={(sql) =>
               databaseTools.openSchemaSql(sql, schemaTools.sourceId, schemaTools.schema)
             }
+            onClose={() => setSchemaTools(null)}
+          />
+        </LazyDialog>
+      )}
+      {schemaTools?.kind === 'diagram' && (
+        <LazyDialog onClose={() => setSchemaTools(null)}>
+          <ErDiagram
+            sourceName={schemaDesignSource?.config.name ?? 'Data source'}
+            schema={
+              schemaCache[schemaTools.sourceId]?.schema ??
+              selectedMetadata ?? {
+                schemas: [schemaTools.schema],
+                searchPath: [schemaTools.schema],
+                tables: [],
+                routines: [],
+              }
+            }
+            initialSchema={schemaTools.schema}
+            initialTable={schemaTools.table}
+            onOpenTable={(table) => {
+              setSchemaTools(null);
+              void queryExecution.previewTable(table, schemaTools.sourceId);
+            }}
+            onCopyText={(text) => void app.copyText(text)}
             onClose={() => setSchemaTools(null)}
           />
         </LazyDialog>
@@ -611,6 +650,20 @@ export function WorkbenchDialogs({ app, menuGroups, runFoundAction }: WorkbenchD
               resultActions.showActivity();
             }}
             onClose={() => setDdlExport(null)}
+          />
+        </LazyDialog>
+      )}
+      {bulkImport && (
+        <LazyDialog onClose={() => setBulkImport(null)}>
+          <BulkImportDialog
+            sourceName={bulkImportSource?.config.name ?? 'Data source'}
+            readOnly={bulkImportSource?.config.readOnly}
+            schemaInfo={schemaCache[bulkImport.sourceId]?.schema ?? selectedMetadata}
+            initialSchema={bulkImport.schema}
+            initialTable={bulkImport.table}
+            onChooseFile={() => api.chooseBulkImportFile()}
+            onRun={databaseTools.runBulkImport}
+            onClose={() => setBulkImport(null)}
           />
         </LazyDialog>
       )}

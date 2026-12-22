@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-bulk-import-table"
+description = "Enables the bulk_import_table command without any pre-configured scope."
+commands.allow = ["bulk_import_table"]
+
+[[permission]]
+identifier = "deny-bulk-import-table"
+description = "Denies the bulk_import_table command without any pre-configured scope."
+commands.deny = ["bulk_import_table"]

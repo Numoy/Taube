@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { StatementResult } from '../../src/shared/types';
 import type { SchemaTable } from '../../src/shared/schemaDesign';
-import { compareRows, comparisonKeys } from '../../src/renderer/tools/compareTableRows';
+import {
+  compareRows,
+  comparisonKeys,
+  generateTableSyncSql,
+} from '../../src/renderer/tools/compareTableRows';
 
 function data(names: string[], rows: unknown[][]): StatementResult {
   return {
@@ -70,5 +74,42 @@ describe('table comparison', () => {
     expect(comparisonKeys(table(cols, ['id']), table(['id', 'name']))).toEqual([['id'], ['name']]);
     expect(comparisonKeys(table(cols, ['org', 'id']), table(['id']))).toEqual([['id']]);
     expect(comparisonKeys(table(cols), table(['other']))).toEqual([]);
+  });
+
+  it('generates reviewable INSERT, UPDATE, and DELETE sync SQL with generated-column exclusion', () => {
+    const source = data(
+      ['id', 'name', 'computed'],
+      [
+        ['1', 'Updated\nLine\\2', 'u'],
+        ['2', 'New', 'n'],
+      ],
+    );
+    const target = data(
+      ['id', 'name', 'computed'],
+      [
+        ['1', 'Original', 'o'],
+        ['3', 'Stale', 's'],
+      ],
+    );
+    const diff = compareRows(source, target, ['id']);
+    const sync = generateTableSyncSql({
+      targetSchema: 'public',
+      tableName: 'items',
+      keyColumns: ['id'],
+      columns: diff.columns,
+      differences: diff.differences,
+      selectedKeys: new Set(diff.differences.map((d) => d.key)),
+      generatedColumns: new Set(['computed']),
+    });
+    expect(sync.hasDeletes).toBe(true);
+    expect(sync.statements).toBe(3);
+    expect(sync.sql).toContain(
+      'UPDATE "public"."items" SET "name" = E\'Updated\\nLine\\\\2\' WHERE "id" = \'1\';',
+    );
+    expect(sync.sql).toContain(
+      'INSERT INTO "public"."items" ("id", "name") VALUES (\'2\', \'New\');',
+    );
+    expect(sync.sql).toContain('DELETE FROM "public"."items" WHERE "id" = \'3\';');
+    expect(sync.sql).not.toContain('"computed"');
   });
 });

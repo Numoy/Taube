@@ -68,6 +68,7 @@ pub fn stage_all(
             tabs: Vec::new(),
             active_tab_id: String::new(),
             history: Vec::new(),
+            snippets: Vec::new(),
             sidebar_width: Some(300.0),
             schema_cache: BTreeMap::new(),
         });

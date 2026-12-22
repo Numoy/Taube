@@ -22,9 +22,9 @@ The activity strip shows the elapsed time and the tab using the current session,
 
 The SQL console rejects scripts containing client-stream `COPY FROM STDIN` or `COPY TO STDOUT` before dispatch. Use the grid import or export tools, or run the script with `psql`.
 
-### Query history
+### Query history and SQL snippets
 
-In Explorer, choose **Query History** and search for text anywhere in the saved SQL for this project. A match opens the full statement in a new tab for review. Check the selected data source before running it. Escape clears the search.
+In Explorer, choose **Query History** to search past SQL (including source/database metadata and row counts), star important queries, and filter to starred items. Switch to **Snippets** to create, tag, search, and insert reusable project SQL templates (supporting `:named_parameters`). Snippets are saved with the project and preserved in portable `.taube` project exports.
 
 `SessionController` owns the database API, connection state, transaction state, query lifecycle and serialized result-retention operations. Project operations and session database operations have separate TypeScript interfaces. Explicit session IDs are passed through native database commands.
 
@@ -40,9 +40,13 @@ The adjacent text search remains a separate **loaded-page search**. It searches 
 
 Server filtering/paging is available for the existing supported single-table, uniquely identified results. Unsupported results explain their limitation and retain local searching/sorting. Finish pending edits and transactions before requesting a different server page or filter. Filter values are bounded to 64 KiB each; the backend accepts at most 64 conditions. PostgreSQL remains authoritative for type-specific comparison support.
 
-## Result exports
+## Result exports, extractors, analytics, and bulk COPY import
 
-Use the result toolbar's **Export data** button or the grid context menu's **Export Data…** action. Choose CSV, JSON or GeoJSON for spatial results and select a scope.
+Use the result toolbar's **Export data** button or the grid context menu's **Export Data…** action. Choose **CSV**, **JSON**, **NDJSON**, **SQL INSERT**, **Markdown**, **Excel (.xlsx)**, or **GeoJSON** for spatial results and select a scope.
+
+The grid clipboard menu supports eight data extractors (**CSV**, **TSV**, **JSON**, **NDJSON**, **SQL INSERT**, **SQL UPDATE**, **SQL IN (...)**, and **Markdown**). Use **Column statistics** for per-column distributions and live selection quick-stats in the footer, or switch to the **Chart** view for interactive SVG bar, line, scatter, and histogram visualizations. In the Record Inspector and Cell Dialog, JSON/JSONB cells render a collapsible searchable tree and `bytea` cells offer hex dump, UTF-8 text, and image previews.
+
+For large table loads beyond the 5,000-row staged-edit importer, open **File → Bulk Import (COPY)…** (or right-click a table → **Bulk Import (COPY)…**) to stream CSV, TSV, or NDJSON files directly via PostgreSQL `COPY FROM STDIN` inside a single transaction, with an optional **Dry run** mode that validates all types and constraints and rolls back cleanly.
 
 | Scope | Data exported |
 | --- | --- |

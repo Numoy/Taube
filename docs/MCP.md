@@ -26,6 +26,8 @@ claude mcp add taube -- /Applications/Taube.app/Contents/MacOS/taube --mcp
 | `list_tables` | Tables and views of a shared connection's database. |
 | `describe_table` | Columns, types, defaults, constraints and comments of one table. |
 | `run_query` | One read-only query; up to `maxRows` rows (default 200, at most 1,000) as text values, at most 1 MiB. |
+| `explain_query` | PostgreSQL `EXPLAIN (FORMAT JSON)` query plan without executing `ANALYZE`. |
+| `server_activity` | Active PostgreSQL client sessions and lock waiters via `pg_stat_activity`. |
 
 Projects are addressed by id or exact name, connections by id or name, tabs by id.
 
@@ -35,7 +37,7 @@ Projects are addressed by id or exact name, connections by id or name, tabs by i
 - Passwords, SSH passwords, passphrases, key paths, certificate paths and credential-source references cannot be set and are never returned. A new connection requires its password in Taube. The `--mcp` process never calls the credential helper or Keychain.
 - Tool results contain connection metadata and SQL drafts, which the MCP client sends to its model provider. History, cached catalogs, result recipes and recovered edits are not returned.
 - New tabs are drafts without a file path.
-- A project open in a Taube window cannot be changed: its window saves the project continuously and would overwrite the change. Switch that window to another project or close it first. Reading and creating projects always work.
+- A project open in a Taube window is protected against conflicting edits by default. Pass `"liveSync": true` on `save_tab`, `save_connection`, or `rename_project` while Taube is running to merge newly added tabs, connections, or project renames into the open window without overwriting unsaved edits. Reading and creating projects always work.
 - The TLS mode of an existing connection cannot be changed, its read-only or production marking cannot be lifted, and a connection that reads credentials from a password manager or environment variable cannot have its host, port or SSH tunnel changed. Saved Keychain passwords are already bound to host, port, database, user and tunnel.
 - There is no tool to delete a project or a connection.
 

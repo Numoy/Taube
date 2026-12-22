@@ -53,3 +53,33 @@
 .row-difference code {
   white-space: pre-wrap;
 }
+.row-difference summary input[type='checkbox'] {
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.row-comparison-sync-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.row-comparison-sql {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.row-comparison-sql textarea {
+  width: 100%;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 12px;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--editor);
+  color: var(--text);
+}
+.row-comparison-sql-actions {
+  display: flex;
+  justify-content: flex-end;
+}
