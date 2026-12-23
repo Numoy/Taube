@@ -333,6 +333,7 @@ pub fn run() {
             if matches!(&event, tauri::RunEvent::Exit) {
                 app.state::<assistant::Assistant>().shutdown();
                 local_inference::unload();
+                updates::relaunch_on_exit(app);
             }
             if let tauri::RunEvent::ExitRequested {
                 code: None, api, ..

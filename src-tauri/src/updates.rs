@@ -95,6 +95,20 @@ pub struct Updates {
     package: tokio::sync::Mutex<Option<Package>>,
     last_check: Mutex<Option<Instant>>,
     pub installing: AtomicBool,
+    relaunch_on_exit: AtomicBool,
+}
+
+pub fn relaunch_on_exit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    relaunch::run_pending(
+        &app.state::<Updates>().relaunch_on_exit,
+        std::env::current_exe().ok().as_deref(),
+        app.env().args_os.iter().skip(1).cloned(),
+        Path::new(relaunch::SHELL),
+        Path::new(relaunch::LSREGISTER),
+        Path::new(relaunch::OPEN),
+        std::process::id(),
+        || tauri::process::restart(&app.env()),
+    );
 }
 
 pub fn status(app: &tauri::AppHandle<impl tauri::Runtime>) -> UpdateStatus {
@@ -376,25 +390,49 @@ pub fn install_and_restart<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
             (package, result)
         })
         .await;
-        match result {
-            Ok((_, Ok(()))) => app.restart(),
-            other => {
-                let mut retained = false;
-                if let Ok((package, Err(error))) = other {
-                    eprintln!("Taube update installation failed: {error}");
-                    *state.package.lock().await = Some(package);
-                    retained = true;
-                }
-                state.installing.store(false, Ordering::SeqCst);
-                failure(
-                    &app,
-                    "The update could not be installed. Your project remains open; try again or install the DMG manually.",
-                    retained,
-                );
-                let _ = app.emit("workspace-quit-cancelled", ());
-            }
+        match complete_install(&app, result.ok(), std::env::current_exe().ok().as_deref()).await {
+            Some(RelaunchAction::Exit) => app.exit(0),
+            Some(RelaunchAction::Restart) => app.restart(),
+            None => {}
         }
     });
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum RelaunchAction {
+    Exit,
+    Restart,
+}
+
+async fn complete_install<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    result: Option<(Package, Result<(), String>)>,
+    executable: Option<&Path>,
+) -> Option<RelaunchAction> {
+    let state = app.state::<Updates>();
+    match result {
+        Some((_, Ok(()))) => Some(if relaunch::schedule(&state.relaunch_on_exit, executable) {
+            RelaunchAction::Exit
+        } else {
+            RelaunchAction::Restart
+        }),
+        other => {
+            let mut retained = false;
+            if let Some((package, Err(error))) = other {
+                eprintln!("Taube update installation failed: {error}");
+                *state.package.lock().await = Some(package);
+                retained = true;
+            }
+            state.installing.store(false, Ordering::SeqCst);
+            failure(
+                app,
+                "The update could not be installed. Your project remains open; try again or install the DMG manually.",
+                retained,
+            );
+            let _ = app.emit("workspace-quit-cancelled", ());
+            None
+        }
+    }
 }
 
 fn unpack_archive(bytes: &[u8], directory: &Path) -> Result<(), String> {
@@ -585,6 +623,8 @@ pub fn verify_archive(
     }
     Ok(())
 }
+
+mod relaunch;
 
 #[cfg(test)]
 mod offline_tests;

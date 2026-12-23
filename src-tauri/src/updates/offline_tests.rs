@@ -366,4 +366,62 @@ async fn failed_automatic_check_allows_immediate_retry_and_prepare_serializes_ph
     app.state::<Updates>().status.lock().unwrap().phase = "preparing";
     let prepare_err = prepare(app).unwrap_err();
     assert!(prepare_err.contains("Download and verify"), "{prepare_err}");
+    relaunch_on_exit(app);
+}
+
+#[tokio::test]
+async fn complete_install_schedules_exit_relaunch_for_bundles_and_recovers_on_failure() {
+    let fixture = Fixture::new();
+    let app = fixture.app.handle();
+    let state = app.state::<Updates>();
+
+    let pkg = Package {
+        update: fixture.release("https://updates.invalid/release", "fixture"),
+        bytes: Some(b"fixture".to_vec()),
+    };
+    let action = complete_install(
+        app,
+        Some((pkg, Ok(()))),
+        Some(Path::new("/Applications/Taube.app/Contents/MacOS/taube")),
+    )
+    .await;
+    assert_eq!(action, Some(RelaunchAction::Exit));
+    assert!(state.relaunch_on_exit.swap(false, Ordering::SeqCst));
+
+    let pkg = Package {
+        update: fixture.release("https://updates.invalid/release", "fixture"),
+        bytes: Some(b"fixture".to_vec()),
+    };
+    let action = complete_install(app, Some((pkg, Ok(()))), Some(Path::new("/tmp/taube"))).await;
+    assert_eq!(action, Some(RelaunchAction::Restart));
+    assert!(!state.relaunch_on_exit.load(Ordering::SeqCst));
+
+    state.installing.store(true, Ordering::SeqCst);
+    let pkg = Package {
+        update: fixture.release("https://updates.invalid/release", "fixture"),
+        bytes: Some(b"fixture".to_vec()),
+    };
+    let action = complete_install(
+        app,
+        Some((pkg, Err("swap failed".into()))),
+        Some(Path::new("/Applications/Taube.app/Contents/MacOS/taube")),
+    )
+    .await;
+    assert_eq!(action, None);
+    assert!(!state.installing.load(Ordering::SeqCst));
+    assert!(!state.relaunch_on_exit.load(Ordering::SeqCst));
+    assert_eq!(status(app).phase, "ready");
+    assert!(state.package.lock().await.is_some());
+
+    state.installing.store(true, Ordering::SeqCst);
+    let action = complete_install(
+        app,
+        None,
+        Some(Path::new("/Applications/Taube.app/Contents/MacOS/taube")),
+    )
+    .await;
+    assert_eq!(action, None);
+    assert!(!state.installing.load(Ordering::SeqCst));
+    assert!(!state.relaunch_on_exit.load(Ordering::SeqCst));
+    assert_eq!(status(app).phase, "error");
 }
