@@ -2,6 +2,12 @@
 
 Notable changes for each Taube release. The signed update feed reads the per-version notes under [docs/releases](docs/releases).
 
+## 1.3.1
+
+- Fix macOS in-app updates opening a second unpinned Dock icon by waiting for the exiting process to finish, refreshing LaunchServices on the replaced app bundle, and relaunching cleanly from `RunEvent::Exit`.
+- Upgrade `russh` to `0.67.1`, resolving upstream SSH client security advisories (`GHSA-2g9f-8rqf-xc75`, `GHSA-m769-ww2m-fh88`, `GHSA-m368-c43x-645j`).
+- Update Rust (`tauri 2.13.1`, `tokio 1.55.0`, `serde 1.0.230`, `zip 9.10.1`, `tar 0.4.47`, `roxmltree 0.21.3`), JavaScript, Yarn (`4.19.0`), and GitHub Actions (`codeql-action` `v4.39.7`, `osv-scanner-action` `v2.8.1`) dependencies, clearing all yanked crate warnings.
+
 ## 1.3.0
 
 - Expand grid copy extractors (TSV, CSV, SQL INSERT, SQL UPDATE, SQL IN, Markdown, JSON, NDJSON) and add streaming exports to XLSX, NDJSON, SQL INSERT, and Markdown.
