@@ -25,7 +25,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "packageManager": "yarn@4.18.0",
+  "packageManager": "yarn@4.19.0",
   "scripts": {
     "build": "vite build",
     "start": "node scripts/tauri.mjs dev",
@@ -58,48 +58,48 @@
     "coverage:changed": "node scripts/changed-coverage.mjs"
   },
   "dependencies": {
-    "@codemirror/autocomplete": "^6.20.3",
-    "@codemirror/commands": "^6.11.1",
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-sql": "^6.10.0",
     "@codemirror/language": "^6.13.1",
-    "@codemirror/search": "^6.7.2",
+    "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.43.14",
+    "@codemirror/view": "^6.44.5",
     "@lezer/highlight": "^1.2.5",
     "@tauri-apps/api": "^2.13.0",
     "jsonc-parser": "^3.3.1",
-    "lucide-react": "^1.87.0",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
-    "sql-formatter": "^15.10.0"
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sql-formatter": "^15.10.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.65.2",
-    "@tauri-apps/cli": "^2.13.0",
+    "@playwright/test": "^1.66.1",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/appdmg": "^0",
     "@types/istanbul-lib-report": "^3",
     "@types/istanbul-reports": "^3",
-    "@types/node": "^26.6.5",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@typescript/native": "npm:typescript@~7.0.2",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@typescript/native": "npm:typescript@~7.1.2",
+    "@vitejs/plugin-react": "^6.4.0",
     "@vitest/coverage-istanbul": "5.1.2",
     "appdmg": "patch:appdmg@npm:0.6.6#./patches/appdmg-image-size.patch",
-    "eslint": "^10.12.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "istanbul-lib-coverage": "^3.2.2",
     "istanbul-lib-report": "^3.0.1",
     "istanbul-lib-source-maps": "^5.0.6",
     "istanbul-reports": "^3.2.0",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "typescript": "npm:@typescript/typescript6@~6.0.2",
-    "typescript-eslint": "^8.71.1",
-    "vite": "^8.4.1",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.6",
     "vite-plugin-istanbul": "^9.0.1",
-    "vitest": "^5.0.3"
+    "vitest": "^5.1.2"
   },
   "dependenciesMeta": {
     "fs-xattr": {
@@ -111,11 +111,10 @@
   },
   "resolutions": {
     "appdmg/image-size": "^2.0.3",
-    "node-gyp": "patch:node-gyp@npm:13.1.0#./patches/node-gyp-tar-input.patch",
-    "node-gyp/tar": "8.0.4",
+    "node-gyp": "^13.2.0",
     "minimatch@npm:^10.2.2": "^11.0.1",
     "minimatch@npm:^10.2.4": "^11.0.1",
     "minimatch@npm:^10.2.5": "^11.0.1",
-    "test-exclude/glob": "^14.0.6"
+    "test-exclude/glob": "^15.0.0"
   }
 }
