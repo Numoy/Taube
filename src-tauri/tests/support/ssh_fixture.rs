@@ -161,12 +161,11 @@ impl SshFixture {
             auth_attempts: auth_attempts.clone(),
             session_guard: None,
         };
-        let options = Arc::new(server::Config {
-            keys: vec![host_key],
-            auth_rejection_time: Duration::from_millis(1),
-            auth_rejection_time_initial: Some(Duration::ZERO),
-            ..server::Config::default()
-        });
+        let mut options = server::Config::default();
+        options.keys = vec![host_key];
+        options.auth_rejection_time = Duration::from_millis(1);
+        options.auth_rejection_time_initial = Some(Duration::ZERO);
+        let options = Arc::new(options);
         let (sender, receiver) = tokio::sync::oneshot::channel();
         let server_task = tokio::spawn(async move {
             let running = server.run_on_socket(options, &listener);

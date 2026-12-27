@@ -194,11 +194,10 @@ impl SshSession {
             known_hosts_path: config.known_hosts_path.clone(),
             fingerprint: config.host_key_fingerprint.clone(),
         };
-        let options = Arc::new(client::Config {
-            keepalive_interval: Some(Duration::from_secs(30)),
-            keepalive_max: 3,
-            ..client::Config::default()
-        });
+        let mut options = client::Config::default();
+        options.keepalive_interval = Some(Duration::from_secs(30));
+        options.keepalive_max = 3;
+        let options = Arc::new(options);
         let handle = client::connect(options, (config.host.trim(), config.port), verifier).await?;
         let mut session = Self {
             handle: Some(handle),

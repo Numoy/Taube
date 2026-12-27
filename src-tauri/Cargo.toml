@@ -21,19 +21,19 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "process", "fs"] }
-tokio-postgres = "0.7.18"
+tokio-postgres = "0.7.19"
 native-tls = "0.2"
 postgres-native-tls = "0.5"
 futures-util = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 roxmltree = "0.21"
-zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 url = "2"
-russh = "0.65.1"
+russh = "0.67.1"
 hmac = "0.13"
 sha1 = "0.11"
-tauri-plugin-updater = { version = "2.14.0", default-features = false, features = ["native-tls"] }
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls"] }
 tar = "0.4"
 flate2 = "1"
 tempfile = "3"
