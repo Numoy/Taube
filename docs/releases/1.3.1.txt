@@ -1,0 +1,7 @@
+Taube 1.3.1
+
+Keep the pinned macOS Dock icon across in-app updates by waiting for the exiting Taube process to finish, refreshing LaunchServices metadata, and then relaunching the updated application bundle. (Takes effect on updates starting from 1.3.1 onward.)
+
+Upgrade the SSH client stack to russh 0.67.1 to resolve upstream SSH client security advisories (host-key verification on rekey, rejection of unsolicited server-opened channels, and bounded GSSAPI reply handling).
+
+Update Rust, Tauri (2.13.1), JavaScript, and tooling dependencies to their latest stable releases and clear yanked crates from Cargo.lock.
